@@ -10,6 +10,7 @@ export default function LoginPage({ onForgotPassword }) {
   const [email, setEmail]           = useState('')
   const [password, setPassword]     = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [rememberMe, setRememberMe]     = useState(() => localStorage.getItem('gradus_remember_me') === 'true')
   const [fieldErrors, setFieldErrors]   = useState({})
 
   function validate() {
@@ -25,7 +26,7 @@ export default function LoginPage({ onForgotPassword }) {
     if (Object.keys(errs).length) { setFieldErrors(errs); return }
     setFieldErrors({})
     try {
-      await signIn(email.trim(), password)
+      await signIn(email.trim(), password, rememberMe)
     } catch {
       // error displayed via AuthContext state
     }
@@ -74,13 +75,24 @@ export default function LoginPage({ onForgotPassword }) {
             }
           />
 
-          <button
-            type="button"
-            className={styles.forgotLink}
-            onClick={onForgotPassword}
-          >
-            Forgot password?
-          </button>
+          <div className={styles.bottomRow}>
+            <label className={styles.rememberLabel}>
+              <input
+                type="checkbox"
+                className={styles.rememberCheck}
+                checked={rememberMe}
+                onChange={e => setRememberMe(e.target.checked)}
+              />
+              Remember me
+            </label>
+            <button
+              type="button"
+              className={styles.forgotLink}
+              onClick={onForgotPassword}
+            >
+              Forgot password?
+            </button>
+          </div>
 
           <Button
             type="submit"

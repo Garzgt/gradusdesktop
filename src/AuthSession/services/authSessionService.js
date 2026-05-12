@@ -11,14 +11,40 @@ export async function signOut() {
   if (error) throw error
 }
 
-export async function getProfile(userId) {
+// Clears the local session only (no network request) — safe to await even offline
+export async function signOutLocal() {
+  await supabase.auth.signOut({ scope: 'local' })
+}
+
+export async function getProfile(userId, userEmail) {
   const { data, error } = await supabase
     .from('teachers')
-    .select('id, full_name, employee_id, department, role, is_active')
-    .eq('id', userId)
+    .select('*')
+    .eq('user_id', userId)
     .single()
-  if (error) throw error
-  return data
+
+  if (error) {
+    // PGRST116 = no row found — teachers table exists but user has no row yet
+    if (error.code === 'PGRST116') {
+      return {
+        user_id:     userId,
+        first_name:  '',
+        last_name:   '',
+        full_name:   userEmail ?? 'Teacher',
+        is_active:   true,
+        _incomplete: true,
+      }
+    }
+    throw new Error(`Profile error (${error.code}): ${error.message}`)
+  }
+
+  // Compute full_name so the rest of the app can reference profile.full_name
+  const first = data.first_name ?? ''
+  const last  = data.last_name  ?? ''
+  return {
+    ...data,
+    full_name: [first, last].filter(Boolean).join(' ') || userEmail || 'Teacher',
+  }
 }
 
 export function onAuthStateChange(callback) {
