@@ -1,0 +1,57 @@
+{
+  "name": "gradus-teacher-desktop",
+  "version": "1.0.0",
+  "description": "GRADUS Teacher Desktop - Academic Grading Workflow for PSU Sto. Tomas Campus",
+  "main": "out/main/index.js",
+  "author": "GRADUS Capstone Team",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "electron-store": "^10.0.0",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.0",
+    "cross-env": "^10.1.0",
+    "electron": "^32.0.0",
+    "electron-builder": "^25.0.0",
+    "electron-vite": "^2.3.0",
+    "vite": "^5.4.0"
+  },
+  "build": {
+    "appId": "ph.psu.gradus.teacher",
+    "productName": "GRADUS Teacher",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon.icns"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icon.png"
+    },
+    "extraMetadata": {
+      "main": "out/main/index.js"
+    }
+  }
+}

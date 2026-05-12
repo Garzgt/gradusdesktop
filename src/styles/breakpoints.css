@@ -1,0 +1,10 @@
+/* GRADUS Teacher — Breakpoint Reference (use in JS via config/breakpoints.js) */
+/*
+  compact : < 900px  (narrow window, collapsed sidebar)
+  default : 900-1280px
+  wide    : > 1280px (full desktop)
+*/
+:root {
+  --bp-compact: 900px;
+  --bp-wide:   1280px;
+}

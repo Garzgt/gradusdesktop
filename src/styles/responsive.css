@@ -1,0 +1,18 @@
+/* GRADUS Teacher — Responsive Utilities */
+
+.hide-compact {
+  display: block;
+}
+
+.show-compact {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .hide-compact {
+    display: none;
+  }
+  .show-compact {
+    display: block;
+  }
+}

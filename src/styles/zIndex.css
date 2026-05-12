@@ -1,0 +1,11 @@
+/* GRADUS Teacher — Z-Index Scale */
+:root {
+  --z-base:    0;
+  --z-raised:  10;
+  --z-sidebar: 100;
+  --z-header:  200;
+  --z-drawer:  300;
+  --z-modal:   400;
+  --z-toast:   500;
+  --z-tooltip: 600;
+}

@@ -1,0 +1,95 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { validateChannel } from './validators/channelGuard'
+import { validatePayload }  from './validators/payloadValidator'
+
+function invoke(channel, payload) {
+  validateChannel(channel)
+  validatePayload(payload)
+  return ipcRenderer.invoke(channel, payload)
+}
+
+contextBridge.exposeInMainWorld('gradusApi', {
+  // Auth
+  auth: {
+    getSession:  ()       => invoke('auth:get-session'),
+    getProfile:  ()       => invoke('auth:get-profile'),
+    logout:      ()       => invoke('auth:logout'),
+  },
+
+  // Classes
+  classes: {
+    getMyClasses: ()      => invoke('class:get-my-classes'),
+    getById:      (id)    => invoke('class:get-by-id', { id }),
+  },
+
+  // Roster
+  roster: {
+    get:          (classId) => invoke('roster:get', { classId }),
+    addStudent:   (data)    => invoke('roster:add-student', data),
+    removeStudent:(data)    => invoke('roster:remove-student', data),
+  },
+
+  // Import
+  import: {
+    parseFile:    (filePath) => invoke('import:parse-file', { filePath }),
+    confirm:      (data)     => invoke('import:confirm', data),
+    getHistory:   (classId)  => invoke('import:get-history', { classId }),
+  },
+
+  // Attendance
+  attendance: {
+    getEntries:  (data) => invoke('attendance:get-entries', data),
+    saveEntries: (data) => invoke('attendance:save-entries', data),
+    getSummary:  (data) => invoke('attendance:get-summary', data),
+  },
+
+  // Gradebook
+  gradebook: {
+    getSettings:    (classId) => invoke('gradebook:get-settings', { classId }),
+    saveSettings:   (data)    => invoke('gradebook:save-settings', data),
+    getComponents:  (data)    => invoke('gradebook:get-components', data),
+    saveComponents: (data)    => invoke('gradebook:save-components', data),
+    getGrades:      (classId) => invoke('gradebook:get-grades', { classId }),
+  },
+
+  // Posting
+  posting: {
+    postGrades:       (data)    => invoke('posting:post-grades', data),
+    getDraftRecords:  (classId) => invoke('posting:get-draft-records', { classId }),
+    getPostedRecords: (classId) => invoke('posting:get-posted-records', { classId }),
+  },
+
+  // Export
+  export: {
+    gradeSheet:  (data) => invoke('export:grade-sheet', data),
+    attendance:  (data) => invoke('export:attendance', data),
+    submission:  (data) => invoke('export:submission', data),
+  },
+
+  // Sync
+  sync: {
+    trigger:   () => invoke('sync:trigger'),
+    getQueue:  () => invoke('sync:get-queue'),
+    getStatus: () => invoke('sync:get-status'),
+  },
+
+  // Storage
+  storage: {
+    get:      (key)        => invoke('storage:get', { key }),
+    set:      (key, value) => invoke('storage:set', { key, value }),
+    delete:   (key)        => invoke('storage:delete', { key }),
+    clearAuth: ()          => invoke('storage:clear-auth'),
+  },
+
+  // Notifications
+  notifications: {
+    getAll:   ()   => invoke('notification:get-all'),
+    markRead: (id) => invoke('notification:mark-read', { id }),
+  },
+
+  // App state
+  app: {
+    getOnlineStatus: () => invoke('app-state:get-online-status'),
+    getVersion:      () => invoke('app-state:get-version'),
+  },
+})

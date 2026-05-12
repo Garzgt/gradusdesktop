@@ -1,0 +1,46 @@
+/* GRADUS Teacher — Color Tokens (from Color-Scheme.md) */
+:root {
+  /* Shell */
+  --app-shell-header:         #701d0b;
+  --app-shell-sidebar:        #28303b;
+  --app-shell-sidebar-active: #556b86;
+
+  /* Page surfaces */
+  --app-bg-page:    #f1f3fa;
+  --app-bg-surface: #ffffff;
+  --app-bg-soft:    #eef1f5;
+
+  /* Text */
+  --app-text-primary:   #333333;
+  --app-text-secondary: #606c7d;
+  --app-text-on-dark:   #ffffff;
+  --app-text-muted:     #9aa3af;
+
+  /* Primary action (blue) */
+  --app-primary:       #2a7ab6;
+  --app-primary-hover: #2f7fb8;
+  --app-primary-soft:  #deedf7;
+
+  /* Accent (teal) */
+  --app-accent:       #32c5d2;
+  --app-accent-hover: #27a6b2;
+  --app-accent-soft:  #ddf5f7;
+
+  /* Borders & dividers */
+  --app-border:     #e5e7eb;
+  --app-divider:    #dde3ea;
+  --app-focus-ring: #32c5d2;
+
+  /* Status */
+  --app-success:   #1bbc9b;
+  --app-warning:   #f4d03f;
+  --app-danger:    #d91e18;
+  --app-info:      #67809f;
+  --app-analytics: #8e44ad;
+
+  /* Status soft backgrounds */
+  --app-success-soft: #d4f5ed;
+  --app-warning-soft: #fdf6d3;
+  --app-danger-soft:  #fde8e7;
+  --app-info-soft:    #e8eef5;
+}
