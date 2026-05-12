@@ -1,0 +1,72 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 6px;
+  font-family: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Variants */
+.primary {
+  background: var(--app-primary);
+  color: var(--app-text-on-dark);
+}
+.primary:hover:not(:disabled) {
+  background: var(--app-primary-hover);
+}
+
+.secondary {
+  background: var(--app-bg-soft);
+  color: var(--app-text-primary);
+  border: 1px solid var(--app-border);
+}
+.secondary:hover:not(:disabled) {
+  background: var(--app-divider);
+}
+
+.danger {
+  background: var(--app-danger);
+  color: var(--app-text-on-dark);
+}
+.danger:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.ghost {
+  background: transparent;
+  color: var(--app-primary);
+}
+.ghost:hover:not(:disabled) {
+  background: var(--app-primary-soft);
+}
+
+/* Sizes */
+.sm { padding: 6px 12px;  font-size: var(--text-sm); }
+.md { padding: 9px 18px;  font-size: var(--text-base); }
+.lg { padding: 12px 24px; font-size: var(--text-lg); }
+
+/* Loading spinner */
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

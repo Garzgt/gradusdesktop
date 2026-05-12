@@ -1,5 +1,6 @@
 const ALLOWED_CHANNELS = new Set([
   'auth:get-session', 'auth:get-profile', 'auth:logout',
+  'auth:send-otp', 'auth:verify-otp', 'auth:reset-password',
   'class:get-my-classes', 'class:get-by-id',
   'roster:get', 'roster:add-student', 'roster:remove-student',
   'import:parse-file', 'import:confirm', 'import:get-history',

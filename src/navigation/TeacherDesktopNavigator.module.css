@@ -1,0 +1,120 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--app-bg-page);
+}
+
+/* ── Header ───────────────────────────────────────────── */
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--header-height);
+  background: var(--app-shell-header);
+  padding: 0 var(--space-6);
+  flex-shrink: 0;
+}
+
+.logo {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--app-text-on-dark);
+  letter-spacing: 0.08em;
+}
+
+.headerSub {
+  font-size: var(--text-sm);
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.headerRight {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.userName {
+  font-size: var(--text-sm);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.signOutBtn {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 5px;
+  color: var(--app-text-on-dark);
+  font-size: var(--text-sm);
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.signOutBtn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* ── Body (sidebar + content) ─────────────────────────── */
+.body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ── Sidebar ──────────────────────────────────────────── */
+.sidebar {
+  width: var(--sidebar-width);
+  background: var(--app-shell-sidebar);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) 0;
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 11px var(--space-5);
+  border: none;
+  background: none;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: var(--text-sm);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+  text-align: left;
+}
+.navItem:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--app-text-on-dark);
+}
+.navItem.active {
+  background: var(--app-shell-sidebar-active);
+  color: var(--app-text-on-dark);
+}
+
+.navIcon  { font-size: 1rem; }
+.navLabel { font-weight: var(--weight-medium); }
+
+/* ── Content ──────────────────────────────────────────── */
+.content {
+  flex: 1;
+  overflow-y: auto;
+  background: var(--app-bg-page);
+}
+
+/* ── Placeholder ──────────────────────────────────────── */
+.placeholder {
+  padding: var(--space-8);
+}
+.placeholderTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xl);
+  color: var(--app-text-primary);
+}
+.placeholderMsg {
+  color: var(--app-text-secondary);
+  font-size: var(--text-base);
+}

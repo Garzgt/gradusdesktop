@@ -1,0 +1,28 @@
+.dialog {
+  background: var(--app-bg-surface);
+  border-radius: 10px;
+  padding: 28px 32px;
+  max-width: 360px;
+  width: 100%;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--app-text-primary);
+}
+
+.message {
+  margin: 0 0 24px;
+  font-size: var(--text-sm);
+  color: var(--app-text-secondary);
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

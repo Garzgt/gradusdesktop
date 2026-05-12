@@ -1,7 +1,10 @@
 export const AUTH = {
-  GET_SESSION:        'auth:get-session',
-  LOGOUT:             'auth:logout',
-  GET_PROFILE:        'auth:get-profile',
+  GET_SESSION:     'auth:get-session',
+  LOGOUT:          'auth:logout',
+  GET_PROFILE:     'auth:get-profile',
+  SEND_OTP:        'auth:send-otp',
+  VERIFY_OTP:      'auth:verify-otp',
+  RESET_PASSWORD:  'auth:reset-password',
 }
 
 export const CLASS = {

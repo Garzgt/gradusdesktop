@@ -11,9 +11,12 @@ function invoke(channel, payload) {
 contextBridge.exposeInMainWorld('gradusApi', {
   // Auth
   auth: {
-    getSession:  ()       => invoke('auth:get-session'),
-    getProfile:  ()       => invoke('auth:get-profile'),
-    logout:      ()       => invoke('auth:logout'),
+    getSession:     ()                          => invoke('auth:get-session'),
+    getProfile:     ()                          => invoke('auth:get-profile'),
+    logout:         ()                          => invoke('auth:logout'),
+    sendOtp:        (email)                     => invoke('auth:send-otp',       { email }),
+    verifyOtp:      (email, otp)                => invoke('auth:verify-otp',     { email, otp }),
+    resetPassword:  (email, newPassword)        => invoke('auth:reset-password', { email, newPassword }),
   },
 
   // Classes

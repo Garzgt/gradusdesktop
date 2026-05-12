@@ -1,0 +1,89 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--app-bg-page);
+}
+
+.card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--app-bg-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  padding: 40px 36px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.brandName {
+  font-size: 2rem;
+  font-weight: var(--weight-bold);
+  color: var(--app-shell-header);
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+.brandSub {
+  font-size: var(--text-sm);
+  color: var(--app-text-secondary);
+  letter-spacing: 0.04em;
+  margin-top: 4px;
+}
+
+.campus {
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--app-text-muted);
+  margin: 0 0 28px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Show / Hide password toggle */
+.eyeBtn {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  font-size: var(--text-sm);
+  color: var(--app-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1;
+}
+.eyeBtn:hover {
+  color: var(--app-primary);
+}
+
+/* Forgot password link */
+.forgotLink {
+  align-self: flex-end;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: var(--text-sm);
+  color: var(--app-primary);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  margin-top: -4px;
+}
+.forgotLink:hover {
+  color: var(--app-primary-hover);
+}
+
+.submitBtn {
+  width: 100%;
+  margin-top: 4px;
+}

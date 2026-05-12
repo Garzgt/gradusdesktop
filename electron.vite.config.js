@@ -5,6 +5,9 @@ import { resolve } from 'path'
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
+    // Expose VITE_* and BREVO_* from .env to the main process via import.meta.env
+    // (renderer only ever sees VITE_* — Brevo keys stay server-side)
+    envPrefix: ['VITE_', 'BREVO_'],
     build: {
       outDir: 'out/main',
       lib: {

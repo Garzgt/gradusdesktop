@@ -1,0 +1,30 @@
+.alert {
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.error {
+  background: var(--app-danger-soft);
+  color: var(--app-danger);
+  border: 1px solid var(--app-danger);
+}
+
+.warning {
+  background: var(--app-warning-soft);
+  color: #7a6200;
+  border: 1px solid var(--app-warning);
+}
+
+.success {
+  background: var(--app-success-soft);
+  color: #0d6b52;
+  border: 1px solid var(--app-success);
+}
+
+.info {
+  background: var(--app-info-soft);
+  color: var(--app-info);
+  border: 1px solid var(--app-info);
+}
