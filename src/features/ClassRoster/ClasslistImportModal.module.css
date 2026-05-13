@@ -224,13 +224,13 @@
   border: none;
   font-size: 0.72rem;
   font-weight: 600;
-  color: #701d0b;
+  color: #1e3a8a;
   cursor: pointer;
   padding: 0;
   text-decoration: underline;
   align-self: flex-start;
 }
-.changeFileBtn:hover { color: #5d1809; }
+.changeFileBtn:hover { color: #163172; }
 
 /* ── Warnings ──────────────────────────────────────────────── */
 .warnBox {
@@ -427,7 +427,7 @@
 
 .btnPrimary {
   padding: 8px 20px;
-  background: #701d0b;
+  background: #1e3a8a;
   color: #ffffff;
   border: none;
   border-radius: 7px;
@@ -437,5 +437,5 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.btnPrimary:hover:not(:disabled) { background: #5d1809; }
+.btnPrimary:hover:not(:disabled) { background: #163172; }
 .btnPrimary:disabled { opacity: 0.45; cursor: not-allowed; }

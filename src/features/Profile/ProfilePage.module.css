@@ -36,7 +36,7 @@
   width: 72px;
   height: 72px;
   border-radius: 50%;
-  background: #701d0b;
+  background: #1e3a8a;
   color: #ffffff;
   font-size: 1.4rem;
   font-weight: 700;
@@ -289,7 +289,7 @@
 
 .saveBtn {
   padding: 9px 20px;
-  background: #701d0b;
+  background: #1e3a8a;
   color: #ffffff;
   border: none;
   border-radius: 7px;
@@ -301,7 +301,7 @@
   align-self: flex-start;
 }
 
-.saveBtn:hover:not(:disabled) { background: #5d1809; }
+.saveBtn:hover:not(:disabled) { background: #163172; }
 
 .saveBtn:disabled {
   opacity: 0.45;

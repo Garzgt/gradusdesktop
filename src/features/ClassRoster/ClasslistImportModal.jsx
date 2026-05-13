@@ -127,6 +127,7 @@ export default function ClasslistImportModal({ selectedAssignment, existingOffer
         portalClassId:     file.name.split('_')[0] ?? null,
         portalSubjectCode: file.name.split('_').slice(1).join('_').replace(/\.xlsx$/i, '') || null,
         programId:         selectedAssignment.program_id,
+        yearLevel:         selectedAssignment.subjects?.year_level ?? null,
       })
       setResult(res)
       onImported()

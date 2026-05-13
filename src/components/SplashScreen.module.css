@@ -1,7 +1,7 @@
 .splash {
   position: fixed;
   inset: 0;
-  background: linear-gradient(170deg, #8b2413 0%, #701d0b 52%, #520f04 100%);
+  background: linear-gradient(170deg, #8b2413 0%, #1e3a8a 52%, #520f04 100%);
   display: flex;
   align-items: center;
   justify-content: center;

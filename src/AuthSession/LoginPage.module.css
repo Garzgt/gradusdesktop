@@ -8,7 +8,7 @@
 /* ── Left — branding panel ──────────────────────────────────────── */
 .panel {
   width: 44%;
-  background: linear-gradient(170deg, #8b2413 0%, #701d0b 50%, #520f04 100%);
+  background: linear-gradient(170deg, #8b2413 0%, #1e3a8a 50%, #520f04 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -135,7 +135,7 @@
   white-space: nowrap;
 }
 .eyeBtn:hover {
-  color: #701d0b;
+  color: #1e3a8a;
 }
 
 /* Remember me + forgot row */
@@ -159,7 +159,7 @@
 .rememberCheck {
   width: 14px;
   height: 14px;
-  accent-color: #701d0b;
+  accent-color: #1e3a8a;
   cursor: pointer;
 }
 
@@ -168,7 +168,7 @@
   border: none;
   padding: 0;
   font-size: 0.8125rem;
-  color: #701d0b;
+  color: #1e3a8a;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -188,7 +188,7 @@
 button.submitBtn {
   width: 100%;
   margin-top: 4px;
-  background: #701d0b;
+  background: #1e3a8a;
   color: #ffffff;
   border: none;
   border-radius: 7px;

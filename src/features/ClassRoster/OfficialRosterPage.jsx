@@ -22,6 +22,12 @@ const IconRoster = () => (
   </svg>
 )
 
+const IconSearch = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+  </svg>
+)
+
 const IconSelect = () => (
   <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
     <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
@@ -30,6 +36,29 @@ const IconSelect = () => (
 )
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+function majorityBatchYear(students) {
+  const counts = {}
+  for (const row of students) {
+    if (!row.is_active) continue
+    const batch = String(row.students?.student_number ?? '').slice(0, 4)
+    if (!/^\d{4}$/.test(batch)) continue
+    counts[batch] = (counts[batch] ?? 0) + 1
+  }
+  let top = null, max = 0
+  for (const [year, n] of Object.entries(counts)) {
+    if (n > max) { max = n; top = year }
+  }
+  return top
+}
+
+function computeYearLevel(studentNumber, majorBatch, subjectYear) {
+  if (!subjectYear) return null
+  const batch = String(studentNumber ?? '').slice(0, 4)
+  if (!/^\d{4}$/.test(batch) || !majorBatch) return subjectYear
+  const diff = parseInt(majorBatch) - parseInt(batch)
+  return Math.min(Math.max(subjectYear + diff, 1), 4)
+}
+
 function fullName(s) {
   if (!s) return '—'
   const parts = [s.last_name, s.first_name]
@@ -66,6 +95,8 @@ export default function OfficialRosterPage({ selectedAssignment }) {
   const [error, setError]                   = useState(null)
   const [refreshKey, setRefreshKey]         = useState(0)
   const [showImport, setShowImport]         = useState(false)
+  const [searchQuery, setSearchQuery]       = useState('')
+  const [typeFilter, setTypeFilter]         = useState('all')
 
   const loading = loadingOfferings || loadingStudents
 
@@ -100,6 +131,8 @@ export default function OfficialRosterPage({ selectedAssignment }) {
 
   // Load students for the selected section
   useEffect(() => {
+    setSearchQuery('')
+    setTypeFilter('all')
     if (!activeOfferingId) { setStudents([]); return }
     let cancelled = false
     setLoadingStudents(true)
@@ -131,6 +164,25 @@ export default function OfficialRosterPage({ selectedAssignment }) {
   const activeSection  = activeOffering?.sections ?? null
   const activeCount    = students.filter(s => s.is_active).length
   const removedCount   = students.filter(s => !s.is_active).length
+
+  const batchYear      = majorityBatchYear(students)
+  const subjectYear    = selectedAssignment.subjects?.year_level ?? null
+
+  const q = searchQuery.trim().toLowerCase()
+  const filteredStudents = students.filter(row => {
+    const s = row.students ?? {}
+    if (q) {
+      const name = [s.last_name, s.first_name, s.middle_name].filter(Boolean).join(' ').toLowerCase()
+      if (!name.includes(q) && !(s.student_number ?? '').toLowerCase().includes(q)) return false
+    }
+    if (typeFilter !== 'all') {
+      const batch = String(s.student_number ?? '').slice(0, 4)
+      const isReg = batchYear && /^\d{4}$/.test(batch) ? batch === batchYear : null
+      if (typeFilter === 'regular'   && isReg !== true)  return false
+      if (typeFilter === 'irregular' && isReg !== false) return false
+    }
+    return true
+  })
 
   return (
     <div className={styles.page}>
@@ -172,7 +224,9 @@ export default function OfficialRosterPage({ selectedAssignment }) {
               <span className={styles.removedNote}>{removedCount} removed</span>
             )}
             {!loading && students.length > 0 && (
-              <span className={styles.countBadge}>{students.length} total</span>
+              <span className={styles.countBadge}>
+                {q ? `${filteredStudents.length} of ${students.length}` : `${students.length} total`}
+              </span>
             )}
             {!loading && (
               <button className={styles.importBtn} onClick={() => setShowImport(true)}>
@@ -183,18 +237,50 @@ export default function OfficialRosterPage({ selectedAssignment }) {
           </div>
         </div>
 
-        {/* Section tabs — only when multiple sections exist */}
-        {!loadingOfferings && offerings.length > 1 && (
-          <div className={styles.sectionTabBar}>
-            {offerings.map(o => (
-              <button
-                key={o.id}
-                className={`${styles.sectionTab} ${o.id === activeOfferingId ? styles.sectionTabActive : ''}`}
-                onClick={() => setActiveOfferingId(o.id)}
-              >
-                {o.sections?.section_code ?? 'Unknown'}
-              </button>
-            ))}
+        {/* Search + section tabs sub-row */}
+        {!loading && (
+          <div className={styles.cardSubHeader}>
+            <div className={styles.searchWrap}>
+              <span className={styles.searchIcon}><IconSearch /></span>
+              <input
+                className={styles.searchInput}
+                type="text"
+                placeholder="Search name or student no."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button className={styles.searchClear} onClick={() => setSearchQuery('')}>×</button>
+              )}
+            </div>
+            <div className={styles.typeFilterBar}>
+              {['all', 'regular', 'irregular'].map(f => (
+                <button
+                  key={f}
+                  className={`${styles.typeFilterBtn} ${typeFilter === f ? styles.typeFilterActive : ''} ${f === 'regular' ? styles.typeFilterRegular : ''} ${f === 'irregular' ? styles.typeFilterIrregular : ''}`}
+                  onClick={() => setTypeFilter(f)}
+                >
+                  {f === 'all' ? 'All' : f === 'regular' ? 'Regular' : 'Irregular'}
+                </button>
+              ))}
+            </div>
+
+            {!loadingOfferings && offerings.length > 1 && (
+              <>
+                <span className={styles.subHeaderDivider}>|</span>
+                <div className={styles.sectionTabBar}>
+                  {offerings.map(o => (
+                    <button
+                      key={o.id}
+                      className={`${styles.sectionTab} ${o.id === activeOfferingId ? styles.sectionTabActive : ''}`}
+                      onClick={() => setActiveOfferingId(o.id)}
+                    >
+                      {o.sections?.section_code ?? 'Unknown'}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -219,6 +305,11 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 <span>Import Classlist</span>
               </button>
             </div>
+          ) : filteredStudents.length === 0 ? (
+            <div className={styles.emptyState}>
+              <span className={styles.emptyTitle}>No results</span>
+              <span className={styles.emptyMsg}>No students match "{searchQuery}".</span>
+            </div>
           ) : (
             <>
               <div className={styles.tableHead}>
@@ -228,13 +319,20 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 <span className={styles.colSex}>Sex</span>
                 <span className={styles.colProgram}>Program</span>
                 <span className={styles.colYear}>Year</span>
+                <span className={styles.colType}>Type</span>
                 <span className={styles.colSource}>Source</span>
                 <span className={styles.colStatus}>Status</span>
               </div>
 
-              {students.map((row, i) => {
-                const s = row.students ?? {}
+              {filteredStudents.map((row, i) => {
+                const s        = row.students ?? {}
                 const isActive = row.is_active
+                const batch    = String(s.student_number ?? '').slice(0, 4)
+                const isRegular = batchYear && /^\d{4}$/.test(batch)
+                  ? batch === batchYear
+                  : null
+                const displayYear = computeYearLevel(s.student_number, batchYear, subjectYear)
+
                 return (
                   <div key={row.id} className={`${styles.row} ${!isActive ? styles.rowRemoved : ''}`}>
                     <span className={styles.colIndex}>
@@ -255,7 +353,16 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                         : '—'}
                     </span>
                     <span className={styles.colYear}>
-                      {s.current_year_level ? `Year ${s.current_year_level}` : '—'}
+                      {displayYear ? `Year ${displayYear}` : '—'}
+                    </span>
+                    <span className={styles.colType}>
+                      {isRegular === null ? (
+                        <span className={styles.muted}>—</span>
+                      ) : isRegular ? (
+                        <span className={`${styles.typeBadge} ${styles.typeRegular}`}>Regular</span>
+                      ) : (
+                        <span className={`${styles.typeBadge} ${styles.typeIrregular}`}>Irregular</span>
+                      )}
                     </span>
                     <span className={styles.colSource}>
                       <span className={`${styles.sourceBadge} ${row.source === 'manual_add' ? styles.sourceManual : styles.sourceImport}`}>

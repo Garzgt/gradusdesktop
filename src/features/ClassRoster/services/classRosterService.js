@@ -35,10 +35,27 @@ export async function ensureClassOffering({ teacherId, subjectId, termId, progra
   return created.id
 }
 
-export async function importClasslist({ classOfferingId, students, teacherUserId, fileName, portalClassId, portalSubjectCode, programId }) {
+export async function importClasslist({ classOfferingId, students, teacherUserId, fileName, portalClassId, portalSubjectCode, programId, yearLevel }) {
   const batchId = crypto.randomUUID()
   let added = 0, skipped = 0
   const warnings = []
+
+  // Compute majority batch year from this import to set correct year per student
+  const batchCounts = {}
+  for (const row of students) {
+    const b = String(row.studentNumber).slice(0, 4)
+    if (/^\d{4}$/.test(b)) batchCounts[b] = (batchCounts[b] ?? 0) + 1
+  }
+  let majorBatch = null, maxBatchCount = 0
+  for (const [yr, cnt] of Object.entries(batchCounts)) {
+    if (cnt > maxBatchCount) { maxBatchCount = cnt; majorBatch = yr }
+  }
+  function studentYear(studentNumber) {
+    if (!yearLevel || !majorBatch) return yearLevel ?? null
+    const b = String(studentNumber).slice(0, 4)
+    if (!/^\d{4}$/.test(b)) return yearLevel
+    return Math.min(Math.max(yearLevel + (parseInt(majorBatch) - parseInt(b)), 1), 4)
+  }
 
   for (const row of students) {
     const commaIdx   = row.name.indexOf(', ')
@@ -64,7 +81,7 @@ export async function importClasslist({ classOfferingId, students, teacherUserId
     } else {
       const { data: created, error: createErr } = await supabase
         .from('students')
-        .insert({ student_number: row.studentNumber, first_name: firstName, middle_name: middleName, last_name: lastName, sex: row.sex, program_id: programId, import_source: 'classlist_import' })
+        .insert({ student_number: row.studentNumber, first_name: firstName, middle_name: middleName, last_name: lastName, sex: row.sex, program_id: programId, import_source: 'classlist_import', current_year_level: studentYear(row.studentNumber) })
         .select('id')
         .single()
       if (createErr) { warnings.push(`${row.studentNumber}: ${createErr.message}`); skipped++; continue }
