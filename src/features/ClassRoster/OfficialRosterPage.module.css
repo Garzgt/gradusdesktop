@@ -322,12 +322,12 @@
 /* ── Table head ───────────────────────────────────────────── */
 .tableHead {
   display: grid;
-  grid-template-columns: 36px 110px 1fr 48px 80px 60px 80px 70px 80px;
+  grid-template-columns: 36px 120px 1fr 52px 88px 68px 88px 78px 88px 72px;
   align-items: center;
-  padding: 7px 16px;
+  padding: 7px 20px;
   background: #f9fafb;
   border-bottom: 1px solid #f1f3f6;
-  gap: 8px;
+  gap: 14px;
   flex-shrink: 0;
 }
 
@@ -342,11 +342,11 @@
 /* ── Rows ─────────────────────────────────────────────────── */
 .row {
   display: grid;
-  grid-template-columns: 36px 110px 1fr 48px 80px 60px 80px 70px 80px;
+  grid-template-columns: 36px 120px 1fr 52px 88px 68px 88px 78px 88px 72px;
   align-items: center;
-  padding: 10px 16px;
+  padding: 10px 20px;
   border-bottom: 1px solid #f3f4f6;
-  gap: 8px;
+  gap: 14px;
 }
 
 .row:last-child { border-bottom: none; }
@@ -565,3 +565,195 @@
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* ── Actions column ───────────────────────────────────────── */
+.colActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tableHead .colActions {
+  justify-content: flex-end;
+}
+
+.actionBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.13s, color 0.13s, border-color 0.13s;
+  flex-shrink: 0;
+}
+
+.actionBtnEdit { color: #6b7280; }
+.actionBtnEdit:hover { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+
+.actionBtnRemove { color: #6b7280; }
+.actionBtnRemove:hover { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+
+.actionBtnRestore { color: #6b7280; }
+.actionBtnRestore:hover { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+
+/* ── Inline confirm row ───────────────────────────────────── */
+.confirmRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid transparent;
+  flex-wrap: wrap;
+}
+
+.confirmRowRemove {
+  background: #fef2f2;
+  border-bottom-color: #fecaca;
+}
+
+.confirmRowRestore {
+  background: #f0fdf4;
+  border-bottom-color: #bbf7d0;
+}
+
+.confirmText {
+  font-size: 0.78rem;
+  color: #374151;
+  flex: 1;
+  min-width: 0;
+}
+
+.confirmText strong {
+  font-weight: 700;
+  color: #111827;
+}
+
+.confirmReasonSelect {
+  padding: 4px 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-family: inherit;
+  color: #374151;
+  background: #ffffff;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.13s;
+}
+.confirmReasonSelect:focus { border-color: #9ca3af; }
+
+.confirmActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.confirmCancelBtn {
+  padding: 4px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: border-color 0.13s, color 0.13s;
+}
+.confirmCancelBtn:hover { border-color: #9ca3af; color: #374151; }
+.confirmCancelBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.confirmActionBtn {
+  padding: 4px 14px;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.13s;
+}
+.confirmActionBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.confirmActionRemove { background: #b91c1c; color: #ffffff; }
+.confirmActionRemove:hover:not(:disabled) { background: #991b1b; }
+
+.confirmActionRestore { background: #15803d; color: #ffffff; }
+.confirmActionRestore:hover:not(:disabled) { background: #166534; }
+
+/* ── Danger divider + Clear Roster button ─────────────────── */
+.dangerDivider {
+  width: 1px;
+  height: 20px;
+  background: #e5e7eb;
+  flex-shrink: 0;
+}
+
+.clearBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  background: #ffffff;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+}
+.clearBtn:hover { background: #fef2f2; border-color: #fca5a5; }
+
+/* ── History button ───────────────────────────────────────── */
+.historyBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  background: #ffffff;
+  color: #6b7280;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+}
+.historyBtn:hover { background: #f9fafb; color: #374151; border-color: #9ca3af; }
+
+.historyBtnActive {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fde68a;
+}
+.historyBtnActive:hover { background: #fef3c7; border-color: #fcd34d; }
+
+/* ── Add Student button ───────────────────────────────────── */
+.addBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  background: #ffffff;
+  color: #1e3a8a;
+  border: 1px solid #1e3a8a;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+.addBtn:hover { background: #eff6ff; }

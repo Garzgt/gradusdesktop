@@ -1,7 +1,16 @@
 import { useState, useEffect } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
-import { fetchClassOffering, fetchRosterStudents } from './services/classRosterService'
+import {
+  fetchClassOffering,
+  fetchRosterStudents,
+  removeStudentFromRoster,
+  restoreStudentToRoster,
+} from './services/classRosterService'
 import ClasslistImportModal from './ClasslistImportModal'
+import AddStudentModal from './AddStudentModal'
+import EditStudentModal from './EditStudentModal'
+import ImportHistoryPanel from './ImportHistoryPanel'
+import ClearRosterModal from './ClearRosterModal'
 import styles from './OfficialRosterPage.module.css'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -12,7 +21,6 @@ const IconImport = () => (
     <line x1="12" y1="3" x2="12" y2="15"/>
   </svg>
 )
-
 const IconRoster = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -21,17 +29,55 @@ const IconRoster = () => (
     <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
   </svg>
 )
-
 const IconSearch = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
   </svg>
 )
-
 const IconSelect = () => (
   <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
     <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
     <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+  </svg>
+)
+const IconPlus = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="12" y1="5" x2="12" y2="19"/>
+    <line x1="5" y1="12" x2="19" y2="12"/>
+  </svg>
+)
+const IconTrash = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="3 6 5 6 21 6"/>
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+    <path d="M10 11v6"/><path d="M14 11v6"/>
+    <path d="M9 6V4h6v2"/>
+  </svg>
+)
+const IconRestore = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+    <path d="M3 3v5h5"/>
+  </svg>
+)
+const IconPencil = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+  </svg>
+)
+const IconAlertTriangle = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+    <line x1="12" y1="9" x2="12" y2="13"/>
+    <line x1="12" y1="17" x2="12.01" y2="17"/>
+  </svg>
+)
+const IconHistory = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+    <path d="M3 3v5h5"/>
+    <path d="M12 7v5l4 2"/>
   </svg>
 )
 
@@ -87,20 +133,34 @@ export default function OfficialRosterPage({ selectedAssignment }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
-  const [offerings, setOfferings]           = useState([])
+  const [offerings, setOfferings]               = useState([])
   const [activeOfferingId, setActiveOfferingId] = useState(null)
-  const [students, setStudents]             = useState([])
+  const [students, setStudents]                 = useState([])
   const [loadingOfferings, setLoadingOfferings] = useState(false)
   const [loadingStudents, setLoadingStudents]   = useState(false)
-  const [error, setError]                   = useState(null)
-  const [refreshKey, setRefreshKey]         = useState(0)
-  const [showImport, setShowImport]         = useState(false)
-  const [searchQuery, setSearchQuery]       = useState('')
-  const [typeFilter, setTypeFilter]         = useState('all')
+  const [error, setError]                       = useState(null)
+  const [refreshKey, setRefreshKey]             = useState(0)
+  const [showImport, setShowImport]             = useState(false)
+  const [showAdd, setShowAdd]                   = useState(false)
+  const [searchQuery, setSearchQuery]           = useState('')
+  const [typeFilter, setTypeFilter]             = useState('all')
+
+  // Inline remove/restore confirm
+  const [confirmRow, setConfirmRow]     = useState(null) // { id, name, action: 'remove'|'restore' }
+  const [removeReason, setRemoveReason] = useState('Dropped')
+  const [removing, setRemoving]         = useState(false)
+
+  // Edit student
+  const [editRow, setEditRow] = useState(null) // students sub-object
+
+  // Import history
+  const [showHistory, setShowHistory] = useState(false)
+
+  // Clear roster
+  const [showClear, setShowClear] = useState(false)
 
   const loading = loadingOfferings || loadingStudents
 
-  // Load all sections/offerings for this subject
   useEffect(() => {
     if (!selectedAssignment || !userId) return
     let cancelled = false
@@ -129,19 +189,63 @@ export default function OfficialRosterPage({ selectedAssignment }) {
     return () => { cancelled = true }
   }, [selectedAssignment, userId, refreshKey])
 
-  // Load students for the selected section
   useEffect(() => {
     setSearchQuery('')
     setTypeFilter('all')
+    setConfirmRow(null)
+    setShowHistory(false)
     if (!activeOfferingId) { setStudents([]); return }
     let cancelled = false
     setLoadingStudents(true)
     fetchRosterStudents([activeOfferingId])
       .then(data => { if (!cancelled) setStudents(data) })
-      .catch(e => { if (!cancelled) setError('Failed to load students.') })
+      .catch(() => { if (!cancelled) setError('Failed to load students.') })
       .finally(() => { if (!cancelled) setLoadingStudents(false) })
     return () => { cancelled = true }
   }, [activeOfferingId])
+
+  async function handleRemove() {
+    if (!confirmRow || removing) return
+    setRemoving(true)
+    try {
+      await removeStudentFromRoster(confirmRow.id, removeReason)
+      setStudents(prev => prev.map(r =>
+        r.id === confirmRow.id ? { ...r, is_active: false, remove_reason: removeReason } : r
+      ))
+      setConfirmRow(null)
+    } catch (e) {
+      setError(`Failed to remove: ${e.message}`)
+      setConfirmRow(null)
+    } finally {
+      setRemoving(false)
+    }
+  }
+
+  async function handleRestore() {
+    if (!confirmRow || removing) return
+    setRemoving(true)
+    try {
+      await restoreStudentToRoster(confirmRow.id)
+      setStudents(prev => prev.map(r =>
+        r.id === confirmRow.id ? { ...r, is_active: true, remove_reason: null, removed_at: null } : r
+      ))
+      setConfirmRow(null)
+    } catch (e) {
+      setError(`Failed to restore: ${e.message}`)
+      setConfirmRow(null)
+    } finally {
+      setRemoving(false)
+    }
+  }
+
+  function handleStudentSaved(updatedStudent) {
+    setStudents(prev => prev.map(r =>
+      r.students?.id === updatedStudent.id
+        ? { ...r, students: { ...r.students, ...updatedStudent } }
+        : r
+    ))
+    setEditRow(null)
+  }
 
   // ── No class selected ───────────────────────────────────────────────────────
   if (!selectedAssignment) {
@@ -165,8 +269,8 @@ export default function OfficialRosterPage({ selectedAssignment }) {
   const activeCount    = students.filter(s => s.is_active).length
   const removedCount   = students.filter(s => !s.is_active).length
 
-  const batchYear      = majorityBatchYear(students)
-  const subjectYear    = selectedAssignment.subjects?.year_level ?? null
+  const batchYear   = majorityBatchYear(students)
+  const subjectYear = selectedAssignment.subjects?.year_level ?? null
 
   const q = searchQuery.trim().toLowerCase()
   const filteredStudents = students.filter(row => {
@@ -228,6 +332,30 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 {q ? `${filteredStudents.length} of ${students.length}` : `${students.length} total`}
               </span>
             )}
+            {!loading && students.length > 0 && activeOfferingId && (
+              <>
+                <span className={styles.dangerDivider} />
+                <button className={styles.clearBtn} onClick={() => setShowClear(true)}>
+                  <IconAlertTriangle />
+                  <span>Clear Roster</span>
+                </button>
+              </>
+            )}
+            {!loading && activeOfferingId && (
+              <button
+                className={`${styles.historyBtn} ${showHistory ? styles.historyBtnActive : ''}`}
+                onClick={() => setShowHistory(h => !h)}
+              >
+                <IconHistory />
+                <span>History</span>
+              </button>
+            )}
+            {!loading && activeOfferingId && (
+              <button className={styles.addBtn} onClick={() => setShowAdd(true)}>
+                <IconPlus />
+                <span>Add Student</span>
+              </button>
+            )}
             {!loading && (
               <button className={styles.importBtn} onClick={() => setShowImport(true)}>
                 <IconImport />
@@ -237,7 +365,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
           </div>
         </div>
 
-        {/* Search + section tabs sub-row */}
+        {/* Search + filter + section tabs */}
         {!loading && (
           <div className={styles.cardSubHeader}>
             <div className={styles.searchWrap}>
@@ -284,6 +412,14 @@ export default function OfficialRosterPage({ selectedAssignment }) {
           </div>
         )}
 
+        {showHistory && activeOfferingId && (
+          <ImportHistoryPanel
+            classOfferingId={activeOfferingId}
+            onUndone={() => { setRefreshKey(k => k + 1); }}
+            onClose={() => setShowHistory(false)}
+          />
+        )}
+
         <div className={styles.cardBody}>
           {loading ? (
             <SkeletonRows count={6} />
@@ -322,17 +458,66 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 <span className={styles.colType}>Type</span>
                 <span className={styles.colSource}>Source</span>
                 <span className={styles.colStatus}>Status</span>
+                <span className={styles.colActions}>Actions</span>
               </div>
 
               {filteredStudents.map((row, i) => {
-                const s        = row.students ?? {}
-                const isActive = row.is_active
-                const batch    = String(s.student_number ?? '').slice(0, 4)
-                const isRegular = batchYear && /^\d{4}$/.test(batch)
-                  ? batch === batchYear
-                  : null
+                const s          = row.students ?? {}
+                const isActive   = row.is_active
+                const isConfirming = confirmRow?.id === row.id
+                const batch      = String(s.student_number ?? '').slice(0, 4)
+                const isRegular  = batchYear && /^\d{4}$/.test(batch) ? batch === batchYear : null
                 const displayYear = computeYearLevel(s.student_number, batchYear, subjectYear)
 
+                // ── Inline confirm row ──────────────────────────────────────
+                if (isConfirming) {
+                  return (
+                    <div
+                      key={row.id}
+                      className={`${styles.confirmRow} ${confirmRow.action === 'remove' ? styles.confirmRowRemove : styles.confirmRowRestore}`}
+                    >
+                      <span className={styles.confirmText}>
+                        {confirmRow.action === 'remove' ? 'Remove' : 'Restore'}{' '}
+                        <strong>{confirmRow.name}</strong>{' '}
+                        {confirmRow.action === 'remove' ? 'from roster?' : 'to active roster?'}
+                      </span>
+                      {confirmRow.action === 'remove' && (
+                        <select
+                          className={styles.confirmReasonSelect}
+                          value={removeReason}
+                          onChange={e => setRemoveReason(e.target.value)}
+                          disabled={removing}
+                        >
+                          <option value="Dropped">Dropped</option>
+                          <option value="Transferred">Transferred</option>
+                          <option value="Deceased">Deceased</option>
+                          <option value="Added by error">Added by error</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      )}
+                      <div className={styles.confirmActions}>
+                        <button
+                          className={styles.confirmCancelBtn}
+                          onClick={() => setConfirmRow(null)}
+                          disabled={removing}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className={`${styles.confirmActionBtn} ${confirmRow.action === 'remove' ? styles.confirmActionRemove : styles.confirmActionRestore}`}
+                          onClick={confirmRow.action === 'remove' ? handleRemove : handleRestore}
+                          disabled={removing}
+                        >
+                          {removing
+                            ? (confirmRow.action === 'remove' ? 'Removing…' : 'Restoring…')
+                            : (confirmRow.action === 'remove' ? 'Remove' : 'Restore')}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                }
+
+                // ── Normal row ──────────────────────────────────────────────
                 return (
                   <div key={row.id} className={`${styles.row} ${!isActive ? styles.rowRemoved : ''}`}>
                     <span className={styles.colIndex}>
@@ -374,6 +559,25 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                         {isActive ? 'Active' : 'Removed'}
                       </span>
                     </span>
+                    <span className={styles.colActions}>
+                      <button
+                        className={`${styles.actionBtn} ${styles.actionBtnEdit}`}
+                        onClick={() => setEditRow(row.students)}
+                        title="Edit student info"
+                      >
+                        <IconPencil />
+                      </button>
+                      <button
+                        className={`${styles.actionBtn} ${isActive ? styles.actionBtnRemove : styles.actionBtnRestore}`}
+                        onClick={() => {
+                          setConfirmRow({ id: row.id, name: fullName(s), action: isActive ? 'remove' : 'restore' })
+                          setRemoveReason('Dropped')
+                        }}
+                        title={isActive ? 'Remove from roster' : 'Restore to roster'}
+                      >
+                        {isActive ? <IconTrash /> : <IconRestore />}
+                      </button>
+                    </span>
                   </div>
                 )
               })}
@@ -388,6 +592,33 @@ export default function OfficialRosterPage({ selectedAssignment }) {
           existingOffering={activeOffering}
           onImported={() => setRefreshKey(k => k + 1)}
           onClose={() => setShowImport(false)}
+        />
+      )}
+
+      {showAdd && activeOfferingId && (
+        <AddStudentModal
+          selectedAssignment={selectedAssignment}
+          activeOfferingId={activeOfferingId}
+          onAdded={() => setRefreshKey(k => k + 1)}
+          onClose={() => setShowAdd(false)}
+        />
+      )}
+
+      {editRow && (
+        <EditStudentModal
+          student={editRow}
+          onSaved={handleStudentSaved}
+          onClose={() => setEditRow(null)}
+        />
+      )}
+
+      {showClear && activeOfferingId && (
+        <ClearRosterModal
+          classOfferingId={activeOfferingId}
+          sectionCode={activeSection?.section_code ?? 'SECTION'}
+          studentCount={students.length}
+          onCleared={() => setRefreshKey(k => k + 1)}
+          onClose={() => setShowClear(false)}
         />
       )}
     </div>

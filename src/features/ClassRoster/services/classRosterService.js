@@ -122,6 +122,7 @@ export async function importClasslist({ classOfferingId, students, teacherUserId
       new_count: added,
       updated_count: 0,
       skipped_count: skipped,
+      import_batch_id: batchId,
     })
   } catch (_) { /* log failure is non-fatal */ }
 
@@ -169,4 +170,132 @@ export async function fetchRosterStudents(classOfferingIds) {
     .order('added_at', { ascending: true })
   if (error) throw error
   return data ?? []
+}
+
+export async function removeStudentFromRoster(classStudentId, reason) {
+  const { error } = await supabase
+    .from('class_students')
+    .update({ is_active: false, removed_at: new Date().toISOString(), remove_reason: reason || null })
+    .eq('id', classStudentId)
+  if (error) throw error
+}
+
+export async function restoreStudentToRoster(classStudentId) {
+  const { error } = await supabase
+    .from('class_students')
+    .update({ is_active: true, removed_at: null, remove_reason: null })
+    .eq('id', classStudentId)
+  if (error) throw error
+}
+
+export async function lookupStudentByNumber(studentNumber) {
+  const { data, error } = await supabase
+    .from('students')
+    .select('id, student_number, first_name, middle_name, last_name, sex, current_year_level, programs ( code )')
+    .eq('student_number', studentNumber.trim())
+    .maybeSingle()
+  if (error) throw error
+  return data
+}
+
+export async function enrollStudent({ classOfferingId, studentId }) {
+  const { data: existing } = await supabase
+    .from('class_students')
+    .select('id, is_active')
+    .eq('class_offering_id', classOfferingId)
+    .eq('student_id', studentId)
+    .maybeSingle()
+
+  if (existing) {
+    if (existing.is_active) throw new Error('Student is already enrolled in this class.')
+    const { error } = await supabase
+      .from('class_students')
+      .update({ is_active: true, removed_at: null, remove_reason: null })
+      .eq('id', existing.id)
+    if (error) throw error
+    return { reactivated: true }
+  }
+
+  const { error } = await supabase
+    .from('class_students')
+    .insert({ class_offering_id: classOfferingId, student_id: studentId, source: 'manual_add' })
+  if (error) throw error
+  return { reactivated: false }
+}
+
+export async function fetchImportHistory(classOfferingId) {
+  const { data, error } = await supabase
+    .from('classlist_import_logs')
+    .select('id, file_name, student_count, new_count, skipped_count, import_batch_id, created_at')
+    .eq('class_offering_id', classOfferingId)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data ?? []
+}
+
+export async function undoImportBatch(importBatchId) {
+  const { error } = await supabase
+    .from('class_students')
+    .update({ is_active: false, removed_at: new Date().toISOString(), remove_reason: 'Import undone' })
+    .eq('import_batch_id', importBatchId)
+    .eq('is_active', true)
+  if (error) throw error
+}
+
+export async function hardDeleteRoster(classOfferingId) {
+  const { error } = await supabase
+    .from('class_students')
+    .delete()
+    .eq('class_offering_id', classOfferingId)
+  if (error) throw error
+}
+
+export async function restoreImportBatch(importBatchId) {
+  // Only restores students that were removed specifically by an undo — not manually removed ones
+  const { error } = await supabase
+    .from('class_students')
+    .update({ is_active: true, removed_at: null, remove_reason: null })
+    .eq('import_batch_id', importBatchId)
+    .eq('remove_reason', 'Import undone')
+  if (error) throw error
+}
+
+export async function updateStudent(studentId, { firstName, middleName, lastName, sex }) {
+  const { error } = await supabase
+    .from('students')
+    .update({ first_name: firstName, middle_name: middleName || null, last_name: lastName, sex })
+    .eq('id', studentId)
+  if (error) throw error
+}
+
+export async function createAndEnrollStudent({ studentNumber, firstName, middleName, lastName, sex, programId, yearLevel, classOfferingId }) {
+  const { data: existing } = await supabase
+    .from('students')
+    .select('id')
+    .eq('student_number', studentNumber.trim())
+    .maybeSingle()
+
+  let studentId
+  if (existing) {
+    studentId = existing.id
+  } else {
+    const { data: created, error: createErr } = await supabase
+      .from('students')
+      .insert({
+        student_number: studentNumber.trim(),
+        first_name: firstName.trim(),
+        middle_name: middleName?.trim() || null,
+        last_name: lastName.trim(),
+        sex,
+        program_id: programId,
+        import_source: 'manual_add',
+        current_year_level: yearLevel ?? null,
+      })
+      .select('id')
+      .single()
+    if (createErr) throw createErr
+    studentId = created.id
+  }
+
+  return enrollStudent({ classOfferingId, studentId })
 }

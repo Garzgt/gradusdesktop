@@ -1,0 +1,269 @@
+/* ── Panel wrapper ────────────────────────────────────────── */
+.panel {
+  border-bottom: 1px solid #e5e9ef;
+  background: #fafbfc;
+  flex-shrink: 0;
+}
+
+/* ── Panel header ─────────────────────────────────────────── */
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px;
+  border-bottom: 1px solid #f1f3f6;
+}
+
+.panelTitle {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.closeBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #9ca3af;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 5px;
+  transition: color 0.13s, background 0.13s;
+}
+.closeBtn:hover { color: #374151; background: #f3f4f6; }
+
+/* ── Panel body ───────────────────────────────────────────── */
+.panelBody {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+/* ── State messages ───────────────────────────────────────── */
+.stateMsg {
+  padding: 16px 20px;
+  font-size: 0.78rem;
+  color: #9ca3af;
+  text-align: center;
+}
+
+.errMsg {
+  font-size: 0.75rem;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+
+/* ── Log row ──────────────────────────────────────────────── */
+.logRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid #f1f3f6;
+  transition: background 0.13s;
+  min-height: 52px;
+}
+.logRow:last-child { border-bottom: none; }
+.logRow:hover { background: #f3f4f6; }
+
+.logRowUndone { opacity: 0.6; }
+.logRowUndone:hover { opacity: 1; }
+
+.logRowConfirmUndo { background: #fef2f2 !important; border-bottom-color: #fecaca; }
+.logRowConfirmRestore { background: #f0fdf4 !important; border-bottom-color: #bbf7d0; }
+
+/* ── File icon ────────────────────────────────────────────── */
+.fileIcon {
+  color: #9ca3af;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* ── Log info ─────────────────────────────────────────────── */
+.logInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.logFileName {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logMeta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.logMeta > span { font-size: 0.7rem; color: #9ca3af; }
+.dot { color: #d1d5db !important; }
+.addedCount { color: #15803d !important; font-weight: 600; }
+.skippedCount { color: #b45309 !important; }
+
+/* ── Log action ───────────────────────────────────────────── */
+.logAction {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.undoBtn {
+  padding: 4px 12px;
+  background: #ffffff;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.13s, border-color 0.13s;
+}
+.undoBtn:hover { background: #fef2f2; border-color: #fca5a5; }
+
+.restoreBtn {
+  padding: 4px 12px;
+  background: #ffffff;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.13s, border-color 0.13s;
+}
+.restoreBtn:hover { background: #f0fdf4; border-color: #86efac; }
+.restoreBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ── Status badges ────────────────────────────────────────── */
+.statusBadge {
+  font-size: 0.63rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.badgeUndone {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.badgeRestored {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.noUndo { font-size: 0.75rem; color: #d1d5db; }
+
+/* ── Confirm bar ──────────────────────────────────────────── */
+.confirmBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.confirmContent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.confirmText {
+  font-size: 0.78rem;
+  color: #374151;
+}
+.confirmText strong { font-weight: 700; color: #111827; }
+
+.safeNote {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 5px;
+  padding: 3px 8px;
+  width: fit-content;
+}
+
+.confirmBtns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cancelBtn {
+  padding: 5px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: border-color 0.13s;
+}
+.cancelBtn:hover { border-color: #9ca3af; color: #374151; }
+.cancelBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.undoConfirmBtn {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 6px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.13s;
+}
+.undoConfirmBtn:hover:not(:disabled) { background: #991b1b; }
+.undoConfirmBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.restoreConfirmBtn {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 6px;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.13s;
+}
+.restoreConfirmBtn:hover:not(:disabled) { background: #166534; }
+.restoreConfirmBtn:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -1,0 +1,208 @@
+/* ── Overlay ──────────────────────────────────────────── */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 20px;
+}
+
+/* ── Dialog ───────────────────────────────────────────── */
+.dialog {
+  background: #ffffff;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+  border-top: 3px solid #b91c1c;
+}
+
+/* ── Header ───────────────────────────────────────────── */
+.dialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid #fef2f2;
+  background: #fff5f5;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dangerIcon {
+  color: #b91c1c;
+  display: flex;
+  align-items: center;
+}
+
+.dialogTitle {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #7f1d1d;
+  letter-spacing: 0.02em;
+}
+
+.closeBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #9ca3af;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 6px;
+  transition: color 0.13s, background 0.13s;
+}
+.closeBtn:hover { color: #374151; background: #f3f4f6; }
+.closeBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── Body ─────────────────────────────────────────────── */
+.dialogBody {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── Warning block ────────────────────────────────────── */
+.warningBlock {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.warningTitle {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #7f1d1d;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.warningTitle strong { font-weight: 800; }
+
+.warningList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.warningList li {
+  font-size: 0.76rem;
+  color: #991b1b;
+  line-height: 1.5;
+}
+
+.warningList strong { font-weight: 700; }
+
+/* ── Confirm field ────────────────────────────────────── */
+.confirmField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.confirmLabel {
+  font-size: 0.75rem;
+  color: #374151;
+  font-weight: 500;
+}
+
+.confirmLabel strong {
+  font-weight: 700;
+  color: #111827;
+  font-family: monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid #e5e7eb;
+}
+
+.confirmInput {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-family: monospace;
+  font-weight: 600;
+  color: #111827;
+  background: #f9fafb;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+  box-sizing: border-box;
+  letter-spacing: 0.06em;
+}
+.confirmInput:focus { background: #ffffff; }
+.confirmInput::placeholder { color: #d1d5db; font-weight: 400; letter-spacing: 0; }
+.confirmInput:disabled { opacity: 0.6; }
+
+.confirmInputWrong { border-color: #fca5a5; background: #fff5f5; }
+.confirmInputOk    { border-color: #b91c1c; background: #ffffff; }
+
+/* ── Error ────────────────────────────────────────────── */
+.errBox {
+  font-size: 0.78rem;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+/* ── Footer ───────────────────────────────────────────── */
+.dialogFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid #f1f3f6;
+}
+
+.btnCancel {
+  padding: 8px 16px;
+  background: #ffffff;
+  color: #6b7280;
+  border: 1px solid #e5e7eb;
+  border-radius: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.13s, color 0.13s;
+}
+.btnCancel:hover { border-color: #9ca3af; color: #374151; }
+.btnCancel:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btnDelete {
+  padding: 8px 18px;
+  background: #b91c1c;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.btnDelete:hover:not(:disabled) { background: #991b1b; }
+.btnDelete:disabled { opacity: 0.35; cursor: not-allowed; }
