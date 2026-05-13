@@ -1,0 +1,233 @@
+import { useState, useEffect } from 'react'
+import { useAuthSession } from '@/hooks/useAuthSession'
+import { fetchClassOffering, fetchRosterStudents } from './services/classRosterService'
+import styles from './OfficialRosterPage.module.css'
+
+// ── Icons ─────────────────────────────────────────────────────────────────────
+const IconRoster = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+    <circle cx="9" cy="7" r="4"/>
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+  </svg>
+)
+
+const IconSelect = () => (
+  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+  </svg>
+)
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function fullName(s) {
+  if (!s) return '—'
+  const parts = [s.last_name, s.first_name]
+  if (s.middle_name) parts[1] += ` ${s.middle_name[0]}.`
+  return parts.filter(Boolean).join(', ')
+}
+
+function semLabel(sem) {
+  if (sem === 1) return '1st Sem'
+  if (sem === 2) return '2nd Sem'
+  return ''
+}
+
+function SkeletonRows({ count = 6 }) {
+  return (
+    <>
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.15 }} />
+      ))}
+    </>
+  )
+}
+
+// ── Page ──────────────────────────────────────────────────────────────────────
+export default function OfficialRosterPage({ selectedAssignment }) {
+  const { session } = useAuthSession()
+  const userId = session?.user?.id
+
+  const [offering, setOffering]   = useState(null)
+  const [students, setStudents]   = useState([])
+  const [loading, setLoading]     = useState(false)
+  const [error, setError]         = useState(null)
+
+  useEffect(() => {
+    if (!selectedAssignment || !userId) return
+    let cancelled = false
+
+    async function load() {
+      setLoading(true)
+      setError(null)
+      try {
+        const offerings = await fetchClassOffering(
+          selectedAssignment.teacher_id,
+          selectedAssignment.subject_id,
+          selectedAssignment.term_id,
+        )
+        if (cancelled) return
+
+        const primaryOffering = offerings[0] ?? null
+        setOffering(primaryOffering)
+
+        const offeringIds = offerings.map(o => o.id)
+        const roster = await fetchRosterStudents(offeringIds)
+        if (cancelled) return
+        setStudents(roster)
+      } catch (e) {
+        if (!cancelled) {
+          console.error('Roster load error:', e)
+          setError('Failed to load roster.')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    load()
+    return () => { cancelled = true }
+  }, [selectedAssignment, userId])
+
+  // ── No class selected ─────────────────────────────────────────────────────
+  if (!selectedAssignment) {
+    return (
+      <div className={styles.page}>
+        <div className={styles.unselectedState}>
+          <span className={styles.unselectedIcon}><IconSelect /></span>
+          <span className={styles.unselectedTitle}>No class selected</span>
+          <span className={styles.unselectedMsg}>
+            Go to My Classes → Active Term Classes and select a class to view its roster.
+          </span>
+        </div>
+      </div>
+    )
+  }
+
+  const sub  = selectedAssignment.subjects ?? {}
+  const prog = selectedAssignment.programs ?? {}
+  const section = offering?.sections ?? null
+
+  const activeCount  = students.filter(s => s.is_active).length
+  const removedCount = students.filter(s => !s.is_active).length
+
+  return (
+    <div className={styles.page}>
+
+      {/* ── Subject banner ── */}
+      <div className={styles.subjectBanner}>
+        <div className={styles.subjectLeft}>
+          <span className={styles.subjectCode}>{sub.subject_code ?? '—'}</span>
+          <span className={styles.subjectTitle}>{sub.title ?? '—'}</span>
+          <div className={styles.subjectMeta}>
+            {[
+              prog.code,
+              sub.year_level ? `Year ${sub.year_level}` : null,
+              semLabel(sub.semester),
+              section ? `Section ${section.section_code}` : null,
+            ].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+        <div className={styles.subjectRight}>
+          {!loading && (
+            <div className={styles.enrollStats}>
+              <span className={styles.enrollNum}>{activeCount}</span>
+              <span className={styles.enrollLabel}>enrolled</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Roster card ── */}
+      <div className={styles.card}>
+        <div className={styles.cardHeader}>
+          <div className={styles.cardTitleGroup}>
+            <span className={styles.cardIcon}><IconRoster /></span>
+            <span className={styles.cardTitle}>Official Roster</span>
+          </div>
+          <div className={styles.headerRight}>
+            {!loading && removedCount > 0 && (
+              <span className={styles.removedNote}>{removedCount} removed</span>
+            )}
+            {!loading && students.length > 0 && (
+              <span className={styles.countBadge}>{students.length} total</span>
+            )}
+          </div>
+        </div>
+
+        <div className={styles.cardBody}>
+          {loading ? (
+            <SkeletonRows count={6} />
+          ) : error ? (
+            <div className={styles.emptyState}>
+              <span className={styles.emptyMsg}>{error}</span>
+            </div>
+          ) : students.length === 0 ? (
+            <div className={styles.emptyState}>
+              <span className={styles.emptyIcon}><IconRoster /></span>
+              <span className={styles.emptyTitle}>No students enrolled</span>
+              <span className={styles.emptyMsg}>
+                Students will appear here once the class list has been imported.
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className={styles.tableHead}>
+                <span className={styles.colIndex}>#</span>
+                <span className={styles.colStudentNo}>Student No.</span>
+                <span className={styles.colName}>Full Name</span>
+                <span className={styles.colSex}>Sex</span>
+                <span className={styles.colProgram}>Program</span>
+                <span className={styles.colYear}>Year</span>
+                <span className={styles.colSource}>Source</span>
+                <span className={styles.colStatus}>Status</span>
+              </div>
+
+              {students.map((row, i) => {
+                const s = row.students ?? {}
+                const isActive = row.is_active
+                const source = row.source === 'manual_add' ? 'Manual' : 'Import'
+
+                return (
+                  <div key={row.id} className={`${styles.row} ${!isActive ? styles.rowRemoved : ''}`}>
+                    <span className={styles.colIndex}>
+                      <span className={styles.indexBadge}>{i + 1}</span>
+                    </span>
+                    <span className={styles.colStudentNo}>
+                      <span className={styles.studentNo}>{s.student_number ?? '—'}</span>
+                    </span>
+                    <span className={styles.colName}>
+                      <span className={styles.studentName}>{fullName(s)}</span>
+                    </span>
+                    <span className={styles.colSex}>
+                      <span className={styles.sexLabel}>{s.sex ?? '—'}</span>
+                    </span>
+                    <span className={styles.colProgram}>
+                      {s.programs?.code
+                        ? <span className={styles.programBadge}>{s.programs.code}</span>
+                        : '—'}
+                    </span>
+                    <span className={styles.colYear}>
+                      {s.current_year_level ? `Year ${s.current_year_level}` : '—'}
+                    </span>
+                    <span className={styles.colSource}>
+                      <span className={`${styles.sourceBadge} ${row.source === 'manual_add' ? styles.sourceManual : styles.sourceImport}`}>
+                        {source}
+                      </span>
+                    </span>
+                    <span className={styles.colStatus}>
+                      <span className={`${styles.statusBadge} ${isActive ? styles.statusActive : styles.statusRemoved}`}>
+                        {isActive ? 'Active' : 'Removed'}
+                      </span>
+                    </span>
+                  </div>
+                )
+              })}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

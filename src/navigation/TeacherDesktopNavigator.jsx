@@ -5,6 +5,9 @@ import { useAuthSession } from '@/hooks/useAuthSession'
 import LogoutPage from '@/AuthSession/LogoutPage'
 import gradusLogo from '@/assets/images/logo/gradus-logo-new.png'
 import DashboardPage from '@/features/Dashboard/DashboardPage'
+import ActiveClassesPage from '@/features/MyClasses/ActiveClassesPage'
+import ArchivedClassesPage from '@/features/MyClasses/ArchivedClassesPage'
+import OfficialRosterPage from '@/features/ClassRoster/OfficialRosterPage'
 import styles from './TeacherDesktopNavigator.module.css'
 
 // ── SVG icon set ─────────────────────────────────────────────────────────────
@@ -172,9 +175,10 @@ function Breadcrumb({ routeKey, onNavigate }) {
 // ── Main navigator ────────────────────────────────────────────────────────────
 export default function TeacherDesktopNavigator() {
   const { profile } = useAuthSession()
-  const [currentRoute, setCurrentRoute] = useState(ROUTES.DASHBOARD)
-  const [expandedKey, setExpandedKey]   = useState(null)
-  const [showLogout, setShowLogout]     = useState(false)
+  const [currentRoute, setCurrentRoute]         = useState(ROUTES.DASHBOARD)
+  const [expandedKey, setExpandedKey]           = useState(null)
+  const [showLogout, setShowLogout]             = useState(false)
+  const [selectedAssignment, setSelectedAssignment] = useState(null)
 
   function navigate(routeKey) {
     setCurrentRoute(routeKey)
@@ -269,6 +273,19 @@ export default function TeacherDesktopNavigator() {
           <Breadcrumb routeKey={currentRoute} onNavigate={navigate} />
           {currentRoute === ROUTES.DASHBOARD
             ? <DashboardPage />
+            : currentRoute === ROUTES.ACTIVE_CLASSES
+            ? (
+              <ActiveClassesPage
+                onClassSelect={(assignment) => {
+                  setSelectedAssignment(assignment)
+                  navigate(ROUTES.OFFICIAL_ROSTER)
+                }}
+              />
+            )
+            : currentRoute === ROUTES.ARCHIVED_CLASSES
+            ? <ArchivedClassesPage />
+            : currentRoute === ROUTES.OFFICIAL_ROSTER
+            ? <OfficialRosterPage selectedAssignment={selectedAssignment} />
             : <PlaceholderPage routeKey={currentRoute} />
           }
         </main>
