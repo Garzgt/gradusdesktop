@@ -7,7 +7,7 @@ import ForgotPasswordPage from '@/AuthSession/ForgotPasswordPage'
 import TeacherDesktopNavigator from '@/navigation/TeacherDesktopNavigator'
 
 function AppContent() {
-  const { session, profile, loading } = useAuthSession()
+  const { session, profile, loading, initializing } = useAuthSession()
   const [authView, setAuthView] = useState('login') // 'login' | 'forgot'
 
   // Reset to login screen whenever the session is cleared
@@ -15,7 +15,7 @@ function AppContent() {
     if (!session) setAuthView('login')
   }, [session])
 
-  if (loading) return <SplashScreen />
+  if (initializing) return null
 
   if (!session) {
     if (authView === 'forgot') {
@@ -29,18 +29,6 @@ function AppContent() {
   return <TeacherDesktopNavigator />
 }
 
-function SplashScreen() {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--app-bg-page)' }}>
-      <div style={{ textAlign: 'center' }}>
-        <p style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--app-shell-header)', letterSpacing: '0.1em', margin: 0 }}>
-          GRADUS
-        </p>
-        <p style={{ color: 'var(--app-text-muted)', fontSize: '0.875rem', marginTop: 6 }}>Loading…</p>
-      </div>
-    </div>
-  )
-}
 
 function InactiveScreen() {
   return (

@@ -13,14 +13,15 @@ const initialState = {
   profile: null,
   loading: false,
   error: null,
+  initializing: true,
 }
 
 function reducer(state, action) {
   switch (action.type) {
     case 'LOADING':         return { ...state, loading: true, error: null }
-    case 'AUTHENTICATED':   return { session: action.session, profile: action.profile, loading: false, error: null }
-    case 'UNAUTHENTICATED': return { session: null, profile: null, loading: false, error: null }
-    case 'ERROR':           return { session: null, profile: null, loading: false, error: action.error }
+    case 'AUTHENTICATED':   return { session: action.session, profile: action.profile, loading: false, error: null, initializing: false }
+    case 'UNAUTHENTICATED': return { session: null, profile: null, loading: false, error: null, initializing: false }
+    case 'ERROR':           return { session: null, profile: null, loading: false, error: action.error, initializing: false }
     default:                return state
   }
 }
@@ -38,7 +39,10 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const { data: { subscription } } = onAuthStateChange(async (_event, session) => {
       if (session) {
-        if (blockAutoLogin.current) return
+        if (blockAutoLogin.current) {
+          dispatch({ type: 'UNAUTHENTICATED' })
+          return
+        }
 
         const cached = readProfileCache()
         if (cached) {

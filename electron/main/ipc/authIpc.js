@@ -95,20 +95,76 @@ function generate4DigitOtp() {
 // ── Brevo email ──────────────────────────────────────────────────────────────
 
 async function sendOtpEmail(toEmail, otp) {
-  const html = `
-    <div style="font-family:sans-serif;max-width:480px;margin:40px auto;padding:0 16px">
-      <h2 style="color:#701d0b;letter-spacing:0.06em;margin-bottom:4px">GRADUS</h2>
-      <p style="color:#606c7d;margin-top:0;margin-bottom:24px">Teacher Desktop — PSU Sto. Tomas Campus</p>
-      <p style="color:#333;margin-bottom:8px">Your password reset code is:</p>
-      <p style="font-size:3rem;font-weight:700;letter-spacing:0.4em;color:#2a7ab6;
-                margin:20px 0;text-align:center;font-family:monospace">${otp}</p>
-      <p style="color:#9aa3af;font-size:13px;line-height:1.6">
-        Enter this 4-digit code in the GRADUS desktop app to reset your password.
-        This code expires in <strong>15 minutes</strong>. If you did not request this,
-        you can safely ignore this email.
-      </p>
-    </div>
-  `
+  const digitCells = otp.split('').map(d =>
+    `<td style="width:56px;height:64px;background:#fff4f2;border:2px solid #f5c6bb;border-radius:10px;text-align:center;vertical-align:middle;font-size:2rem;font-weight:700;color:#701d0b;font-family:monospace">${d}</td>`
+  ).join('<td style="width:12px"></td>')
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f1f3f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f3f7;padding:40px 16px">
+    <tr><td align="center">
+      <table width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%">
+
+        <!-- Header -->
+        <tr>
+          <td style="background:linear-gradient(135deg,#8b2413 0%,#701d0b 60%,#520f04 100%);border-radius:12px 12px 0 0;padding:32px 40px;text-align:center">
+            <p style="margin:0;font-size:1.8rem;font-weight:700;color:#ffffff;letter-spacing:0.22em">GRADUS</p>
+            <p style="margin:8px 0 0;font-size:0.7rem;color:rgba(255,255,255,0.6);letter-spacing:0.14em;text-transform:uppercase">Teacher Desktop</p>
+          </td>
+        </tr>
+
+        <!-- Body -->
+        <tr>
+          <td style="background:#ffffff;padding:40px 40px 32px;border-left:1px solid #e5e7eb;border-right:1px solid #e5e7eb">
+
+            <p style="margin:0 0 6px;font-size:1.1rem;font-weight:700;color:#111827">Password Reset Request</p>
+            <p style="margin:0 0 28px;font-size:0.875rem;color:#6b7280;line-height:1.6">
+              We received a request to reset the password for your GRADUS teacher account.
+              Use the verification code below to continue.
+            </p>
+
+            <!-- OTP label -->
+            <p style="margin:0 0 12px;font-size:0.75rem;font-weight:600;color:#374151;letter-spacing:0.06em;text-transform:uppercase">Your verification code</p>
+
+            <!-- OTP digits box -->
+            <table cellpadding="0" cellspacing="0" style="margin:0 auto 8px">
+              <tr>${digitCells}</tr>
+            </table>
+
+            <p style="margin:16px 0 0;font-size:0.75rem;color:#9ca3af;text-align:center">
+              Expires in <strong style="color:#374151">15 minutes</strong>
+            </p>
+
+            <!-- Divider -->
+            <table width="100%" cellpadding="0" cellspacing="0" style="margin:28px 0">
+              <tr><td style="height:1px;background:#f3f4f6"></td></tr>
+            </table>
+
+            <p style="margin:0;font-size:0.8125rem;color:#9ca3af;line-height:1.65">
+              Enter this code in the GRADUS desktop app to set your new password.
+              If you did not request a password reset, you can safely ignore this email —
+              your account remains secure.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+          <td style="background:#f9fafb;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 12px 12px;padding:20px 40px;text-align:center">
+            <p style="margin:0;font-size:0.75rem;color:#9ca3af;line-height:1.6">
+              Pampanga State University &mdash; Sto. Tomas Campus<br>
+              This is an automated message. Please do not reply to this email.
+            </p>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`
 
   const res = await httpRequest(
     'POST',
