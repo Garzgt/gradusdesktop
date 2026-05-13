@@ -1,9 +1,18 @@
 import { useState, useEffect } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
 import { fetchClassOffering, fetchRosterStudents } from './services/classRosterService'
+import ClasslistImportModal from './ClasslistImportModal'
 import styles from './OfficialRosterPage.module.css'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
+const IconImport = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+    <polyline points="17 8 12 3 7 8"/>
+    <line x1="12" y1="3" x2="12" y2="15"/>
+  </svg>
+)
+
 const IconRoster = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -49,48 +58,59 @@ export default function OfficialRosterPage({ selectedAssignment }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
-  const [offering, setOffering]   = useState(null)
-  const [students, setStudents]   = useState([])
-  const [loading, setLoading]     = useState(false)
-  const [error, setError]         = useState(null)
+  const [offerings, setOfferings]           = useState([])
+  const [activeOfferingId, setActiveOfferingId] = useState(null)
+  const [students, setStudents]             = useState([])
+  const [loadingOfferings, setLoadingOfferings] = useState(false)
+  const [loadingStudents, setLoadingStudents]   = useState(false)
+  const [error, setError]                   = useState(null)
+  const [refreshKey, setRefreshKey]         = useState(0)
+  const [showImport, setShowImport]         = useState(false)
 
+  const loading = loadingOfferings || loadingStudents
+
+  // Load all sections/offerings for this subject
   useEffect(() => {
     if (!selectedAssignment || !userId) return
     let cancelled = false
-
-    async function load() {
-      setLoading(true)
-      setError(null)
-      try {
-        const offerings = await fetchClassOffering(
-          selectedAssignment.teacher_id,
-          selectedAssignment.subject_id,
-          selectedAssignment.term_id,
-        )
+    setLoadingOfferings(true)
+    setError(null)
+    fetchClassOffering(
+      selectedAssignment.teacher_id,
+      selectedAssignment.subject_id,
+      selectedAssignment.term_id,
+    )
+      .then(data => {
         if (cancelled) return
-
-        const primaryOffering = offerings[0] ?? null
-        setOffering(primaryOffering)
-
-        const offeringIds = offerings.map(o => o.id)
-        const roster = await fetchRosterStudents(offeringIds)
-        if (cancelled) return
-        setStudents(roster)
-      } catch (e) {
+        setOfferings(data)
+        setActiveOfferingId(prev => {
+          const stillExists = data.some(o => o.id === prev)
+          return stillExists ? prev : (data[0]?.id ?? null)
+        })
+      })
+      .catch(e => {
         if (!cancelled) {
           console.error('Roster load error:', e)
           setError('Failed to load roster.')
         }
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    load()
+      })
+      .finally(() => { if (!cancelled) setLoadingOfferings(false) })
     return () => { cancelled = true }
-  }, [selectedAssignment, userId])
+  }, [selectedAssignment, userId, refreshKey])
 
-  // ── No class selected ─────────────────────────────────────────────────────
+  // Load students for the selected section
+  useEffect(() => {
+    if (!activeOfferingId) { setStudents([]); return }
+    let cancelled = false
+    setLoadingStudents(true)
+    fetchRosterStudents([activeOfferingId])
+      .then(data => { if (!cancelled) setStudents(data) })
+      .catch(e => { if (!cancelled) setError('Failed to load students.') })
+      .finally(() => { if (!cancelled) setLoadingStudents(false) })
+    return () => { cancelled = true }
+  }, [activeOfferingId])
+
+  // ── No class selected ───────────────────────────────────────────────────────
   if (!selectedAssignment) {
     return (
       <div className={styles.page}>
@@ -105,12 +125,12 @@ export default function OfficialRosterPage({ selectedAssignment }) {
     )
   }
 
-  const sub  = selectedAssignment.subjects ?? {}
-  const prog = selectedAssignment.programs ?? {}
-  const section = offering?.sections ?? null
-
-  const activeCount  = students.filter(s => s.is_active).length
-  const removedCount = students.filter(s => !s.is_active).length
+  const sub            = selectedAssignment.subjects ?? {}
+  const prog           = selectedAssignment.programs ?? {}
+  const activeOffering = offerings.find(o => o.id === activeOfferingId) ?? null
+  const activeSection  = activeOffering?.sections ?? null
+  const activeCount    = students.filter(s => s.is_active).length
+  const removedCount   = students.filter(s => !s.is_active).length
 
   return (
     <div className={styles.page}>
@@ -125,15 +145,16 @@ export default function OfficialRosterPage({ selectedAssignment }) {
               prog.code,
               sub.year_level ? `Year ${sub.year_level}` : null,
               semLabel(sub.semester),
-              section ? `Section ${section.section_code}` : null,
             ].filter(Boolean).join(' · ')}
           </div>
         </div>
         <div className={styles.subjectRight}>
-          {!loading && (
+          {!loading && offerings.length > 0 && (
             <div className={styles.enrollStats}>
               <span className={styles.enrollNum}>{activeCount}</span>
-              <span className={styles.enrollLabel}>enrolled</span>
+              <span className={styles.enrollLabel}>
+                {offerings.length > 1 ? `in ${activeSection?.section_code ?? 'section'}` : 'enrolled'}
+              </span>
             </div>
           )}
         </div>
@@ -153,8 +174,29 @@ export default function OfficialRosterPage({ selectedAssignment }) {
             {!loading && students.length > 0 && (
               <span className={styles.countBadge}>{students.length} total</span>
             )}
+            {!loading && (
+              <button className={styles.importBtn} onClick={() => setShowImport(true)}>
+                <IconImport />
+                <span>Import Classlist</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Section tabs — only when multiple sections exist */}
+        {!loadingOfferings && offerings.length > 1 && (
+          <div className={styles.sectionTabBar}>
+            {offerings.map(o => (
+              <button
+                key={o.id}
+                className={`${styles.sectionTab} ${o.id === activeOfferingId ? styles.sectionTabActive : ''}`}
+                onClick={() => setActiveOfferingId(o.id)}
+              >
+                {o.sections?.section_code ?? 'Unknown'}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className={styles.cardBody}>
           {loading ? (
@@ -168,8 +210,14 @@ export default function OfficialRosterPage({ selectedAssignment }) {
               <span className={styles.emptyIcon}><IconRoster /></span>
               <span className={styles.emptyTitle}>No students enrolled</span>
               <span className={styles.emptyMsg}>
-                Students will appear here once the class list has been imported.
+                {activeSection
+                  ? `No classlist imported yet for ${activeSection.section_code}.`
+                  : 'Import the PSU portal classlist to populate this roster.'}
               </span>
+              <button className={styles.importBtnLarge} onClick={() => setShowImport(true)}>
+                <IconImport />
+                <span>Import Classlist</span>
+              </button>
             </div>
           ) : (
             <>
@@ -187,8 +235,6 @@ export default function OfficialRosterPage({ selectedAssignment }) {
               {students.map((row, i) => {
                 const s = row.students ?? {}
                 const isActive = row.is_active
-                const source = row.source === 'manual_add' ? 'Manual' : 'Import'
-
                 return (
                   <div key={row.id} className={`${styles.row} ${!isActive ? styles.rowRemoved : ''}`}>
                     <span className={styles.colIndex}>
@@ -213,7 +259,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                     </span>
                     <span className={styles.colSource}>
                       <span className={`${styles.sourceBadge} ${row.source === 'manual_add' ? styles.sourceManual : styles.sourceImport}`}>
-                        {source}
+                        {row.source === 'manual_add' ? 'Manual' : 'Import'}
                       </span>
                     </span>
                     <span className={styles.colStatus}>
@@ -228,6 +274,15 @@ export default function OfficialRosterPage({ selectedAssignment }) {
           )}
         </div>
       </div>
+
+      {showImport && (
+        <ClasslistImportModal
+          selectedAssignment={selectedAssignment}
+          existingOffering={activeOffering}
+          onImported={() => setRefreshKey(k => k + 1)}
+          onClose={() => setShowImport(false)}
+        />
+      )}
     </div>
   )
 }

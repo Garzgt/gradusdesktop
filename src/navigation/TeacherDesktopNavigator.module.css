@@ -1,19 +1,22 @@
+/* ── Shell ────────────────────────────────────────────────── */
 .shell {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: var(--app-bg-page);
+  overflow: hidden;
+  background: #f4f6f9;
 }
 
-/* ── Header ───────────────────────────────────────────── */
+/* ── Header ───────────────────────────────────────────────── */
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--header-height);
-  background: var(--app-shell-header);
+  height: 48px;
+  background: #701d0b;
   padding: 0 20px;
   flex-shrink: 0;
+  z-index: 10;
 }
 
 .headerLeft {
@@ -23,33 +26,33 @@
 }
 
 .logo {
-  height: 30px;
-  width: 30px;
+  height: 28px;
+  width: 28px;
   object-fit: contain;
 }
 
 .headerDivider {
   width: 1px;
   height: 18px;
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .headerTitle {
   font-size: 0.875rem;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.88);
   letter-spacing: 0.01em;
 }
 
 .headerRight {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: 12px;
 }
 
 .userName {
-  font-size: var(--text-sm);
-  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.825rem;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .signOutBtn {
@@ -57,220 +60,292 @@
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 5px;
   color: #ffffff;
-  font-size: var(--text-sm);
-  padding: 5px 12px;
+  font-size: 0.8rem;
+  padding: 4px 12px;
   cursor: pointer;
   transition: background 0.15s;
+  font-family: inherit;
 }
-.signOutBtn:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
+.signOutBtn:hover { background: rgba(255, 255, 255, 0.22); }
 
-/* ── Body ─────────────────────────────────────────────── */
-.body {
+/* ── App Tab Bar ──────────────────────────────────────────── */
+.appTabBar {
   display: flex;
-  flex: 1;
-  overflow: hidden;
-}
-
-/* ── Sidebar ──────────────────────────────────────────── */
-.sidebar {
-  width: 242px;
-  background: var(--app-shell-sidebar);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  align-items: stretch;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e9ef;
   flex-shrink: 0;
-  overflow-y: auto;
-  padding: 12px 0 8px;
+  padding: 0 8px;
+  height: 44px;
+  gap: 2px;
 }
 
-.navList {
-  display: flex;
-  flex-direction: column;
-}
-
-.navItem {
+.appTab {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 11px 16px 11px 20px;
+  gap: 7px;
+  padding: 0 18px;
   border: none;
-  border-left: 3px solid transparent;
-  background: none;
-  color: rgba(255, 255, 255, 0.52);
-  font-size: 0.9rem;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #6b7280;
+  font-size: 0.825rem;
   font-family: inherit;
   font-weight: 400;
   cursor: pointer;
-  transition: color 0.13s, background 0.13s, border-color 0.13s;
-  text-align: left;
-  width: 100%;
-  letter-spacing: 0.01em;
+  transition: color 0.15s, background 0.15s;
+  white-space: nowrap;
+  margin-bottom: -1px;
 }
 
-.navItem:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.85);
+.appTab:hover {
+  color: #374151;
+  background: #f9fafb;
 }
 
-.navItem.active {
-  border-left-color: #701d0b;
-  background: rgba(255, 255, 255, 0.07);
-  color: #ffffff;
-  font-weight: 500;
+.appTabActive {
+  color: #701d0b;
+  font-weight: 600;
+  border-bottom-color: #701d0b;
 }
 
-.navIcon {
+.appTabActive:hover {
+  color: #701d0b;
+  background: transparent;
+}
+
+/* ── Class Bar (workspace zone) ───────────────────────────── */
+.classBar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e9ef;
+  padding: 0 16px;
+  height: 52px;
+  flex-shrink: 0;
+}
+
+.backBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  color: #701d0b;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 6px 10px 6px 4px;
+  border-radius: 6px;
+  transition: background 0.13s;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.backBtn:hover { background: #fdf2f0; }
+
+.classBarDivider {
+  width: 1px;
+  height: 22px;
+  background: #e5e9ef;
+  margin: 0 14px;
+  flex-shrink: 0;
+}
+
+.classInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.classCode {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #9ca3af;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.classTitle {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.classMeta {
+  font-size: 0.72rem;
+  color: #9ca3af;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── Workspace Tab Bar ────────────────────────────────────── */
+.workspaceTabBar {
+  display: flex;
+  align-items: stretch;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e9ef;
+  flex-shrink: 0;
+  padding: 0 8px;
+  height: 40px;
+  gap: 2px;
+}
+
+.workspaceTab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #6b7280;
+  font-size: 0.78rem;
+  font-family: inherit;
+  font-weight: 400;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+  white-space: nowrap;
+  margin-bottom: -1px;
+}
+
+.workspaceTab:hover {
+  color: #374151;
+  background: #f1f3f6;
+}
+
+.workspaceTabActive {
+  color: #701d0b;
+  font-weight: 600;
+  border-bottom-color: #701d0b;
+}
+
+.workspaceTabActive:hover {
+  color: #701d0b;
+  background: transparent;
+}
+
+/* ── Tab shared parts ─────────────────────────────────────── */
+.tabIcon {
   display: flex;
   align-items: center;
   flex-shrink: 0;
   opacity: 0.75;
 }
 
-.navItem.active .navIcon,
-.navItem:hover .navIcon {
+.appTabActive .tabIcon,
+.workspaceTabActive .tabIcon {
   opacity: 1;
 }
 
-.navLabel {
+.tabLabel {
   line-height: 1;
-  flex: 1;
 }
 
-/* ── Submenu ──────────────────────────────────────────── */
-.subMenu {
-  background: rgba(0, 0, 0, 0.12);
-  padding: 4px 0;
-}
-
-.subItem {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 20px 8px 44px;
-  border: none;
-  border-left: 3px solid transparent;
-  background: none;
-  color: rgba(255, 255, 255, 0.45);
-  font-size: 0.8375rem;
-  font-family: inherit;
-  font-weight: 400;
-  cursor: pointer;
-  text-align: left;
-  transition: color 0.13s, background 0.13s, border-color 0.13s;
-  letter-spacing: 0.01em;
-}
-
-.subItem:hover {
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.subItem.subActive {
-  border-left-color: #701d0b;
-  color: #ffffff;
-  font-weight: 500;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.subDot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  flex-shrink: 0;
-  opacity: 0.6;
-}
-
-.subItem.subActive .subDot {
-  background: #701d0b;
-  opacity: 1;
-}
-
-/* ── Sidebar footer (logout) ──────────────────────────── */
-.navFooter {
-  padding-bottom: 4px;
-}
-
-.navDivider {
-  height: 1px;
-  background: rgba(255, 255, 255, 0.08);
-  margin: 8px 0;
-}
-
-/* ── Content ──────────────────────────────────────────── */
+/* ── Content area ─────────────────────────────────────────── */
 .content {
   flex: 1;
-  overflow-y: auto;
-  background: var(--app-bg-page);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── My Classes sub-nav ───────────────────────────────────── */
+.myClassesWrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #f4f6f9;
+}
+
+.classesSubNav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 20px 0;
+  flex-shrink: 0;
+}
+
+.subNavBtn {
+  display: flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 20px;
+  border: 1px solid #e5e9ef;
+  background: #ffffff;
+  color: #6b7280;
+  font-size: 0.78rem;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.13s;
+}
+
+.subNavBtn:hover {
+  border-color: #d1d5db;
+  color: #374151;
+}
+
+.subNavActive {
+  background: #701d0b;
+  border-color: #701d0b;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.subNavActive:hover {
+  background: #5d1809;
+  border-color: #5d1809;
+  color: #ffffff;
+}
+
+.myClassesContent {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-/* ── Breadcrumb bar ───────────────────────────────────── */
-.breadcrumbBar {
+/* ── Workspace / App placeholder ─────────────────────────── */
+.wplaceholder {
+  flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px 24px;
-  background: #ffffff;
-  border-bottom: 1px solid #e9ecef;
-  flex-shrink: 0;
+  justify-content: center;
+  gap: 8px;
+  padding: 60px 20px;
+  color: #9ca3af;
 }
 
-.breadcrumbHome {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: 0.8125rem;
-  color: #556b86;
-  cursor: pointer;
-  font-family: inherit;
-  transition: color 0.13s;
+.wplaceholderIcon {
+  opacity: 0.25;
+  margin-bottom: 4px;
+  transform: scale(1.8);
 }
-.breadcrumbHome:hover { color: #701d0b; }
 
-.breadcrumbLink {
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: 0.8125rem;
-  color: #556b86;
-  cursor: pointer;
-  font-family: inherit;
-  transition: color 0.13s;
-}
-.breadcrumbLink:hover { color: #701d0b; }
-
-.breadcrumbCurrent {
-  font-size: 0.8125rem;
+.wplaceholderLabel {
+  font-size: 1rem;
   font-weight: 600;
-  color: #1a1a1a;
+  color: #6b7280;
+  margin-top: 8px;
 }
 
-.breadcrumbSep {
-  color: #b0b8c4;
-  flex-shrink: 0;
+.wplaceholderClass {
+  font-size: 0.8rem;
+  color: #9ca3af;
 }
 
-/* ── Placeholder ──────────────────────────────────────── */
-.placeholder {
-  padding: var(--space-8);
-}
-
-.placeholderTitle {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-  color: var(--app-text-primary);
-}
-
-.placeholderMsg {
-  color: var(--app-text-secondary);
-  font-size: var(--text-base);
+.wplaceholderMsg {
+  font-size: 0.78rem;
+  color: #d1d5db;
 }

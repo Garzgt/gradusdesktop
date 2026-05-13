@@ -110,6 +110,39 @@
   letter-spacing: 0.08em;
 }
 
+/* ── Section tab bar (inside card) ───────────────────────── */
+.sectionTabBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  border-bottom: 1px solid #f1f3f6;
+  background: #fafbfc;
+  flex-shrink: 0;
+}
+
+.sectionTab {
+  padding: 4px 14px;
+  border-radius: 20px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: border-color 0.13s, color 0.13s, background 0.13s;
+}
+.sectionTab:hover { border-color: #9ca3af; color: #374151; }
+
+.sectionTabActive {
+  background: #701d0b;
+  border-color: #701d0b;
+  color: #ffffff;
+}
+.sectionTabActive:hover { background: #5d1809; border-color: #5d1809; color: #ffffff; }
+
 /* ── Card ─────────────────────────────────────────────────── */
 .card {
   background: #ffffff;
@@ -332,6 +365,43 @@
   gap: 8px;
   flex: 1;
 }
+
+/* ── Import buttons ───────────────────────────────────────── */
+.importBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  background: #701d0b;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+.importBtn:hover { background: #5d1809; }
+
+.importBtnLarge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 20px;
+  background: #701d0b;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+  margin-top: 4px;
+}
+.importBtnLarge:hover { background: #5d1809; }
 
 .emptyIcon { opacity: 0.25; color: #9ca3af; margin-bottom: 4px; }
 
