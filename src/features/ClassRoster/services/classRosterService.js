@@ -243,11 +243,13 @@ export async function undoImportBatch(importBatchId) {
 }
 
 export async function hardDeleteRoster(classOfferingId) {
-  const { error } = await supabase
+  const { error, count } = await supabase
     .from('class_students')
-    .delete()
+    .delete({ count: 'exact' })
     .eq('class_offering_id', classOfferingId)
   if (error) throw error
+  if (count === 0) throw new Error('No records were deleted. Run the DELETE RLS policy in Supabase first — see the danger zone SQL migration.')
+  return count
 }
 
 export async function restoreImportBatch(importBatchId) {

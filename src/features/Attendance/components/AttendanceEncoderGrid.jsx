@@ -1,0 +1,417 @@
+import { useState, useEffect, useRef, useCallback } from 'react'
+import {
+  fetchActiveStudents,
+  fetchAttendanceForMeeting,
+  fetchDistinctMeetingCount,
+  fetchSavedMeetingDates,
+  saveAttendanceForMeeting,
+} from '../services/attendanceService'
+import styles from './AttendanceEncoderGrid.module.css'
+
+const TODAY = new Date().toISOString().slice(0, 10)
+
+const ATT_VALUES = { P: 10, L: 5, A: 0 }
+const ATT_LABELS = { 10: 'P', 5: 'L', 0: 'A' }
+
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+
+function formatDateShort(iso) {
+  const [, m, d] = iso.split('-')
+  return `${MONTHS[parseInt(m, 10) - 1]} ${parseInt(d, 10)}`
+}
+
+function fullName(s) {
+  if (!s) return '—'
+  const mid = s.middleName ? ` ${s.middleName[0]}.` : ''
+  return `${s.lastName}, ${s.firstName}${mid}`.toUpperCase()
+}
+
+function SkeletonRows({ count = 5 }) {
+  return Array.from({ length: count }).map((_, i) => (
+    <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.18 }} />
+  ))
+}
+
+export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
+  const [students, setStudents]           = useState([])
+  const [attendanceMap, setAttendanceMap] = useState({})
+  const [meetingDate, setMeetingDate]     = useState(TODAY)
+  const [period, setPeriod]               = useState('midterm')
+  const [meetingNumber, setMeetingNumber] = useState(null)
+  const [loadingStudents, setLoadingStudents] = useState(false)
+  const [loadingEntries, setLoadingEntries]   = useState(false)
+  const [saving, setSaving]     = useState(false)
+  const [saved, setSaved]       = useState(false)
+  const [error, setError]       = useState(null)
+  const [selectedIdx, setSelectedIdx]   = useState(null)
+  const [savedDates, setSavedDates]     = useState([])
+  const [datesRefreshKey, setDatesRefreshKey] = useState(0)
+  const [searchQuery, setSearchQuery]   = useState('')
+  const [filterValue, setFilterValue]   = useState(null)
+
+  const gridRef = useRef(null)
+  const rowRefs = useRef([])
+  const filteredStudentsRef = useRef([])
+
+  // Load students on offering change
+  useEffect(() => {
+    if (!classOfferingId) { setStudents([]); setAttendanceMap({}); setSelectedIdx(null); setSearchQuery(''); setFilterValue(null); return }
+    let cancelled = false
+    setLoadingStudents(true)
+    setError(null)
+    fetchActiveStudents(classOfferingId)
+      .then(data => {
+        if (cancelled) return
+        setStudents(data)
+        setSelectedIdx(null)
+        const map = {}
+        data.forEach(s => { map[s.studentId] = ATT_VALUES.P })
+        setAttendanceMap(map)
+      })
+      .catch(() => { if (!cancelled) setError('Failed to load students.') })
+      .finally(() => { if (!cancelled) setLoadingStudents(false) })
+    return () => { cancelled = true }
+  }, [classOfferingId])
+
+  // Load all saved meeting dates for the current period
+  useEffect(() => {
+    if (!classOfferingId) { setSavedDates([]); return }
+    fetchSavedMeetingDates(classOfferingId, period)
+      .then(dates => setSavedDates(dates))
+      .catch(() => {})
+  }, [classOfferingId, period, datesRefreshKey])
+
+  // Load existing entries and auto-compute meeting number
+  useEffect(() => {
+    if (!classOfferingId || students.length === 0) return
+    let cancelled = false
+    setLoadingEntries(true)
+    setError(null)
+
+    async function load() {
+      const entries = await fetchAttendanceForMeeting(classOfferingId, meetingDate, period)
+      if (cancelled) return
+
+      const map = {}
+      students.forEach(s => { map[s.studentId] = ATT_VALUES.P })
+      entries.forEach(e => { map[e.student_id] = Number(e.attendance_value) })
+      setAttendanceMap(map)
+
+      if (entries.length > 0 && entries[0].meeting_number >= 1) {
+        // Date already saved — reuse its meeting number
+        setMeetingNumber(entries[0].meeting_number)
+      } else {
+        // New date — next meeting number = count of recorded dates + 1
+        const count = await fetchDistinctMeetingCount(classOfferingId, period)
+        if (!cancelled) setMeetingNumber(count + 1)
+      }
+    }
+
+    load()
+      .catch(() => { if (!cancelled) setError('Failed to load attendance entries.') })
+      .finally(() => { if (!cancelled) setLoadingEntries(false) })
+
+    return () => { cancelled = true }
+  }, [classOfferingId, meetingDate, period, students])
+
+  // Scroll selected row into view when idx changes via keyboard
+  useEffect(() => {
+    if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
+      rowRefs.current[selectedIdx].scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [selectedIdx])
+
+  function setStudentValue(studentId, value) {
+    setAttendanceMap(prev => ({ ...prev, [studentId]: value }))
+    setSaved(false)
+  }
+
+  // Keyboard handler: arrows to navigate, P/A/L to mark attendance
+  const handleKeyDown = useCallback((e) => {
+    const filtered = filteredStudentsRef.current
+    if (filtered.length === 0) return
+
+    const tag = e.target.tagName
+    // Don't intercept when typing in an input/select (controls bar)
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setSelectedIdx(prev => prev === null ? 0 : Math.min(prev + 1, filtered.length - 1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setSelectedIdx(prev => prev === null ? 0 : Math.max(prev - 1, 0))
+    } else if (selectedIdx !== null) {
+      const studentId = filtered[selectedIdx]?.studentId
+      if (!studentId) return
+      if (e.key === 'p' || e.key === 'P') { e.preventDefault(); setStudentValue(studentId, 10) }
+      else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); setStudentValue(studentId, 0) }
+      else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); setStudentValue(studentId, 5) }
+      else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        const cycle = [10, 0, 5]
+        const cur = attendanceMap[studentId] ?? 10
+        const idx = cycle.indexOf(cur)
+        setStudentValue(studentId, cycle[(idx + 1) % 3])
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        const cycle = [10, 0, 5]
+        const cur = attendanceMap[studentId] ?? 10
+        const idx = cycle.indexOf(cur)
+        setStudentValue(studentId, cycle[(idx + 2) % 3])
+      }
+    }
+  }, [selectedIdx, attendanceMap])
+
+  const _q = searchQuery.trim().toLowerCase()
+  const filteredStudents = students.filter(s => {
+    if (_q) {
+      const name = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ').toLowerCase()
+      if (!name.includes(_q) && !(s.studentNumber ?? '').toLowerCase().includes(_q)) return false
+    }
+    if (filterValue !== null && (attendanceMap[s.studentId] ?? ATT_VALUES.P) !== filterValue) return false
+    return true
+  })
+  filteredStudentsRef.current = filteredStudents
+
+  async function handleSave() {
+    if (saving || students.length === 0 || meetingNumber === null) return
+    setSaving(true)
+    setError(null)
+    try {
+      const entries = students.map(s => ({
+        studentId: s.studentId,
+        attendanceValue: attendanceMap[s.studentId] ?? ATT_VALUES.P,
+      }))
+      await saveAttendanceForMeeting({
+        classOfferingId,
+        meetingDate,
+        period,
+        meetingNumber,
+        entries,
+        createdBy: userId,
+      })
+      setSaved(true)
+      setDatesRefreshKey(k => k + 1)
+      setTimeout(() => setSaved(false), 2500)
+    } catch (e) {
+      setError(`Save failed: ${e.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const loading = loadingStudents || loadingEntries
+  const totalP = students.filter(s => (attendanceMap[s.studentId] ?? ATT_VALUES.P) === 10).length
+  const totalL = students.filter(s => (attendanceMap[s.studentId] ?? ATT_VALUES.P) === 5).length
+  const totalA = students.filter(s => (attendanceMap[s.studentId] ?? ATT_VALUES.P) === 0).length
+
+  if (!classOfferingId) return null
+
+  return (
+    <div className={styles.encoder}>
+
+      {/* ── Controls ── */}
+      <div className={styles.controls}>
+        <div className={styles.controlGroup}>
+          <label className={styles.controlLabel}>Date</label>
+          <input
+            type="date"
+            className={styles.dateInput}
+            value={meetingDate}
+            onChange={e => { setMeetingDate(e.target.value); setSaved(false) }}
+          />
+        </div>
+
+        <div className={styles.controlGroup}>
+          <label className={styles.controlLabel}>Period</label>
+          <div className={styles.periodToggle}>
+            {['midterm', 'final'].map(p => (
+              <button
+                key={p}
+                className={`${styles.periodBtn} ${period === p ? styles.periodBtnActive : ''}`}
+                onClick={() => { setPeriod(p); setSaved(false) }}
+              >
+                {p === 'midterm' ? 'Midterm' : 'Final'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.controlGroup}>
+          <label className={styles.controlLabel}>Meeting</label>
+          <span className={styles.meetingBadge}>
+            {meetingNumber === null ? '…' : `#${meetingNumber}`}
+          </span>
+        </div>
+
+        <div className={styles.controlGroup}>
+          <label className={styles.controlLabel}>Filter</label>
+          <div className={styles.attFilterGroup}>
+            {[{ v: null, label: 'All' }, { v: 10, label: 'P' }, { v: 0, label: 'A' }, { v: 5, label: 'L' }].map(({ v, label }) => (
+              <button
+                key={label}
+                className={`${styles.attFilterBtn} ${filterValue === v ? styles[`attFilterBtn${label}`] : ''}`}
+                onClick={() => { setFilterValue(prev => prev === v ? null : v); setSelectedIdx(null) }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.controlSpacer} />
+
+        <div className={styles.searchWrap}>
+          <input
+            type="text"
+            className={styles.searchInput}
+            placeholder="Search student…"
+            value={searchQuery}
+            onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
+          />
+          {searchQuery && (
+            <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
+          )}
+        </div>
+
+        {error && <span className={styles.errorChip}>{error}</span>}
+        {saved && <span className={styles.savedChip}>Saved</span>}
+
+        <button
+          className={styles.saveBtn}
+          onClick={handleSave}
+          disabled={saving || loading || students.length === 0 || meetingNumber === null}
+        >
+          {saving ? 'Saving…' : 'Save Attendance'}
+        </button>
+      </div>
+
+      {/* ── Saved meeting dates ── */}
+      <div className={styles.savedDatesBar}>
+        <span className={styles.savedDatesLabel}>
+          {period === 'midterm' ? 'Midterm' : 'Final'} meetings
+        </span>
+        {savedDates.length === 0 ? (
+          <span className={styles.savedDatesEmpty}>No meetings saved yet</span>
+        ) : (
+          <div className={styles.savedDatesScroll}>
+            {savedDates.map(({ date, meetingNumber }) => (
+              <button
+                key={date}
+                className={`${styles.dateChip} ${date === meetingDate ? styles.dateChipActive : ''}`}
+                onClick={() => setMeetingDate(date)}
+                title={date}
+              >
+                <span className={styles.dateChipNum}>M{meetingNumber}</span>
+                <span className={styles.dateChipDate}>{formatDateShort(date)}</span>
+              </button>
+            ))}
+            <button
+              className={`${styles.dateChip} ${!savedDates.some(d => d.date === meetingDate) ? styles.dateChipNew : styles.dateChipAddNew}`}
+              onClick={() => setMeetingDate(TODAY)}
+              title="New meeting (today)"
+            >
+              + New
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* ── Grid ── */}
+      <div
+        ref={gridRef}
+        className={styles.gridWrap}
+        tabIndex={0}
+        onKeyDown={handleKeyDown}
+        onClick={() => gridRef.current?.focus()}
+      >
+        {loading ? (
+          <SkeletonRows count={6} />
+        ) : students.length === 0 ? (
+          <div className={styles.emptyState}>
+            <span className={styles.emptyTitle}>No students enrolled</span>
+            <span className={styles.emptyMsg}>Import or add students in the Class Roster first.</span>
+          </div>
+        ) : filteredStudents.length === 0 ? (
+          <div className={styles.emptyState}>
+            <span className={styles.emptyTitle}>No results</span>
+            <span className={styles.emptyMsg}>No students match "{searchQuery}".</span>
+          </div>
+        ) : (
+          <>
+            <div className={styles.tableHead}>
+              <span className={styles.colIdx}>#</span>
+              <span className={styles.colNum}>Student No.</span>
+              <span className={styles.colName}>Full Name</span>
+              <span className={styles.colAtt}>Attendance</span>
+              <span className={styles.colHint}>↑↓ ← → P · A · L</span>
+            </div>
+
+            {filteredStudents.map((s, i) => {
+              const val        = attendanceMap[s.studentId] ?? ATT_VALUES.P
+              const isSelected = selectedIdx === i
+              return (
+                <div
+                  key={s.studentId}
+                  ref={el => { rowRefs.current[i] = el }}
+                  className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
+                  onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
+                >
+                  <span className={styles.colIdx}>
+                    <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>
+                      {i + 1}
+                    </span>
+                  </span>
+                  <span className={styles.colNum}>
+                    <span className={styles.studentNo}>{s.studentNumber}</span>
+                  </span>
+                  <span className={styles.colName}>
+                    <span className={styles.studentName}>{fullName(s)}</span>
+                  </span>
+                  <span className={styles.colAtt}>
+                    <div className={styles.attBtnGroup}>
+                      {[10, 0, 5].map(v => (
+                        <button
+                          key={v}
+                          className={`${styles.attBtn} ${val === v ? styles[`attBtn${ATT_LABELS[v]}`] : ''}`}
+                          onClick={e => { e.stopPropagation(); setStudentValue(s.studentId, v) }}
+                          title={v === 10 ? 'Present (P)' : v === 5 ? 'Late (L)' : 'Absent (A)'}
+                        >
+                          {ATT_LABELS[v]}
+                        </button>
+                      ))}
+                    </div>
+                  </span>
+                  <span className={styles.colHint} />
+                </div>
+              )
+            })}
+
+            {/* ── Summary footer ── */}
+            <div className={styles.summaryFooter}>
+              <span className={styles.summaryItem}>
+                <span className={styles.summaryDot} style={{ background: '#15803d' }} />
+                <span className={styles.summaryLabel}>Present</span>
+                <span className={styles.summaryCount}>{totalP}</span>
+              </span>
+              <span className={styles.summaryItem}>
+                <span className={styles.summaryDot} style={{ background: '#d97706' }} />
+                <span className={styles.summaryLabel}>Late</span>
+                <span className={styles.summaryCount}>{totalL}</span>
+              </span>
+              <span className={styles.summaryItem}>
+                <span className={styles.summaryDot} style={{ background: '#b91c1c' }} />
+                <span className={styles.summaryLabel}>Absent</span>
+                <span className={styles.summaryCount}>{totalA}</span>
+              </span>
+              <span className={styles.summaryTotal}>
+                {searchQuery ? `${filteredStudents.length} of ${students.length} students` : `${students.length} students`}
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

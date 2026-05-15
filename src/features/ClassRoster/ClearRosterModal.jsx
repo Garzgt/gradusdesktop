@@ -82,8 +82,13 @@ export default function ClearRosterModal({ classOfferingId, sectionCode, student
             />
           </div>
 
-          {error && <div className={styles.errBox}>{error}</div>}
         </div>
+
+        {error && (
+          <div className={styles.errBanner}>
+            <strong>Failed:</strong> {error}
+          </div>
+        )}
 
         {/* Footer */}
         <div className={styles.dialogFooter}>

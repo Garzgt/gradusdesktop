@@ -156,14 +156,15 @@
 .confirmInputWrong { border-color: #fca5a5; background: #fff5f5; }
 .confirmInputOk    { border-color: #b91c1c; background: #ffffff; }
 
-/* ── Error ────────────────────────────────────────────── */
-.errBox {
+/* ── Error banner (full-width, between body and footer) ── */
+.errBanner {
   font-size: 0.78rem;
-  color: #b91c1c;
+  color: #7f1d1d;
   background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 6px;
-  padding: 8px 12px;
+  border-top: 1px solid #fecaca;
+  border-bottom: 1px solid #fecaca;
+  padding: 10px 20px;
+  line-height: 1.5;
 }
 
 /* ── Footer ───────────────────────────────────────────── */

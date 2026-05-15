@@ -1,0 +1,529 @@
+/* ── Encoder container ──────────────────────────────────────── */
+.encoder {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Controls bar ───────────────────────────────────────────── */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #f1f3f6;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.controlGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.controlLabel {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.dateInput {
+  padding: 5px 9px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-family: inherit;
+  color: #111827;
+  background: #f9fafb;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.13s, background 0.13s;
+}
+.dateInput:focus { border-color: #9ca3af; background: #ffffff; }
+
+/* ── Period toggle ──────────────────────────────────────────── */
+.periodToggle {
+  display: flex;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.periodBtn {
+  padding: 5px 12px;
+  border: none;
+  background: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: background 0.13s, color 0.13s;
+}
+.periodBtn + .periodBtn { border-left: 1px solid #e5e7eb; }
+.periodBtn:hover { background: #f9fafb; color: #374151; }
+
+.periodBtnActive {
+  background: #1e3a8a;
+  color: #ffffff;
+}
+.periodBtnActive:hover { background: #163172; color: #ffffff; }
+
+/* ── Meeting number badge (auto) ────────────────────────────── */
+.meetingBadge {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 4px 12px;
+  letter-spacing: 0.02em;
+  min-width: 44px;
+  text-align: center;
+}
+
+.controlSpacer { flex: 1; }
+
+/* ── Attendance filter buttons ──────────────────────────────── */
+.attFilterGroup {
+  display: flex;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.attFilterBtn {
+  padding: 5px 10px;
+  border: none;
+  background: #ffffff;
+  font-size: 0.73rem;
+  font-weight: 700;
+  font-family: inherit;
+  color: #9ca3af;
+  cursor: pointer;
+  transition: background 0.13s, color 0.13s;
+}
+.attFilterBtn + .attFilterBtn { border-left: 1px solid #e5e7eb; }
+.attFilterBtn:hover { background: #f3f4f6; color: #374151; }
+
+.attFilterBtnAll  { background: #f3f4f6; color: #374151; }
+.attFilterBtnP    { background: #dcfce7; color: #15803d; }
+.attFilterBtnA    { background: #fee2e2; color: #b91c1c; }
+.attFilterBtnL    { background: #fef3c7; color: #d97706; }
+
+/* ── Search ─────────────────────────────────────────────────── */
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.searchInput {
+  padding: 5px 24px 5px 9px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-family: inherit;
+  color: #111827;
+  background: #f9fafb;
+  outline: none;
+  width: 210px;
+  transition: border-color 0.13s, background 0.13s;
+}
+.searchInput:focus { border-color: #9ca3af; background: #ffffff; }
+.searchInput::placeholder { color: #b0b7c3; }
+
+.searchClear {
+  position: absolute;
+  right: 7px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #9ca3af;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  transition: color 0.13s;
+}
+.searchClear:hover { color: #374151; }
+
+/* ── Status chips ───────────────────────────────────────────── */
+.savedChip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 20px;
+  padding: 3px 10px;
+  flex-shrink: 0;
+}
+
+.errorChip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  padding: 4px 10px;
+  max-width: 260px;
+  flex-shrink: 0;
+}
+
+/* ── Save button ────────────────────────────────────────────── */
+.saveBtn {
+  padding: 6px 16px;
+  background: #1e3a8a;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+.saveBtn:hover:not(:disabled) { background: #163172; }
+.saveBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── Saved meeting dates bar ────────────────────────────────── */
+.savedDatesBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #f1f3f6;
+  background: #fafbfc;
+  flex-shrink: 0;
+  min-height: 44px;
+}
+
+.savedDatesLabel {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.savedDatesEmpty {
+  font-size: 0.72rem;
+  color: #c4c9d4;
+  font-style: italic;
+}
+
+.savedDatesScroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  flex: 1;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #e5e7eb transparent;
+}
+.savedDatesScroll::-webkit-scrollbar { height: 3px; }
+.savedDatesScroll::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 2px; }
+
+.dateChip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 20px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.13s, background 0.13s;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.dateChip:hover { border-color: #9ca3af; background: #f9fafb; }
+
+.dateChipActive {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+}
+.dateChipActive:hover { background: #163172; border-color: #163172; }
+
+.dateChipNum {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #9ca3af;
+  letter-spacing: 0.04em;
+}
+.dateChipActive .dateChipNum { color: #93c5fd; }
+
+.dateChipDate {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #374151;
+}
+.dateChipActive .dateChipDate { color: #ffffff; }
+
+.dateChipNew {
+  border-color: #1e3a8a;
+  color: #1e3a8a;
+  font-size: 0.73rem;
+  font-weight: 700;
+  background: #eff6ff;
+}
+.dateChipNew:hover { background: #dbeafe; }
+
+.dateChipAddNew {
+  border-color: #e5e7eb;
+  color: #9ca3af;
+  font-size: 0.73rem;
+  font-weight: 700;
+  background: #ffffff;
+}
+.dateChipAddNew:hover { border-color: #9ca3af; color: #374151; }
+
+/* ── Grid wrapper ───────────────────────────────────────────── */
+.gridWrap {
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+/* ── Table head ─────────────────────────────────────────────── */
+.tableHead {
+  display: grid;
+  grid-template-columns: 36px 130px 1fr 160px 80px;
+  align-items: center;
+  padding: 7px 20px;
+  background: #f9fafb;
+  border-bottom: 1px solid #f1f3f6;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.tableHead > span {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.colHint {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 0.6rem !important;
+  color: #c4c9d4 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: none !important;
+  font-weight: 500 !important;
+  white-space: nowrap;
+}
+
+/* ── Row ────────────────────────────────────────────────────── */
+.row {
+  display: grid;
+  grid-template-columns: 36px 130px 1fr 160px 80px;
+  align-items: center;
+  padding: 9px 20px;
+  border-bottom: 1px solid #f3f4f6;
+  gap: 14px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.row:last-of-type { border-bottom: none; }
+.row:hover { background: #f8faff; }
+
+/* ── Selected row ───────────────────────────────────────────── */
+.rowSelected {
+  background: #dbeafe !important;
+  border-bottom-color: #bfdbfe !important;
+  border-left: 3px solid #1e3a8a;
+  padding-left: 17px;
+}
+.rowSelected:hover { background: #dbeafe !important; }
+
+/* ── Columns ────────────────────────────────────────────────── */
+.colIdx  { display: flex; align-items: center; }
+.colNum  { display: flex; align-items: center; }
+.colName { display: flex; align-items: center; min-width: 0; }
+.colAtt  { display: flex; align-items: center; }
+
+.idxBadge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #f3f4f6;
+  color: #9ca3af;
+  font-size: 0.65rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.1s, color 0.1s;
+}
+
+.idxBadgeSelected {
+  background: #1e3a8a;
+  color: #ffffff;
+}
+
+.studentNo {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #374151;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.studentName {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+/* ── Attendance button group ────────────────────────────────── */
+.attBtnGroup {
+  display: flex;
+  gap: 4px;
+}
+
+.attBtn {
+  width: 36px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-family: inherit;
+  color: #9ca3af;
+  cursor: pointer;
+  transition: background 0.13s, color 0.13s, border-color 0.13s;
+}
+.attBtn:hover { border-color: #9ca3af; color: #374151; background: #f3f4f6; }
+
+.attBtnP {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #15803d;
+}
+.attBtnP:hover { background: #dcfce7; border-color: #4ade80; color: #166534; }
+
+.attBtnL {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #d97706;
+}
+.attBtnL:hover { background: #fef3c7; border-color: #f59e0b; color: #b45309; }
+
+.attBtnA {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+.attBtnA:hover { background: #fee2e2; border-color: #f87171; color: #991b1b; }
+
+/* ── Summary footer ─────────────────────────────────────────── */
+.summaryFooter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 20px;
+  border-top: 1px solid #f1f3f6;
+  background: #f9fafb;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.summaryItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.summaryDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.summaryLabel {
+  font-size: 0.72rem;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.summaryCount {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #111827;
+  min-width: 20px;
+}
+
+.summaryTotal {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: #9ca3af;
+  font-weight: 600;
+}
+
+/* ── Empty state ────────────────────────────────────────────── */
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding: 48px 16px;
+  gap: 8px;
+}
+
+.emptyTitle {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.emptyMsg {
+  font-size: 0.78rem;
+  color: #9ca3af;
+  text-align: center;
+  max-width: 280px;
+  line-height: 1.5;
+}
+
+/* ── Skeleton ───────────────────────────────────────────────── */
+.skeletonRow {
+  height: 48px;
+  background: linear-gradient(90deg, #f4f5f7 25%, #ebedf0 50%, #f4f5f7 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

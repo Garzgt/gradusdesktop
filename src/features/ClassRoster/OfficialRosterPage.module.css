@@ -317,12 +317,13 @@
   flex: 1;
   display: flex;
   flex-direction: column;
+  outline: none;
 }
 
 /* ── Table head ───────────────────────────────────────────── */
 .tableHead {
   display: grid;
-  grid-template-columns: 36px 120px 1fr 52px 88px 68px 88px 78px 88px 72px;
+  grid-template-columns: 36px 120px 1fr 52px 88px 68px 88px 78px 88px 72px 28px;
   align-items: center;
   padding: 7px 20px;
   background: #f9fafb;
@@ -339,21 +340,44 @@
   letter-spacing: 0.08em;
 }
 
+.colHint {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 0.6rem !important;
+  color: #c4c9d4 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: none !important;
+  font-weight: 500 !important;
+}
+
 /* ── Rows ─────────────────────────────────────────────────── */
 .row {
   display: grid;
-  grid-template-columns: 36px 120px 1fr 52px 88px 68px 88px 78px 88px 72px;
+  grid-template-columns: 36px 120px 1fr 52px 88px 68px 88px 78px 88px 72px 28px;
   align-items: center;
   padding: 10px 20px;
   border-bottom: 1px solid #f3f4f6;
   gap: 14px;
+  cursor: pointer;
+  transition: background 0.1s;
 }
 
 .row:last-child { border-bottom: none; }
+.row:hover { background: #f8faff; }
 
 .rowRemoved {
   opacity: 0.5;
 }
+
+/* ── Selected row ─────────────────────────────────────────── */
+.rowSelected {
+  background: #dbeafe !important;
+  border-bottom-color: #bfdbfe !important;
+  border-left: 3px solid #1e3a8a;
+  padding-left: 17px;
+}
+.rowSelected:hover { background: #dbeafe !important; }
 
 /* ── Columns ──────────────────────────────────────────────── */
 .colIndex    { display: flex; align-items: center; }
@@ -402,6 +426,12 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition: background 0.1s, color 0.1s;
+}
+
+.indexBadgeSelected {
+  background: #1e3a8a;
+  color: #ffffff;
 }
 
 .studentNo {

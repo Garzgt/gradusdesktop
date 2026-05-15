@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
 import {
   fetchClassOffering,
@@ -112,12 +112,6 @@ function fullName(s) {
   return parts.filter(Boolean).join(', ')
 }
 
-function semLabel(sem) {
-  if (sem === 1) return '1st Sem'
-  if (sem === 2) return '2nd Sem'
-  return ''
-}
-
 function SkeletonRows({ count = 6 }) {
   return (
     <>
@@ -161,6 +155,11 @@ export default function OfficialRosterPage({ selectedAssignment }) {
 
   const loading = loadingOfferings || loadingStudents
 
+  const [selectedIdx, setSelectedIdx] = useState(null)
+  const tableRef = useRef(null)
+  const rowRefs  = useRef([])
+  const filteredLengthRef = useRef(0)
+
   useEffect(() => {
     if (!selectedAssignment || !userId) return
     let cancelled = false
@@ -189,11 +188,34 @@ export default function OfficialRosterPage({ selectedAssignment }) {
     return () => { cancelled = true }
   }, [selectedAssignment, userId, refreshKey])
 
+  // Reset UI state only when the selected section changes
   useEffect(() => {
     setSearchQuery('')
     setTypeFilter('all')
     setConfirmRow(null)
     setShowHistory(false)
+    setSelectedIdx(null)
+  }, [activeOfferingId])
+
+  useEffect(() => {
+    if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
+      rowRefs.current[selectedIdx].scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [selectedIdx])
+
+  const handleKeyDown = useCallback((e) => {
+    if (filteredLengthRef.current === 0) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setSelectedIdx(prev => prev === null ? 0 : Math.min(prev + 1, filteredLengthRef.current - 1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setSelectedIdx(prev => prev === null ? 0 : Math.max(prev - 1, 0))
+    }
+  }, [])
+
+  // Reload students when section changes OR when data is refreshed (import, clear, undo)
+  useEffect(() => {
     if (!activeOfferingId) { setStudents([]); return }
     let cancelled = false
     setLoadingStudents(true)
@@ -202,7 +224,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
       .catch(() => { if (!cancelled) setError('Failed to load students.') })
       .finally(() => { if (!cancelled) setLoadingStudents(false) })
     return () => { cancelled = true }
-  }, [activeOfferingId])
+  }, [activeOfferingId, refreshKey])
 
   async function handleRemove() {
     if (!confirmRow || removing) return
@@ -262,8 +284,6 @@ export default function OfficialRosterPage({ selectedAssignment }) {
     )
   }
 
-  const sub            = selectedAssignment.subjects ?? {}
-  const prog           = selectedAssignment.programs ?? {}
   const activeOffering = offerings.find(o => o.id === activeOfferingId) ?? null
   const activeSection  = activeOffering?.sections ?? null
   const activeCount    = students.filter(s => s.is_active).length
@@ -287,34 +307,10 @@ export default function OfficialRosterPage({ selectedAssignment }) {
     }
     return true
   })
+  filteredLengthRef.current = filteredStudents.length
 
   return (
     <div className={styles.page}>
-
-      {/* ── Subject banner ── */}
-      <div className={styles.subjectBanner}>
-        <div className={styles.subjectLeft}>
-          <span className={styles.subjectCode}>{sub.subject_code ?? '—'}</span>
-          <span className={styles.subjectTitle}>{sub.title ?? '—'}</span>
-          <div className={styles.subjectMeta}>
-            {[
-              prog.code,
-              sub.year_level ? `Year ${sub.year_level}` : null,
-              semLabel(sub.semester),
-            ].filter(Boolean).join(' · ')}
-          </div>
-        </div>
-        <div className={styles.subjectRight}>
-          {!loading && offerings.length > 0 && (
-            <div className={styles.enrollStats}>
-              <span className={styles.enrollNum}>{activeCount}</span>
-              <span className={styles.enrollLabel}>
-                {offerings.length > 1 ? `in ${activeSection?.section_code ?? 'section'}` : 'enrolled'}
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
 
       {/* ── Roster card ── */}
       <div className={styles.card}>
@@ -420,7 +416,13 @@ export default function OfficialRosterPage({ selectedAssignment }) {
           />
         )}
 
-        <div className={styles.cardBody}>
+        <div
+          ref={tableRef}
+          className={styles.cardBody}
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
+          onClick={() => tableRef.current?.focus()}
+        >
           {loading ? (
             <SkeletonRows count={6} />
           ) : error ? (
@@ -459,6 +461,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 <span className={styles.colSource}>Source</span>
                 <span className={styles.colStatus}>Status</span>
                 <span className={styles.colActions}>Actions</span>
+                <span className={styles.colHint}>↑↓</span>
               </div>
 
               {filteredStudents.map((row, i) => {
@@ -518,10 +521,16 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 }
 
                 // ── Normal row ──────────────────────────────────────────────
+                const isSelected = selectedIdx === i
                 return (
-                  <div key={row.id} className={`${styles.row} ${!isActive ? styles.rowRemoved : ''}`}>
+                  <div
+                    key={row.id}
+                    ref={el => { rowRefs.current[i] = el }}
+                    className={`${styles.row} ${!isActive ? styles.rowRemoved : ''} ${isSelected ? styles.rowSelected : ''}`}
+                    onClick={() => { setSelectedIdx(i); tableRef.current?.focus() }}
+                  >
                     <span className={styles.colIndex}>
-                      <span className={styles.indexBadge}>{i + 1}</span>
+                      <span className={`${styles.indexBadge} ${isSelected ? styles.indexBadgeSelected : ''}`}>{i + 1}</span>
                     </span>
                     <span className={styles.colStudentNo}>
                       <span className={styles.studentNo}>{s.student_number ?? '—'}</span>
@@ -562,14 +571,15 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                     <span className={styles.colActions}>
                       <button
                         className={`${styles.actionBtn} ${styles.actionBtnEdit}`}
-                        onClick={() => setEditRow(row.students)}
+                        onClick={e => { e.stopPropagation(); setEditRow(row.students) }}
                         title="Edit student info"
                       >
                         <IconPencil />
                       </button>
                       <button
                         className={`${styles.actionBtn} ${isActive ? styles.actionBtnRemove : styles.actionBtnRestore}`}
-                        onClick={() => {
+                        onClick={e => {
+                          e.stopPropagation()
                           setConfirmRow({ id: row.id, name: fullName(s), action: isActive ? 'remove' : 'restore' })
                           setRemoveReason('Dropped')
                         }}
@@ -578,6 +588,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                         {isActive ? <IconTrash /> : <IconRestore />}
                       </button>
                     </span>
+                    <span className={styles.colHint} />
                   </div>
                 )
               })}

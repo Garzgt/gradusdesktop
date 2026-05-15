@@ -1,0 +1,221 @@
+/* ── Page ─────────────────────────────────────────────────── */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  flex: 1;
+  min-height: 0;
+  background: #f4f6f9;
+}
+
+/* ── No class selected ────────────────────────────────────── */
+.unselectedState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 10px;
+  padding: 60px 20px;
+}
+
+.unselectedIcon  { opacity: 0.2; color: #9ca3af; margin-bottom: 4px; }
+.unselectedTitle { font-size: 0.95rem; font-weight: 600; color: #6b7280; }
+.unselectedMsg   { font-size: 0.8rem; color: #9ca3af; text-align: center; max-width: 320px; line-height: 1.5; }
+
+/* ── Subject banner ───────────────────────────────────────── */
+.subjectBanner {
+  background: #ffffff;
+  border: 1px solid #e5e9ef;
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.subjectLeft  { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.subjectRight { flex-shrink: 0; }
+
+.subjectCode {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #9ca3af;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.subjectTitle {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subjectMeta {
+  font-size: 0.72rem;
+  color: #6b7280;
+  margin-top: 1px;
+}
+
+.sectionBadge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 4px 10px;
+  letter-spacing: 0.04em;
+}
+
+/* ── Card ─────────────────────────────────────────────────── */
+.card {
+  background: #ffffff;
+  border: 1px solid #e5e9ef;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.cardTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cardIcon {
+  display: flex;
+  align-items: center;
+  color: #9ca3af;
+}
+
+.cardTitle {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #111827;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── Section tabs ─────────────────────────────────────────── */
+.sectionTabBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sectionTab {
+  padding: 4px 14px;
+  border-radius: 20px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: border-color 0.13s, color 0.13s, background 0.13s;
+}
+.sectionTab:hover { border-color: #9ca3af; color: #374151; }
+
+.sectionTabActive {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+}
+.sectionTabActive:hover { background: #163172; border-color: #163172; color: #ffffff; }
+
+/* ── Sub-tab bar ──────────────────────────────────────────── */
+.subTabBar {
+  display: flex;
+  border-bottom: 1px solid #f1f3f6;
+  border-top: 1px solid #f1f3f6;
+  padding: 0 16px;
+  gap: 0;
+  flex-shrink: 0;
+  background: #f9fafb;
+}
+
+.subTab {
+  padding: 9px 16px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: color 0.13s, border-color 0.13s;
+  white-space: nowrap;
+  margin-bottom: -1px;
+}
+.subTab:hover { color: #374151; }
+
+.subTabActive {
+  color: #1e3a8a;
+  border-bottom-color: #1e3a8a;
+}
+
+/* ── Card body ────────────────────────────────────────────── */
+.cardBody {
+  overflow: hidden;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ── Empty state ──────────────────────────────────────────── */
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding: 48px 16px;
+  gap: 8px;
+}
+
+.emptyTitle { font-size: 0.85rem; font-weight: 600; color: #6b7280; }
+.emptyMsg   { font-size: 0.78rem; color: #9ca3af; text-align: center; max-width: 300px; line-height: 1.5; }
+
+/* ── Skeleton ─────────────────────────────────────────────── */
+.skeletonRow {
+  height: 48px;
+  background: linear-gradient(90deg, #f4f5f7 25%, #ebedf0 50%, #f4f5f7 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
