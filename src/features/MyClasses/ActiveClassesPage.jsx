@@ -5,6 +5,10 @@ import {
   fetchTeacherRecord,
   fetchActiveAssignments,
 } from './services/classesService'
+import {
+  fetchSectionsForProgram,
+  ensureClassOffering,
+} from '@/features/ClassRoster/services/classRosterService'
 import styles from './ActiveClassesPage.module.css'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -48,6 +52,12 @@ export default function ActiveClassesPage({ onClassSelect }) {
   const [loading, setLoading]         = useState(true)
   const [error, setError]             = useState(null)
 
+  // Accordion
+  const [expandedId, setExpandedId]     = useState(null)
+  const [sectionsMap, setSectionsMap]   = useState({}) // assignmentId → sections[]
+  const [loadingMap, setLoadingMap]     = useState({}) // assignmentId → bool
+  const [enteringSection, setEnteringSection] = useState(null) // section.id being entered
+
   const load = useCallback(async () => {
     if (!userId) return
     setLoading(true)
@@ -71,6 +81,43 @@ export default function ActiveClassesPage({ onClassSelect }) {
   }, [userId])
 
   useEffect(() => { load() }, [load])
+
+  function handleRowClick(assignment) {
+    const id = assignment.id
+    if (expandedId === id) { setExpandedId(null); return }
+    setExpandedId(id)
+    if (!sectionsMap[id]) {
+      setLoadingMap(m => ({ ...m, [id]: true }))
+      fetchSectionsForProgram(
+        assignment.term_id,
+        assignment.program_id,
+        assignment.subjects?.year_level ?? null,
+      )
+        .then(data => setSectionsMap(m => ({ ...m, [id]: data })))
+        .catch(() => setSectionsMap(m => ({ ...m, [id]: [] })))
+        .finally(() => setLoadingMap(m => ({ ...m, [id]: false })))
+    }
+  }
+
+  async function handleSectionClick(e, assignment, section) {
+    e.stopPropagation()
+    if (enteringSection) return
+    setEnteringSection(section.id)
+    try {
+      const offeringId = await ensureClassOffering({
+        teacherId: assignment.teacher_id,
+        subjectId: assignment.subject_id,
+        termId:    assignment.term_id,
+        programId: assignment.program_id,
+        sectionId: section.id,
+      })
+      onClassSelect?.(assignment, offeringId, section)
+    } catch (err) {
+      console.error('Failed to enter workspace:', err)
+    } finally {
+      setEnteringSection(null)
+    }
+  }
 
   const termName = term
     ? `${term.school_year} — ${term.semester === 1 ? '1st Semester' : '2nd Semester'}`
@@ -137,44 +184,80 @@ export default function ActiveClassesPage({ onClassSelect }) {
               </div>
 
               {assignments.map((a, i) => {
-                const sub  = a.subjects ?? {}
-                const prog = a.programs ?? {}
-                const yr   = sub.year_level ? `Year ${sub.year_level}` : '—'
-                const sem  = semLabel(sub.semester)
+                const sub        = a.subjects ?? {}
+                const prog       = a.programs ?? {}
+                const yr         = sub.year_level ? `Year ${sub.year_level}` : '—'
+                const sem        = semLabel(sub.semester)
+                const isExpanded = expandedId === a.id
+                const sections   = sectionsMap[a.id] ?? []
+                const isLoading  = loadingMap[a.id] ?? false
 
                 return (
-                  <button
-                    key={a.id}
-                    className={styles.row}
-                    onClick={() => onClassSelect?.(a)}
-                  >
-                    <span className={styles.colIndex}>
-                      <span className={styles.indexBadge}>{i + 1}</span>
-                    </span>
-                    <span className={styles.colCode}>
-                      <span className={styles.subjectCode}>{sub.subject_code ?? '—'}</span>
-                    </span>
-                    <span className={styles.colTitle}>
-                      <span className={styles.subjectTitle}>{sub.title ?? '—'}</span>
-                    </span>
-                    <span className={styles.colProgram}>
-                      {prog.code ? (
-                        <span className={styles.programBadge}>{prog.code}</span>
-                      ) : '—'}
-                    </span>
-                    <span className={styles.colMeta}>
-                      <span className={styles.metaText}>{[yr, sem].filter(Boolean).join(' · ')}</span>
-                    </span>
-                    <span className={styles.colUnits}>
-                      {sub.credit_units != null
-                        ? <span className={styles.unitsBadge}>{sub.credit_units} units</span>
-                        : '—'
-                      }
-                    </span>
-                    <span className={styles.colAction}>
-                      <span className={styles.chevron}><ChevronRight /></span>
-                    </span>
-                  </button>
+                  <div key={a.id} className={styles.rowGroup}>
+                    {/* Subject row */}
+                    <button
+                      className={`${styles.row} ${isExpanded ? styles.rowExpanded : ''}`}
+                      onClick={() => handleRowClick(a)}
+                    >
+                      <span className={styles.colIndex}>
+                        <span className={`${styles.indexBadge} ${isExpanded ? styles.indexBadgeActive : ''}`}>{i + 1}</span>
+                      </span>
+                      <span className={styles.colCode}>
+                        <span className={styles.subjectCode}>{sub.subject_code ?? '—'}</span>
+                      </span>
+                      <span className={styles.colTitle}>
+                        <span className={styles.subjectTitle}>{sub.title ?? '—'}</span>
+                      </span>
+                      <span className={styles.colProgram}>
+                        {prog.code ? (
+                          <span className={styles.programBadge}>{prog.code}</span>
+                        ) : '—'}
+                      </span>
+                      <span className={styles.colMeta}>
+                        <span className={styles.metaText}>{[yr, sem].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      <span className={styles.colUnits}>
+                        {sub.credit_units != null
+                          ? <span className={styles.unitsBadge}>{sub.credit_units} units</span>
+                          : '—'
+                        }
+                      </span>
+                      <span className={styles.colAction}>
+                        <span className={`${styles.chevron} ${isExpanded ? styles.chevronDown : ''}`}>
+                          <ChevronRight />
+                        </span>
+                      </span>
+                    </button>
+
+                    {/* Section expansion panel */}
+                    {isExpanded && (
+                      <div className={styles.sectionPanel}>
+                        <span className={styles.sectionPanelLabel}>Select section:</span>
+                        {isLoading ? (
+                          <span className={styles.sectionMsg}>Loading…</span>
+                        ) : sections.length === 0 ? (
+                          <span className={styles.sectionMsg}>No sections configured for this subject.</span>
+                        ) : (
+                          <div className={styles.sectionChips}>
+                            {sections.map(sec => {
+                              const isEntering = enteringSection === sec.id
+                              return (
+                                <button
+                                  key={sec.id}
+                                  className={styles.sectionChip}
+                                  disabled={!!enteringSection}
+                                  onClick={e => handleSectionClick(e, a, sec)}
+                                >
+                                  {isEntering ? 'Opening…' : sec.section_code}
+                                  {!isEntering && <span className={styles.sectionChipArrow}><ChevronRight /></span>}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )
               })}
             </>

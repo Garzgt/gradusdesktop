@@ -29,15 +29,53 @@ async function fetchStudentNumberMap(classOfferingId) {
   return map
 }
 
-async function fetchTermGradesForExport(classOfferingId, period) {
+async function fetchMidtermGradesForExport(classOfferingId) {
   const { data, error } = await supabase
     .from('grade_components')
     .select('student_id, term_grade_numeric, term_grade_label')
     .eq('class_offering_id', classOfferingId)
-    .eq('period', period)
+    .eq('period', 'midterm')
   if (error) throw error
   const map = {}
   for (const row of (data ?? [])) map[row.student_id] = row
+  return map
+}
+
+async function fetchFinalGradesForExport(classOfferingId) {
+  // Fetch both periods to compute final grade = ROUND(midterm*0.5 + finalTerm*0.5)
+  const [{ data: midData, error: midErr }, { data: finData, error: finErr }] = await Promise.all([
+    supabase.from('grade_components').select('student_id, term_grade_numeric, term_grade_label').eq('class_offering_id', classOfferingId).eq('period', 'midterm'),
+    supabase.from('grade_components').select('student_id, term_grade_numeric, term_grade_label').eq('class_offering_id', classOfferingId).eq('period', 'final'),
+  ])
+  if (midErr) throw midErr
+  if (finErr) throw finErr
+
+  const midMap = {}
+  for (const r of (midData ?? [])) midMap[r.student_id] = r
+  const finMap = {}
+  for (const r of (finData ?? [])) finMap[r.student_id] = r
+
+  // Build a combined map: student_id → { grade, label }
+  const allIds = new Set([...Object.keys(midMap), ...Object.keys(finMap)])
+  const map = {}
+  for (const id of allIds) {
+    const mid = midMap[id]
+    const fin = finMap[id]
+    const isDropped = mid?.term_grade_label === 'FA' || mid?.term_grade_label === 'DRP'
+                   || fin?.term_grade_label === 'FA' || fin?.term_grade_label === 'DRP'
+    if (isDropped) {
+      const label = mid?.term_grade_label === 'DRP' || fin?.term_grade_label === 'DRP' ? 'DRP' : 'FA'
+      map[id] = { grade: null, label }
+    } else {
+      const midGrade = mid?.term_grade_numeric != null ? Number(mid.term_grade_numeric) : null
+      const finGrade = fin?.term_grade_numeric != null ? Number(fin.term_grade_numeric) : null
+      if (midGrade !== null && finGrade !== null) {
+        map[id] = { grade: Math.round(midGrade * 0.5 + finGrade * 0.5), label: 'NORMAL' }
+      } else {
+        map[id] = { grade: null, label: 'INC' }
+      }
+    }
+  }
   return map
 }
 
@@ -81,9 +119,13 @@ export async function exportGradesheet(classOfferingId, period) {
   ws.getColumn(5).width = 10  // E — term grade
 
   // 7. Fetch grades, student number map, and class info in parallel
+  const gradesFetcher = period === 'midterm'
+    ? fetchMidtermGradesForExport(classOfferingId)
+    : fetchFinalGradesForExport(classOfferingId)
+
   const [studentNumMap, gradeMap, classInfo] = await Promise.all([
     fetchStudentNumberMap(classOfferingId),
-    fetchTermGradesForExport(classOfferingId, period),
+    gradesFetcher,
     fetchClassInfo(classOfferingId),
   ])
 
@@ -94,17 +136,23 @@ export async function exportGradesheet(classOfferingId, period) {
     const studentId = studentNumMap[studentNum]
     if (!studentId) return
 
-    const gradeRow = gradeMap[studentId]
-    const label = gradeRow?.term_grade_label
-    const isDropped = label === 'DRP' || label === 'FA'
-    const grade = !isDropped && gradeRow?.term_grade_numeric != null
-      ? Number(gradeRow.term_grade_numeric) : null
+    const cell = row.getCell(5) // Column E
 
-    const cell = row.getCell(5) // Column E — term grade
-    if (grade !== null) {
-      cell.value = Number(grade.toFixed(2))
-    } else if (isDropped) {
-      cell.value = label
+    if (period === 'midterm') {
+      // Midterm export: write midterm term grade
+      const gradeRow = gradeMap[studentId]
+      const label = gradeRow?.term_grade_label
+      const isDropped = label === 'DRP' || label === 'FA'
+      const grade = !isDropped && gradeRow?.term_grade_numeric != null
+        ? Number(gradeRow.term_grade_numeric) : null
+      if (grade !== null) cell.value = Number(grade.toFixed(2))
+      else if (isDropped) cell.value = label
+    } else {
+      // Final export: write computed final grade (midterm*0.5 + finalTerm*0.5, rounded)
+      const entry = gradeMap[studentId]
+      if (!entry) return
+      if (entry.grade !== null) cell.value = entry.grade
+      else if (entry.label === 'DRP' || entry.label === 'FA') cell.value = entry.label
     }
   })
 

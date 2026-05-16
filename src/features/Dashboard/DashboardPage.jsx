@@ -3,9 +3,7 @@ import { useAuthSession } from '@/hooks/useAuthSession'
 import {
   fetchActiveTerm,
   fetchTeacherRecord,
-  fetchClassOfferings,
-  fetchGradeStatusCounts,
-  fetchStudentCount,
+  fetchClassOfferingsWithStatus,
   fetchRecentNotifications,
 } from './services/dashboardService'
 import styles from './DashboardPage.module.css'
@@ -17,23 +15,23 @@ const IconClasses = () => (
     <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
   </svg>
 )
-const IconDraft = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-  </svg>
-)
-const IconPosted = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="20 6 9 17 4 12"/>
-  </svg>
-)
 const IconStudents = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
     <circle cx="9" cy="7" r="4"/>
     <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
     <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+  </svg>
+)
+const IconCheck = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="20 6 9 17 4 12"/>
+  </svg>
+)
+const IconPending = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10"/>
+    <polyline points="12 6 12 12 16 14"/>
   </svg>
 )
 const IconBell = () => (
@@ -49,19 +47,11 @@ function formatDate(d) {
   return new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-function timeAgo(d) {
-  const s = Math.floor((Date.now() - new Date(d)) / 1000)
-  if (s < 60) return 'Just now'
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
-  return `${Math.floor(s / 86400)}d ago`
-}
-
 function SkeletonRows({ count = 3 }) {
   return (
     <div className={styles.loadingRow}>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className={styles.skeleton} style={{ height: 52, opacity: 1 - i * 0.25 }} />
+        <div key={i} className={styles.skeleton} style={{ height: 64, opacity: 1 - i * 0.25 }} />
       ))}
     </div>
   )
@@ -74,8 +64,6 @@ export default function DashboardPage() {
 
   const [term, setTerm]         = useState(null)
   const [offerings, setOfferings] = useState([])
-  const [gradeStatus, setGradeStatus] = useState({ draft: 0, posted: 0, noGrades: 0 })
-  const [studentCount, setStudentCount] = useState(0)
   const [notifs, setNotifs]     = useState([])
   const [loading, setLoading]   = useState(true)
 
@@ -90,15 +78,11 @@ export default function DashboardPage() {
       setTerm(activeTerm)
 
       if (activeTerm && teacherRec) {
-        const [offsR, gsR, scR, nsR] = await Promise.allSettled([
-          fetchClassOfferings(teacherRec.id, activeTerm.id),
-          fetchGradeStatusCounts(teacherRec.id, activeTerm.id),
-          fetchStudentCount(teacherRec.id, activeTerm.id),
+        const [offsR, nsR] = await Promise.allSettled([
+          fetchClassOfferingsWithStatus(teacherRec.id, activeTerm.id),
           fetchRecentNotifications(userId),
         ])
         if (offsR.status === 'fulfilled') setOfferings(offsR.value)
-        if (gsR.status === 'fulfilled')   setGradeStatus(gsR.value)
-        if (scR.status === 'fulfilled')   setStudentCount(scR.value)
         if (nsR.status === 'fulfilled')   setNotifs(nsR.value)
       }
     } catch (e) {
@@ -110,11 +94,16 @@ export default function DashboardPage() {
 
   useEffect(() => { load() }, [load])
 
+  // Computed stats
+  const totalStudents      = offerings.reduce((s, o) => s + o.studentCount, 0)
+  const settingsConfigured = offerings.filter(o => o.settingsConfigured).length
+  const lockedClasses      = offerings.filter(o => o.isLocked).length
+
   return (
     <div className={styles.page}>
       <div className={styles.body}>
 
-        {/* ── Term card ── */}
+        {/* ── Term banner ── */}
         <div className={styles.termBanner}>
           <div className={styles.termInfo}>
             <span className={styles.termLabel}>Active Academic Term</span>
@@ -141,22 +130,22 @@ export default function DashboardPage() {
 
         {/* ── Stats ── */}
         <div className={styles.statsRow}>
-          <StatCard icon={<IconClasses />}  value={loading ? '—' : offerings.length}  label="Assigned Subjects" sub="Subjects this term" />
-          <StatCard icon={<IconDraft />}    value={loading ? '—' : gradeStatus.draft}  label="Draft Grades"      sub="Pending submission" />
-          <StatCard icon={<IconPosted />}   value={loading ? '—' : gradeStatus.posted} label="Posted Grades"     sub="Successfully posted" />
-          <StatCard icon={<IconStudents />} value={loading ? '—' : studentCount}       label="Total Students"    sub="Enrolled this term" />
+          <StatCard icon={<IconClasses />}  value={loading ? '—' : offerings.length}      label="Classes"              sub="This term" />
+          <StatCard icon={<IconStudents />} value={loading ? '—' : totalStudents}          label="Total Students"       sub="Across all sections" />
+          <StatCard icon={<IconCheck />}    value={loading ? '—' : settingsConfigured}     label="Settings Configured"  sub={`of ${offerings.length} classes`} color={settingsConfigured === offerings.length && offerings.length > 0 ? '#15803d' : undefined} />
+          <StatCard icon={<IconPending />}  value={loading ? '—' : lockedClasses}          label="Locked Classes"       sub="Grades finalized" color={lockedClasses > 0 ? '#92400e' : undefined} />
         </div>
 
         {/* ── Two columns ── */}
         <div className={styles.columns}>
 
-          {/* Class list */}
+          {/* Class list with grade status */}
           <div className={styles.sectionCard}>
             <div className={styles.sectionHeader}>
               <span className={styles.sectionTitle}>My Classes This Term</span>
               {!loading && (
                 <span className={styles.sectionCount}>
-                  {offerings.length} {offerings.length === 1 ? 'subject' : 'subjects'}
+                  {offerings.length} {offerings.length === 1 ? 'class' : 'classes'}
                 </span>
               )}
             </div>
@@ -166,28 +155,28 @@ export default function DashboardPage() {
               ) : offerings.length === 0 ? (
                 <div className={styles.emptyState}>
                   <span className={styles.emptyIcon}><IconClasses /></span>
-                  <span className={styles.emptyMsg}>No subjects assigned for this term.</span>
+                  <span className={styles.emptyMsg}>No class offerings found. Import a classlist first.</span>
                 </div>
               ) : (
-                offerings.map((o, i) => {
-                  const yearLabel = o.subjects?.year_level ? `Year ${o.subjects.year_level}` : ''
-                  const semLabel  = o.subjects?.semester === 1 ? '1st Sem' : o.subjects?.semester === 2 ? '2nd Sem' : ''
-                  return (
-                    <div key={o.id} className={styles.classItem}>
-                      <span className={styles.classIndex}>{i + 1}</span>
-                      <div className={styles.classInfo}>
-                        <div className={styles.classCode}>{o.subjects?.subject_code ?? '—'}</div>
-                        <div className={styles.classDesc}>{o.subjects?.title ?? ''}</div>
-                        <div className={styles.classMeta}>
-                          {[o.programs?.code, yearLabel, semLabel].filter(Boolean).join(' · ')}
-                        </div>
+                offerings.map((o, i) => (
+                  <div key={o.id} className={styles.classItem}>
+                    <span className={styles.classIndex}>{i + 1}</span>
+                    <div className={styles.classInfo}>
+                      <div className={styles.classTopRow}>
+                        <span className={styles.classCode}>{o.subjectCode}</span>
+                        {o.isLocked && <span className={styles.classLocked}>Locked</span>}
+                        {!o.settingsConfigured && o.studentCount > 0 && (
+                          <span className={styles.classWarn}>No settings</span>
+                        )}
                       </div>
-                      {o.subjects?.credit_units != null && (
-                        <span className={styles.classUnits}>{o.subjects.credit_units} units</span>
-                      )}
+                      <div className={styles.classDesc}>{o.subjectTitle}</div>
+                      <div className={styles.classMeta}>
+                        {o.sectionCode} · {o.studentCount} {o.studentCount === 1 ? 'student' : 'students'}
+                        {o.creditUnits != null && ` · ${o.creditUnits} units`}
+                      </div>
                     </div>
-                  )
-                })
+                    </div>
+                ))
               )}
             </div>
           </div>
@@ -215,7 +204,6 @@ export default function DashboardPage() {
                     <div className={styles.notifText}>
                       <div className={styles.notifTitle}>{n.title}</div>
                       {n.message && <div className={styles.notifMsg}>{n.message}</div>}
-                      <div className={styles.notifTime}>{timeAgo(n.created_at)}</div>
                     </div>
                   </div>
                 ))
@@ -230,13 +218,13 @@ export default function DashboardPage() {
 }
 
 // ── StatCard ──────────────────────────────────────────────────────────────────
-function StatCard({ icon, value, label, sub }) {
+function StatCard({ icon, value, label, sub, color }) {
   return (
     <div className={styles.statCard}>
       <div className={styles.statIconWrap}>{icon}</div>
       <div className={styles.statBody}>
         <span className={styles.statLabel}>{label}</span>
-        <span className={styles.statValue}>{value}</span>
+        <span className={styles.statValue} style={color ? { color } : undefined}>{value}</span>
         {sub && <span className={styles.statSub}>{sub}</span>}
       </div>
     </div>

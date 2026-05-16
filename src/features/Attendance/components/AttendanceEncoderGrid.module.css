@@ -337,6 +337,12 @@
   flex-shrink: 0;
 }
 
+.emptyDatesRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .savedDatesEmpty {
   font-size: 0.72rem;
   color: #c4c9d4;

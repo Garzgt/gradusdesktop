@@ -362,7 +362,24 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
           {period === 'midterm' ? 'Midterm' : 'Final'} meetings
         </span>
         {savedDates.length === 0 ? (
-          <span className={styles.savedDatesEmpty}>No meetings saved yet</span>
+          <div className={styles.emptyDatesRow}>
+            <span className={styles.savedDatesEmpty}>No meetings saved yet</span>
+            {!newConfirm ? (
+              <button
+                className={styles.dateChip}
+                onClick={() => { setNewConfirm(true); setDeleteConfirm(false) }}
+                title="New meeting (today)"
+              >
+                + New Meeting
+              </button>
+            ) : (
+              <div className={styles.newConfirmGroup}>
+                <span className={styles.newConfirmLabel}>New meeting?</span>
+                <button className={styles.deleteCancelBtn} onClick={() => setNewConfirm(false)}>Cancel</button>
+                <button className={styles.newConfirmBtn} onClick={handleNewConfirm}>Confirm</button>
+              </div>
+            )}
+          </div>
         ) : (
           <div className={styles.savedDatesScroll}>
             {savedDates.map(({ date, meetingNumber }) => (

@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
 import {
-  fetchClassOffering,
   fetchRosterStudents,
   removeStudentFromRoster,
   restoreStudentToRoster,
@@ -123,14 +122,12 @@ function SkeletonRows({ count = 6 }) {
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
-export default function OfficialRosterPage({ selectedAssignment }) {
+export default function OfficialRosterPage({ selectedAssignment, classOfferingId }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
-  const [offerings, setOfferings]               = useState([])
-  const [activeOfferingId, setActiveOfferingId] = useState(null)
+  const [effectiveId, setEffectiveId]           = useState(classOfferingId)
   const [students, setStudents]                 = useState([])
-  const [loadingOfferings, setLoadingOfferings] = useState(false)
   const [loadingStudents, setLoadingStudents]   = useState(false)
   const [error, setError]                       = useState(null)
   const [refreshKey, setRefreshKey]             = useState(0)
@@ -153,49 +150,22 @@ export default function OfficialRosterPage({ selectedAssignment }) {
   // Clear roster
   const [showClear, setShowClear] = useState(false)
 
-  const loading = loadingOfferings || loadingStudents
+  const loading = loadingStudents
 
   const [selectedIdx, setSelectedIdx] = useState(null)
   const tableRef = useRef(null)
   const rowRefs  = useRef([])
   const filteredLengthRef = useRef(0)
 
+  // Sync effectiveId when the navigator switches to a different offering
   useEffect(() => {
-    if (!selectedAssignment || !userId) return
-    let cancelled = false
-    setLoadingOfferings(true)
-    setError(null)
-    fetchClassOffering(
-      selectedAssignment.teacher_id,
-      selectedAssignment.subject_id,
-      selectedAssignment.term_id,
-    )
-      .then(data => {
-        if (cancelled) return
-        setOfferings(data)
-        setActiveOfferingId(prev => {
-          const stillExists = data.some(o => o.id === prev)
-          return stillExists ? prev : (data[0]?.id ?? null)
-        })
-      })
-      .catch(e => {
-        if (!cancelled) {
-          console.error('Roster load error:', e)
-          setError('Failed to load roster.')
-        }
-      })
-      .finally(() => { if (!cancelled) setLoadingOfferings(false) })
-    return () => { cancelled = true }
-  }, [selectedAssignment, userId, refreshKey])
-
-  // Reset UI state only when the selected section changes
-  useEffect(() => {
+    setEffectiveId(classOfferingId)
     setSearchQuery('')
     setTypeFilter('all')
     setConfirmRow(null)
     setShowHistory(false)
     setSelectedIdx(null)
-  }, [activeOfferingId])
+  }, [classOfferingId])
 
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
@@ -214,17 +184,17 @@ export default function OfficialRosterPage({ selectedAssignment }) {
     }
   }, [])
 
-  // Reload students when section changes OR when data is refreshed (import, clear, undo)
+  // Reload students when effectiveId changes or data is refreshed
   useEffect(() => {
-    if (!activeOfferingId) { setStudents([]); return }
+    if (!effectiveId) { setStudents([]); return }
     let cancelled = false
     setLoadingStudents(true)
-    fetchRosterStudents([activeOfferingId])
+    fetchRosterStudents([effectiveId])
       .then(data => { if (!cancelled) setStudents(data) })
       .catch(() => { if (!cancelled) setError('Failed to load students.') })
       .finally(() => { if (!cancelled) setLoadingStudents(false) })
     return () => { cancelled = true }
-  }, [activeOfferingId, refreshKey])
+  }, [effectiveId, refreshKey])
 
   async function handleRemove() {
     if (!confirmRow || removing) return
@@ -284,10 +254,8 @@ export default function OfficialRosterPage({ selectedAssignment }) {
     )
   }
 
-  const activeOffering = offerings.find(o => o.id === activeOfferingId) ?? null
-  const activeSection  = activeOffering?.sections ?? null
-  const activeCount    = students.filter(s => s.is_active).length
-  const removedCount   = students.filter(s => !s.is_active).length
+  const activeCount  = students.filter(s => s.is_active).length
+  const removedCount = students.filter(s => !s.is_active).length
 
   const batchYear   = majorityBatchYear(students)
   const subjectYear = selectedAssignment.subjects?.year_level ?? null
@@ -328,7 +296,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 {q ? `${filteredStudents.length} of ${students.length}` : `${students.length} total`}
               </span>
             )}
-            {!loading && students.length > 0 && activeOfferingId && (
+            {!loading && students.length > 0 && effectiveId && (
               <>
                 <span className={styles.dangerDivider} />
                 <button className={styles.clearBtn} onClick={() => setShowClear(true)}>
@@ -337,7 +305,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 </button>
               </>
             )}
-            {!loading && activeOfferingId && (
+            {!loading && effectiveId && (
               <button
                 className={`${styles.historyBtn} ${showHistory ? styles.historyBtnActive : ''}`}
                 onClick={() => setShowHistory(h => !h)}
@@ -346,7 +314,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
                 <span>History</span>
               </button>
             )}
-            {!loading && activeOfferingId && (
+            {!loading && effectiveId && (
               <button className={styles.addBtn} onClick={() => setShowAdd(true)}>
                 <IconPlus />
                 <span>Add Student</span>
@@ -389,28 +357,12 @@ export default function OfficialRosterPage({ selectedAssignment }) {
               ))}
             </div>
 
-            {!loadingOfferings && offerings.length > 1 && (
-              <>
-                <span className={styles.subHeaderDivider}>|</span>
-                <div className={styles.sectionTabBar}>
-                  {offerings.map(o => (
-                    <button
-                      key={o.id}
-                      className={`${styles.sectionTab} ${o.id === activeOfferingId ? styles.sectionTabActive : ''}`}
-                      onClick={() => setActiveOfferingId(o.id)}
-                    >
-                      {o.sections?.section_code ?? 'Unknown'}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
           </div>
         )}
 
-        {showHistory && activeOfferingId && (
+        {showHistory && effectiveId && (
           <ImportHistoryPanel
-            classOfferingId={activeOfferingId}
+            classOfferingId={effectiveId}
             onUndone={() => { setRefreshKey(k => k + 1); }}
             onClose={() => setShowHistory(false)}
           />
@@ -434,9 +386,7 @@ export default function OfficialRosterPage({ selectedAssignment }) {
               <span className={styles.emptyIcon}><IconRoster /></span>
               <span className={styles.emptyTitle}>No students enrolled</span>
               <span className={styles.emptyMsg}>
-                {activeSection
-                  ? `No classlist imported yet for ${activeSection.section_code}.`
-                  : 'Import the PSU portal classlist to populate this roster.'}
+                Import the PSU portal classlist to populate this roster.
               </span>
               <button className={styles.importBtnLarge} onClick={() => setShowImport(true)}>
                 <IconImport />
@@ -600,16 +550,19 @@ export default function OfficialRosterPage({ selectedAssignment }) {
       {showImport && (
         <ClasslistImportModal
           selectedAssignment={selectedAssignment}
-          existingOffering={activeOffering}
-          onImported={() => setRefreshKey(k => k + 1)}
+          existingOffering={effectiveId ? { id: effectiveId } : null}
+          onImported={(newId) => {
+            if (newId && !effectiveId) setEffectiveId(newId)
+            setRefreshKey(k => k + 1)
+          }}
           onClose={() => setShowImport(false)}
         />
       )}
 
-      {showAdd && activeOfferingId && (
+      {showAdd && effectiveId && (
         <AddStudentModal
           selectedAssignment={selectedAssignment}
-          activeOfferingId={activeOfferingId}
+          activeOfferingId={effectiveId}
           onAdded={() => setRefreshKey(k => k + 1)}
           onClose={() => setShowAdd(false)}
         />
@@ -623,10 +576,10 @@ export default function OfficialRosterPage({ selectedAssignment }) {
         />
       )}
 
-      {showClear && activeOfferingId && (
+      {showClear && effectiveId && (
         <ClearRosterModal
-          classOfferingId={activeOfferingId}
-          sectionCode={activeSection?.section_code ?? 'SECTION'}
+          classOfferingId={effectiveId}
+          sectionCode="—"
           studentCount={students.length}
           onCleared={() => setRefreshKey(k => k + 1)}
           onClose={() => setShowClear(false)}

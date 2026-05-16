@@ -95,6 +95,40 @@
 .saveBtn:hover:not(:disabled) { background: #163172; }
 .saveBtn:disabled { opacity: 0.5; cursor: not-allowed; }
 
+.lockBtn {
+  padding: 6px 16px;
+  background: #1e3a8a;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.13s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.lockBtn:hover:not(:disabled) { background: #163172; }
+.lockBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.unlockBtn {
+  padding: 6px 16px;
+  background: #92400e;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.13s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.unlockBtn:hover:not(:disabled) { background: #78350f; }
+.unlockBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
 .savedChip {
   font-size: 0.72rem;
   font-weight: 700;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { fetchGradingSettings, saveGradingSettings } from './services/gradingSettingsService'
+import { fetchGradingSettings, saveGradingSettings, saveLockState } from './services/gradingSettingsService'
 import styles from './GradingSettingsPage.module.css'
 
 function noArrows(e) {
@@ -57,6 +57,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
   const [saved, setSaved]           = useState(false)
   const [error, setError]           = useState(null)
   const [isLocked, setIsLocked]     = useState(false)
+  const [lockSaving, setLockSaving] = useState(false)
 
   const autoSaveTimer            = useRef(null)
   const latestWeights            = useRef(weights)
@@ -151,6 +152,22 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
     autoSaveTimer.current = setTimeout(doAutoSave, 800)
   }
 
+  async function handleToggleLock() {
+    if (lockSaving) return
+    setLockSaving(true)
+    setError(null)
+    try {
+      const next = !isLocked
+      await saveLockState(classOfferingId, next)
+      setIsLocked(next)
+      onSaved?.()
+    } catch (e) {
+      setError(e.message ?? 'Failed to update lock state.')
+    } finally {
+      setLockSaving(false)
+    }
+  }
+
   const activeKeys = classType === 'lab' ? LAB_KEYS : NON_LAB_KEYS
   const total      = activeKeys.reduce((s, k) => s + (Number(weights[k]) || 0), 0)
   const isValid    = Math.round(total) === 100
@@ -214,6 +231,13 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
           {error      && <span className={styles.errorChip}>{error}</span>}
           {autoSaving && <span className={styles.autoSavingChip}>Saving…</span>}
           {saved      && !autoSaving && <span className={styles.savedChip}>✓ Saved</span>}
+          <button
+            className={isLocked ? styles.unlockBtn : styles.lockBtn}
+            disabled={lockSaving}
+            onClick={handleToggleLock}
+          >
+            {lockSaving ? '…' : isLocked ? 'Unlock Grades' : 'Lock Grades'}
+          </button>
         </div>
       </div>
 

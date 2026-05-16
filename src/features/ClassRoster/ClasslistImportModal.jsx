@@ -145,7 +145,7 @@ export default function ClasslistImportModal({ selectedAssignment, existingOffer
         yearLevel:         selectedAssignment.subjects?.year_level ?? null,
       })
       setResult(res)
-      onImported()
+      onImported(offeringId)
     } catch (err) {
       setImportErr(err.message ?? 'Import failed.')
     } finally {

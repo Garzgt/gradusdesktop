@@ -8,6 +8,8 @@ import ArchivedClassesPage from '@/features/MyClasses/ArchivedClassesPage'
 import OfficialRosterPage from '@/features/ClassRoster/OfficialRosterPage'
 import AttendancePage from '@/features/Attendance/AttendancePage'
 import GradebookPage from '@/features/Gradebook/GradebookPage'
+import GradePostingPage from '@/features/GradePosting/GradePostingPage'
+import SubmissionCenterPage from '@/features/SubmissionCenter/SubmissionCenterPage'
 import ProfilePage from '@/features/Profile/ProfilePage'
 import styles from './TeacherDesktopNavigator.module.css'
 
@@ -159,10 +161,14 @@ export default function TeacherDesktopNavigator() {
   const [classesTab, setClassesTab]   = useState('active')
   const [workspaceTab, setWorkspaceTab] = useState('roster')
   const [selectedAssignment, setSelectedAssignment] = useState(null)
+  const [selectedOfferingId, setSelectedOfferingId] = useState(null)
+  const [selectedSection, setSelectedSection]       = useState(null)
   const [showLogout, setShowLogout]   = useState(false)
 
-  function enterWorkspace(assignment) {
+  function enterWorkspace(assignment, offeringId, section) {
     setSelectedAssignment(assignment)
+    setSelectedOfferingId(offeringId)
+    setSelectedSection(section ?? null)
     setWorkspaceTab('roster')
     setZone('workspace')
   }
@@ -170,6 +176,8 @@ export default function TeacherDesktopNavigator() {
   function exitWorkspace() {
     setZone('app')
     setAppTab('classes')
+    setSelectedOfferingId(null)
+    setSelectedSection(null)
   }
 
   const sub  = selectedAssignment?.subjects ?? {}
@@ -228,6 +236,11 @@ export default function TeacherDesktopNavigator() {
                   sub.semester === 1 ? '1st Sem' : sub.semester === 2 ? '2nd Sem' : null,
                 ].filter(Boolean).join(' · ')}
               </span>
+              {selectedSection?.section_code && (
+                <span className={styles.classSectionBadge}>
+                  {selectedSection.section_code}
+                </span>
+              )}
             </div>
           </div>
 
@@ -260,15 +273,21 @@ export default function TeacherDesktopNavigator() {
         {zone === 'app' && appTab === 'profile'       && <ProfilePage />}
 
         {zone === 'workspace' && workspaceTab === 'roster' && (
-          <OfficialRosterPage selectedAssignment={selectedAssignment} />
+          <OfficialRosterPage selectedAssignment={selectedAssignment} classOfferingId={selectedOfferingId} />
         )}
         {zone === 'workspace' && workspaceTab === 'attendance' && (
-          <AttendancePage selectedAssignment={selectedAssignment} />
+          <AttendancePage classOfferingId={selectedOfferingId} />
         )}
         {zone === 'workspace' && workspaceTab === 'gradebook' && (
-          <GradebookPage selectedAssignment={selectedAssignment} />
+          <GradebookPage classOfferingId={selectedOfferingId} />
         )}
-        {zone === 'workspace' && workspaceTab !== 'roster' && workspaceTab !== 'attendance' && workspaceTab !== 'gradebook' && (
+        {zone === 'workspace' && workspaceTab === 'posting' && (
+          <GradePostingPage classOfferingId={selectedOfferingId} />
+        )}
+        {zone === 'workspace' && workspaceTab === 'submission' && (
+          <SubmissionCenterPage classOfferingId={selectedOfferingId} />
+        )}
+        {zone === 'workspace' && workspaceTab !== 'roster' && workspaceTab !== 'attendance' && workspaceTab !== 'gradebook' && workspaceTab !== 'posting' && workspaceTab !== 'submission' && (
           <WorkspacePlaceholder tab={workspaceTab} assignment={selectedAssignment} />
         )}
       </main>

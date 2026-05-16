@@ -1,9 +1,11 @@
+import ExcelJS from 'exceljs'
 import { supabase } from '@/config/supabase'
 import {
   fetchActiveStudents,
   fetchAttendanceSummaryEntries,
   fetchDistinctMeetingCount,
 } from '@/features/Attendance/services/attendanceService'
+import { lookupEquivalent } from '../../utils/gradeCompute'
 
 export { fetchActiveStudents }
 
@@ -41,4 +43,139 @@ export async function fetchSogData(classOfferingId, period) {
   }
 
   return { students, totalMeetings, attMap, gradeMap }
+}
+
+export async function exportSog(classOfferingId, period, students, totalMeetings, attMap, gradeMap) {
+  const { data } = await supabase
+    .from('class_offerings')
+    .select('sections(section_code), subjects(subject_code, title)')
+    .eq('id', classOfferingId)
+    .single()
+
+  const sectionCode  = data?.sections?.section_code ?? ''
+  const subjectCode  = data?.subjects?.subject_code ?? ''
+  const subjectTitle = data?.subjects?.title ?? ''
+  const periodLabel  = period === 'midterm' ? 'Midterm' : 'Final Term'
+
+  // Build computed rows
+  const rows = students.map((s, idx) => {
+    const att  = attMap[s.studentId] ?? { p: 0, a: 0, l: 0 }
+    const gRow = gradeMap[s.studentId]
+    const label = gRow?.term_grade_label
+    const isDropped = label === 'DRP' || label === 'FA'
+    const attPct = Math.max(0, 100 - att.a * 10 - att.l * 5)
+    const grade = !isDropped && gRow?.term_grade_numeric != null ? Number(gRow.term_grade_numeric) : null
+    let equiv = null, remarks = 'INC'
+    if (isDropped) {
+      remarks = label
+    } else if (grade !== null) {
+      equiv = lookupEquivalent(grade)
+      remarks = equiv >= 5.00 ? 'FAILED' : 'PASSED'
+    }
+    const mid = s.middleName ? ` ${s.middleName[0]}.` : ''
+    const fullName = `${s.lastName}, ${s.firstName}${mid}`.toUpperCase()
+    return { num: idx + 1, studentNumber: s.studentNumber, fullName, p: att.p, a: att.a, l: att.l, meetings: totalMeetings, attPct, grade, equiv, remarks }
+  })
+
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('SOG')
+
+  const NAVY = 'FF1E3A8A'
+
+  // Title block (rows 1-4)
+  const merge = (row, value, opts = {}) => {
+    ws.mergeCells(`A${row}:K${row}`)
+    const cell = ws.getCell(`A${row}`)
+    cell.value = value
+    cell.alignment = { horizontal: 'center', vertical: 'middle' }
+    if (opts.font) cell.font = opts.font
+    if (opts.height) ws.getRow(row).height = opts.height
+  }
+
+  merge(1, 'SUMMARY OF GRADES', { font: { bold: true, size: 13, color: { argb: NAVY } }, height: 22 })
+  merge(2, `${subjectCode}${subjectTitle ? ' — ' + subjectTitle : ''}  |  ${sectionCode}`, { font: { size: 10, color: { argb: 'FF374151' } } })
+  merge(3, `Period: ${periodLabel}`, { font: { size: 10, color: { argb: 'FF6B7280' } } })
+  merge(4, `Exported: ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`, { font: { size: 9, color: { argb: 'FF9CA3AF' } } })
+
+  ws.addRow([]) // row 5 blank
+
+  // Header row (row 6)
+  const hdr = ws.addRow(['#', 'Student No.', 'Full Name', 'P', 'A', 'L', 'Meetings', 'Att%', 'Grade', 'Equiv.', 'Remarks'])
+  hdr.height = 20
+  hdr.eachCell(cell => {
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }
+    cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } }
+    cell.alignment = { horizontal: 'center', vertical: 'middle' }
+    cell.border = { bottom: { style: 'thin', color: { argb: 'FF163172' } } }
+  })
+  hdr.getCell(3).alignment = { horizontal: 'left', vertical: 'middle' }
+
+  // Data rows
+  const REMARK_COLOR = { PASSED: 'FF15803D', FAILED: 'FFB91C1C', DRP: 'FF92400E', FA: 'FF92400E', INC: 'FF6B7280' }
+
+  for (const r of rows) {
+    const dr = ws.addRow([
+      r.num,
+      r.studentNumber,
+      r.fullName,
+      r.p,
+      r.a,
+      r.l,
+      r.meetings,
+      `${r.attPct.toFixed(1)}%`,
+      r.grade !== null ? Number(r.grade.toFixed(2)) : '',
+      r.equiv !== null ? Number(r.equiv.toFixed(2)) : '',
+      r.remarks,
+    ])
+    dr.height = 18
+    // Center all except name
+    for (let c = 1; c <= 11; c++) {
+      dr.getCell(c).alignment = { horizontal: c === 3 ? 'left' : 'center', vertical: 'middle' }
+    }
+    // Grade & equiv 2dp
+    if (r.grade !== null) dr.getCell(9).numFmt = '0.00'
+    if (r.equiv !== null) dr.getCell(10).numFmt = '0.00'
+    // Att% color
+    if (r.attPct <= 40)       dr.getCell(8).font = { bold: true, color: { argb: 'FFB91C1C' } }
+    else if (r.attPct < 70)   dr.getCell(8).font = { color: { argb: 'FFD97706' } }
+    // Remarks color
+    const rc = REMARK_COLOR[r.remarks] ?? 'FF6B7280'
+    dr.getCell(11).font = { bold: true, color: { argb: rc } }
+  }
+
+  // Column widths
+  ws.getColumn(1).width  = 6
+  ws.getColumn(2).width  = 15
+  ws.getColumn(3).width  = 36
+  ws.getColumn(4).width  = 6
+  ws.getColumn(5).width  = 6
+  ws.getColumn(6).width  = 6
+  ws.getColumn(7).width  = 12
+  ws.getColumn(8).width  = 10
+  ws.getColumn(9).width  = 10
+  ws.getColumn(10).width = 10
+  ws.getColumn(11).width = 12
+
+  // Summary row
+  ws.addRow([])
+  const counts = rows.reduce((acc, r) => { acc[r.remarks] = (acc[r.remarks] ?? 0) + 1; return acc }, {})
+  const parts = []
+  if (counts.PASSED) parts.push(`Passed: ${counts.PASSED}`)
+  if (counts.FAILED) parts.push(`Failed: ${counts.FAILED}`)
+  if (counts.INC)    parts.push(`INC: ${counts.INC}`)
+  const drpFa = (counts.DRP ?? 0) + (counts.FA ?? 0)
+  if (drpFa)         parts.push(`DRP/FA: ${drpFa}`)
+  parts.push(`Total: ${students.length}`)
+  const sumRow = ws.addRow([parts.join('   ')])
+  ws.mergeCells(`A${sumRow.number}:K${sumRow.number}`)
+  sumRow.getCell(1).font = { size: 9, color: { argb: 'FF6B7280' } }
+
+  // Write and download
+  const buffer = await wb.xlsx.writeBuffer()
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const filename = `${sectionCode}_${subjectCode}_SOG_${period === 'midterm' ? 'Midterm' : 'FinalTerm'}.xlsx`
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = filename; a.click()
+  URL.revokeObjectURL(url)
 }

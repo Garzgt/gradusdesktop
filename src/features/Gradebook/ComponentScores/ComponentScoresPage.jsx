@@ -321,7 +321,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     }
   }
 
-  const isLab = settings?.classType === 'lab'
+  const isLab    = settings?.classType === 'lab'
+  const isLocked = !!settings?.isLocked
 
   const effectiveSettings = settings ? {
     ...settings,
@@ -392,6 +393,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           <span className={styles.noSettingsBadge}>Configure Grading Settings first</span>
         )}
 
+        {isLocked && <span className={styles.lockedBanner}>Grades are locked — go to Settings to unlock</span>}
         {error && <span className={styles.errorChip}>{error}</span>}
       </div>
 
@@ -566,18 +568,19 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     {max > 0 ? (
                       <input
                         type="number"
-                        className={`${styles.scoreInput} ${isSelected ? styles.scoreInputSelected : ''}`}
+                        className={`${styles.scoreInput} ${isSelected ? styles.scoreInputSelected : ''} ${isLocked ? styles.scoreInputLocked : ''}`}
                         min="0" max={max} step="0.01"
                         value={raw !== null && raw !== undefined ? raw : ''}
                         placeholder="—"
+                        readOnly={isLocked}
                         data-rowidx={i}
                         data-field={field}
-                        onChange={e => updateScore(s.studentId, field, e.target.value)}
-                        onBlur={e  => blurScore(s.studentId, field, e.target.value, max)}
+                        onChange={isLocked ? undefined : e => updateScore(s.studentId, field, e.target.value)}
+                        onBlur={isLocked ? undefined : e => blurScore(s.studentId, field, e.target.value, max)}
                         onClick={e => { e.stopPropagation(); setSelectedIdx(i) }}
                         onKeyDown={e => {
                           noArrows(e)
-                          if (e.key === 'Enter') {
+                          if (!isLocked && e.key === 'Enter') {
                             e.preventDefault()
                             const next = gridRef.current?.querySelector(`input[data-rowidx="${i+1}"][data-field="${field}"]`)
                             if (next) { next.focus(); setSelectedIdx(i + 1) }

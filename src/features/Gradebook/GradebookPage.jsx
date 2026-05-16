@@ -1,6 +1,4 @@
 import { useState, useEffect } from 'react'
-import { useAuthSession } from '@/hooks/useAuthSession'
-import { fetchClassOffering } from '../ClassRoster/services/classRosterService'
 import { fetchGradingSettings } from './GradingSettings/services/gradingSettingsService'
 import GradingSettingsPage from './GradingSettings/GradingSettingsPage'
 import ComponentScoresPage from './ComponentScores/ComponentScoresPage'
@@ -27,12 +25,6 @@ const SUB_TABS = [
   { key: 'sog',         label: 'SOG'         },
 ]
 
-function SkeletonRows({ count = 5 }) {
-  return Array.from({ length: count }).map((_, i) => (
-    <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.18 }} />
-  ))
-}
-
 function normalizeSettings(data) {
   if (!data) return null
   return {
@@ -57,53 +49,22 @@ function normalizeSettings(data) {
   }
 }
 
-export default function GradebookPage({ selectedAssignment }) {
-  const { session } = useAuthSession()
-  const userId = session?.user?.id
-
-  const [offerings, setOfferings]             = useState([])
-  const [activeOfferingId, setActiveOfferingId] = useState(null)
-  const [subTab, setSubTab]                   = useState('settings')
-  const [loadingOfferings, setLoadingOfferings] = useState(false)
-  const [settings, setSettings]               = useState(null)
-  const [settingsKey, setSettingsKey]         = useState(0)
-  const [error, setError]                     = useState(null)
-
-  // Load class offerings
-  useEffect(() => {
-    if (!selectedAssignment || !userId) return
-    let cancelled = false
-    setLoadingOfferings(true)
-    setError(null)
-    fetchClassOffering(
-      selectedAssignment.teacher_id,
-      selectedAssignment.subject_id,
-      selectedAssignment.term_id,
-    )
-      .then(data => {
-        if (cancelled) return
-        setOfferings(data)
-        setActiveOfferingId(prev => {
-          const stillExists = data.some(o => o.id === prev)
-          return stillExists ? prev : (data[0]?.id ?? null)
-        })
-      })
-      .catch(() => { if (!cancelled) setError('Failed to load class sections.') })
-      .finally(() => { if (!cancelled) setLoadingOfferings(false) })
-    return () => { cancelled = true }
-  }, [selectedAssignment, userId])
+export default function GradebookPage({ classOfferingId }) {
+  const [subTab, setSubTab]     = useState('settings')
+  const [settings, setSettings] = useState(null)
+  const [settingsKey, setSettingsKey] = useState(0)
 
   // Load grading settings whenever offering or key changes
   useEffect(() => {
-    if (!activeOfferingId) { setSettings(null); return }
+    if (!classOfferingId) { setSettings(null); return }
     let cancelled = false
-    fetchGradingSettings(activeOfferingId)
+    fetchGradingSettings(classOfferingId)
       .then(data => { if (!cancelled) setSettings(normalizeSettings(data)) })
       .catch(() => { if (!cancelled) setSettings(null) })
     return () => { cancelled = true }
-  }, [activeOfferingId, settingsKey])
+  }, [classOfferingId, settingsKey])
 
-  if (!selectedAssignment) {
+  if (!classOfferingId) {
     return (
       <div className={styles.page}>
         <div className={styles.unselectedState}>
@@ -127,21 +88,6 @@ export default function GradebookPage({ selectedAssignment }) {
             <span className={styles.cardIcon}><IconGradebook /></span>
             <span className={styles.cardTitle}>Gradebook</span>
           </div>
-          <div className={styles.headerRight}>
-            {!loadingOfferings && offerings.length > 1 && (
-              <div className={styles.sectionTabBar}>
-                {offerings.map(o => (
-                  <button
-                    key={o.id}
-                    className={`${styles.sectionTab} ${o.id === activeOfferingId ? styles.sectionTabActive : ''}`}
-                    onClick={() => setActiveOfferingId(o.id)}
-                  >
-                    {o.sections?.section_code ?? 'Unknown'}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
         {/* ── Sub-tab bar ── */}
@@ -159,64 +105,46 @@ export default function GradebookPage({ selectedAssignment }) {
 
         {/* ── Card body ── */}
         <div className={styles.cardBody}>
-          {loadingOfferings ? (
-            <SkeletonRows count={5} />
-          ) : error ? (
-            <div className={styles.emptyState}>
-              <span className={styles.emptyTitle}>Error</span>
-              <span className={styles.emptyMsg}>{error}</span>
-            </div>
-          ) : !activeOfferingId ? (
-            <div className={styles.emptyState}>
-              <span className={styles.emptyTitle}>No sections found</span>
-              <span className={styles.emptyMsg}>
-                Import a classlist first to create a class offering for this subject.
-              </span>
-            </div>
-          ) : (
-            <>
-              {subTab === 'settings' && (
-                <GradingSettingsPage
-                  key={activeOfferingId}
-                  classOfferingId={activeOfferingId}
-                  onSaved={() => setSettingsKey(k => k + 1)}
-                />
-              )}
-              {subTab === 'scores' && (
-                <ComponentScoresPage
-                  key={activeOfferingId}
-                  classOfferingId={activeOfferingId}
-                  settings={settings}
-                  onMaxesSaved={() => setSettingsKey(k => k + 1)}
-                />
-              )}
-              {subTab === 'midterm' && (
-                <MidtermComputationPage
-                  key={activeOfferingId}
-                  classOfferingId={activeOfferingId}
-                  settings={settings}
-                />
-              )}
-              {subTab === 'final-term' && (
-                <FinalTermComputationPage
-                  key={activeOfferingId}
-                  classOfferingId={activeOfferingId}
-                  settings={settings}
-                />
-              )}
-              {subTab === 'final-grade' && (
-                <FinalGradeViewPage
-                  key={activeOfferingId}
-                  classOfferingId={activeOfferingId}
-                />
-              )}
-              {subTab === 'sog' && (
-                <SogPage
-                  key={activeOfferingId}
-                  classOfferingId={activeOfferingId}
-                />
-              )}
-            </>
+          {subTab === 'settings' && (
+            <GradingSettingsPage
+              key={classOfferingId}
+              classOfferingId={classOfferingId}
+              onSaved={() => setSettingsKey(k => k + 1)}
+            />
+          )}
+          {subTab === 'scores' && (
+            <ComponentScoresPage
+              key={classOfferingId}
+              classOfferingId={classOfferingId}
+              settings={settings}
+              onMaxesSaved={() => setSettingsKey(k => k + 1)}
+            />
+          )}
+          {subTab === 'midterm' && (
+            <MidtermComputationPage
+              key={classOfferingId}
+              classOfferingId={classOfferingId}
+              settings={settings}
+            />
+          )}
+          {subTab === 'final-term' && (
+            <FinalTermComputationPage
+              key={classOfferingId}
+              classOfferingId={classOfferingId}
+              settings={settings}
+            />
+          )}
+          {subTab === 'final-grade' && (
+            <FinalGradeViewPage
+              key={classOfferingId}
+              classOfferingId={classOfferingId}
+            />
+          )}
+          {subTab === 'sog' && (
+            <SogPage
+              key={classOfferingId}
+              classOfferingId={classOfferingId}
+            />
           )}
         </div>
       </div>

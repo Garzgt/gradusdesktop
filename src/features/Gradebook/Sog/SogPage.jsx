@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { lookupEquivalent } from '../utils/gradeCompute'
-import { fetchSogData } from './services/sogService'
+import { fetchSogData, exportSog } from './services/sogService'
 import styles from './SogPage.module.css'
 
 function fullName(s) {
@@ -32,6 +32,7 @@ export default function SogPage({ classOfferingId }) {
   const [gradeMap, setGradeMap]           = useState({})
   const [loading, setLoading]             = useState(false)
   const [error, setError]                 = useState(null)
+  const [exporting, setExporting]         = useState(false)
   const [selectedIdx, setSelectedIdx]     = useState(null)
   const [searchQuery, setSearchQuery]     = useState('')
 
@@ -132,6 +133,18 @@ export default function SogPage({ classOfferingId }) {
             </button>
           ))}
         </div>
+        <button
+          className={styles.exportBtn}
+          disabled={exporting || loading || students.length === 0}
+          onClick={async () => {
+            setExporting(true)
+            try { await exportSog(classOfferingId, period, students, totalMeetings, attMap, gradeMap) }
+            catch (e) { setError(`Export failed: ${e.message}`) }
+            finally { setExporting(false) }
+          }}
+        >
+          {exporting ? 'Exporting…' : 'Export Excel'}
+        </button>
         <span className={styles.controlSpacer} />
         <div className={styles.searchWrap}>
           <input

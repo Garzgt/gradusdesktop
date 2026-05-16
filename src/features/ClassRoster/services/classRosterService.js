@@ -243,6 +243,45 @@ export async function undoImportBatch(importBatchId) {
 }
 
 export async function hardDeleteRoster(classOfferingId) {
+  // Delete all related student data first, then the roster itself
+  const tables = [
+    'grade_attendance_entries',
+    'grade_components',
+    'grades',
+    'grade_audit_logs',
+    'grade_export_logs',
+    'classlist_import_logs',
+  ]
+
+  for (const table of tables) {
+    const { error } = await supabase
+      .from(table)
+      .delete()
+      .eq('class_offering_id', classOfferingId)
+    if (error) console.warn(`Clear roster: could not delete from ${table}:`, error.message)
+  }
+
+  // Reset grading settings to defaults. DELETE may lack RLS permission, so always UPDATE
+  // to zero out all fields — UPDATE permission is already granted (teachers can save settings).
+  await supabase
+    .from('grade_sheet_settings')
+    .delete()
+    .eq('class_offering_id', classOfferingId)
+  await supabase
+    .from('grade_sheet_settings')
+    .update({
+      class_type: 'non_lab',
+      weight_attendance: 0, weight_quizzes: 0, weight_activities: 0,
+      weight_recitation: 0, weight_laboratory: 0, weight_major_exam: 0,
+      q1_max: 0, q2_max: 0, q3_max: 0, q4_max: 0, q5_max: 0,
+      a1_max: 0, a2_max: 0, a3_max: 0, a4_max: 0, a5_max: 0,
+      recitation_max: 100, lab_max: 30, exam_max: 100,
+      transmutation_base: 50,
+      is_locked: false,
+    })
+    .eq('class_offering_id', classOfferingId)
+
+  // Finally delete the roster enrollment records
   const { error, count } = await supabase
     .from('class_students')
     .delete({ count: 'exact' })

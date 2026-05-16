@@ -1,6 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
-import { fetchClassOffering } from '../ClassRoster/services/classRosterService'
 import AttendanceEncoderGrid from './components/AttendanceEncoderGrid'
 import AttendanceSummaryPanel from './components/AttendanceSummaryPanel'
 import styles from './AttendancePage.module.css'
@@ -18,52 +17,19 @@ const IconSelect = () => (
   </svg>
 )
 
-function SkeletonRows({ count = 5 }) {
-  return Array.from({ length: count }).map((_, i) => (
-    <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.18 }} />
-  ))
-}
-
 const SUB_TABS = [
   { key: 'encoder',        label: 'Encoder' },
   { key: 'midterm-summary', label: 'Midterm Summary' },
   { key: 'final-summary',   label: 'Final Summary' },
 ]
 
-export default function AttendancePage({ selectedAssignment }) {
+export default function AttendancePage({ classOfferingId }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
-  const [offerings, setOfferings]               = useState([])
-  const [activeOfferingId, setActiveOfferingId] = useState(null)
-  const [subTab, setSubTab]                     = useState('encoder')
-  const [loadingOfferings, setLoadingOfferings] = useState(false)
-  const [error, setError]                       = useState(null)
+  const [subTab, setSubTab] = useState('encoder')
 
-  useEffect(() => {
-    if (!selectedAssignment || !userId) return
-    let cancelled = false
-    setLoadingOfferings(true)
-    setError(null)
-    fetchClassOffering(
-      selectedAssignment.teacher_id,
-      selectedAssignment.subject_id,
-      selectedAssignment.term_id,
-    )
-      .then(data => {
-        if (cancelled) return
-        setOfferings(data)
-        setActiveOfferingId(prev => {
-          const stillExists = data.some(o => o.id === prev)
-          return stillExists ? prev : (data[0]?.id ?? null)
-        })
-      })
-      .catch(() => { if (!cancelled) setError('Failed to load class sections.') })
-      .finally(() => { if (!cancelled) setLoadingOfferings(false) })
-    return () => { cancelled = true }
-  }, [selectedAssignment, userId])
-
-  if (!selectedAssignment) {
+  if (!classOfferingId) {
     return (
       <div className={styles.page}>
         <div className={styles.unselectedState}>
@@ -89,21 +55,6 @@ export default function AttendancePage({ selectedAssignment }) {
             <span className={styles.cardIcon}><IconCalendar /></span>
             <span className={styles.cardTitle}>Attendance</span>
           </div>
-          <div className={styles.headerRight}>
-            {!loadingOfferings && offerings.length > 1 && (
-              <div className={styles.sectionTabBar}>
-                {offerings.map(o => (
-                  <button
-                    key={o.id}
-                    className={`${styles.sectionTab} ${o.id === activeOfferingId ? styles.sectionTabActive : ''}`}
-                    onClick={() => setActiveOfferingId(o.id)}
-                  >
-                    {o.sections?.section_code ?? 'Unknown'}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
         {/* ── Sub-tab bar ── */}
@@ -121,35 +72,18 @@ export default function AttendancePage({ selectedAssignment }) {
 
         {/* ── Card body ── */}
         <div className={styles.cardBody}>
-          {loadingOfferings ? (
-            <SkeletonRows count={5} />
-          ) : error ? (
-            <div className={styles.emptyState}>
-              <span className={styles.emptyMsg}>{error}</span>
-            </div>
-          ) : !activeOfferingId ? (
-            <div className={styles.emptyState}>
-              <span className={styles.emptyTitle}>No sections found</span>
-              <span className={styles.emptyMsg}>
-                Import a classlist first to create a class offering for this subject.
-              </span>
-            </div>
-          ) : (
-            <>
-              {subTab === 'encoder' && (
-                <AttendanceEncoderGrid
-                  classOfferingId={activeOfferingId}
-                  userId={userId}
-                />
-              )}
-              {(subTab === 'midterm-summary' || subTab === 'final-summary') && (
-                <AttendanceSummaryPanel
-                  key={`${activeOfferingId}-${subTab}`}
-                  classOfferingId={activeOfferingId}
-                  defaultPeriod={subTab === 'midterm-summary' ? 'midterm' : 'final'}
-                />
-              )}
-            </>
+          {subTab === 'encoder' && (
+            <AttendanceEncoderGrid
+              classOfferingId={classOfferingId}
+              userId={userId}
+            />
+          )}
+          {(subTab === 'midterm-summary' || subTab === 'final-summary') && (
+            <AttendanceSummaryPanel
+              key={`${classOfferingId}-${subTab}`}
+              classOfferingId={classOfferingId}
+              defaultPeriod={subTab === 'midterm-summary' ? 'midterm' : 'final'}
+            />
           )}
         </div>
       </div>

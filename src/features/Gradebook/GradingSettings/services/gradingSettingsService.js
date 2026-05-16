@@ -59,6 +59,14 @@ export async function saveGradingSettings(classOfferingId, { classType, weights,
   if (error) throw error
 }
 
+export async function saveLockState(classOfferingId, locked) {
+  const { error } = await supabase
+    .from('grade_sheet_settings')
+    .update({ is_locked: locked })
+    .eq('class_offering_id', classOfferingId)
+  if (error) throw error
+}
+
 export async function saveMaxScoresOnly(classOfferingId, maxScores) {
   const { error } = await supabase
     .from('grade_sheet_settings')

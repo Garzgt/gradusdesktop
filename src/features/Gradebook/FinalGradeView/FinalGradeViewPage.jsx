@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { lookupEquivalent } from '../utils/gradeCompute'
 import { fetchActiveStudents, fetchFinalGradeData } from './services/finalGradeViewService'
+import { exportGradesheet } from './services/exportService'
 import styles from './FinalGradeViewPage.module.css'
 
 function fullName(s) {
@@ -69,6 +70,7 @@ export default function FinalGradeViewPage({ classOfferingId }) {
   const [error, setError]             = useState(null)
   const [selectedIdx, setSelectedIdx] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [exporting, setExporting]     = useState(false)
 
   const gridRef     = useRef(null)
   const rowRefs     = useRef([])
@@ -136,6 +138,18 @@ export default function FinalGradeViewPage({ classOfferingId }) {
       <div className={styles.controls}>
         <span className={styles.pageLabel}>Final Grade</span>
         <span className={styles.controlSpacer} />
+        <button
+          className={styles.exportBtn}
+          disabled={exporting || loading || students.length === 0}
+          onClick={async () => {
+            setExporting(true)
+            try { await exportGradesheet(classOfferingId, 'final') }
+            catch (e) { setError(`Export failed: ${e.message}`) }
+            finally { setExporting(false) }
+          }}
+        >
+          {exporting ? 'Exporting…' : 'Export Excel'}
+        </button>
         <div className={styles.searchWrap}>
           <input
             type="text"
