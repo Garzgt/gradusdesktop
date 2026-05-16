@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, Fragment } from 'react'
 import { computeItemEquiv, transmuteWithMax, computeWeighted } from '../utils/gradeCompute'
 import {
   fetchActiveStudents,
@@ -6,10 +6,15 @@ import {
   fetchAttendancePcts,
   saveComponentScores,
 } from './services/componentScoresService'
+import { saveMaxScoresOnly } from '../GradingSettings/services/gradingSettingsService'
 import styles from './ComponentScoresPage.module.css'
 
 const QUIZ_KEYS = ['q1','q2','q3','q4','q5']
 const ACT_KEYS  = ['a1','a2','a3','a4','a5']
+
+function noArrows(e) {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault()
+}
 
 function fullName(s) {
   const mid = s.middleName ? ` ${s.middleName[0]}.` : ''
@@ -20,6 +25,12 @@ function gradeColor(g) {
   if (g >= 85) return '#15803d'
   if (g >= 74) return '#d97706'
   return '#b91c1c'
+}
+
+function gradeBg(g) {
+  if (g >= 85) return { bg: '#dcfce7', border: '#86efac' }
+  if (g >= 74) return { bg: '#fef3c7', border: '#fde68a' }
+  return { bg: '#fee2e2', border: '#fca5a5' }
 }
 
 function SkeletonRows({ count = 5 }) {
@@ -42,20 +53,21 @@ function getAMaxes(settings) {
 
 function liveGrade(s, scoreMap, attPcts, settings) {
   if (!settings) return null
-  const sc  = scoreMap[s.studentId] ?? {}
-  const att = attPcts[s.studentId] ?? 0
+  const sc   = scoreMap[s.studentId] ?? {}
+  const att  = attPcts[s.studentId] ?? 0
+  const base = settings.transmutationBase ?? 50
 
   const qMaxes  = getQMaxes(settings)
   const aMaxes  = getAMaxes(settings)
   const qScores = QUIZ_KEYS.map(k => Number(sc[k]) || 0)
   const aScores = ACT_KEYS.map(k  => Number(sc[k]) || 0)
 
-  const qEquiv = computeItemEquiv(qScores, qMaxes)
-  const aEquiv = computeItemEquiv(aScores, aMaxes)
+  const qEquiv = computeItemEquiv(qScores, qMaxes, base)
+  const aEquiv = computeItemEquiv(aScores, aMaxes, base)
   const lEquiv = settings.classType === 'lab'
-    ? transmuteWithMax(sc.laboratory, settings.labMax)
+    ? transmuteWithMax(sc.laboratory, settings.labMax, base)
     : null
-  const eEquiv = transmuteWithMax(sc.majorExam, settings.examMax)
+  const eEquiv = transmuteWithMax(sc.majorExam, settings.examMax, base)
 
   let total = computeWeighted(att, settings.weightAttendance)
   if (qEquiv !== null) total += computeWeighted(qEquiv, settings.weightQuizzes)
@@ -67,18 +79,18 @@ function liveGrade(s, scoreMap, attPcts, settings) {
 }
 
 function buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period) {
-  const sc  = scoreMap[s.studentId] ?? {}
-  const att = attPcts[s.studentId] ?? 0
+  const sc   = scoreMap[s.studentId] ?? {}
+  const att  = attPcts[s.studentId] ?? 0
+  const base = settings.transmutationBase ?? 50
 
   const qMaxes  = getQMaxes(settings)
   const aMaxes  = getAMaxes(settings)
 
-  // Clamp each score to its respective max; if max=0 store null
   const qScores = QUIZ_KEYS.map((k, i) => qMaxes[i] > 0 ? clampTo(sc[k], qMaxes[i]) : null)
   const aScores = ACT_KEYS.map((k,  i) => aMaxes[i] > 0 ? clampTo(sc[k], aMaxes[i]) : null)
 
-  const qEquiv = computeItemEquiv(qScores.map(v => v ?? 0), qMaxes)
-  const aEquiv = computeItemEquiv(aScores.map(v => v ?? 0), aMaxes)
+  const qEquiv = computeItemEquiv(qScores.map(v => v ?? 0), qMaxes, base)
+  const aEquiv = computeItemEquiv(aScores.map(v => v ?? 0), aMaxes, base)
 
   const qTotalMax   = qMaxes.reduce((s, m) => s + m, 0)
   const qTotalScore = qScores.reduce((s, v) => s + (v ?? 0), 0)
@@ -92,8 +104,8 @@ function buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period) {
   const lRaw = settings.classType === 'lab' ? clampTo(sc.laboratory, settings.labMax ?? 30) : null
   const eRaw = clampTo(sc.majorExam, settings.examMax ?? 100)
 
-  const lEquiv = settings.classType === 'lab' ? transmuteWithMax(lRaw, settings.labMax ?? 30) : null
-  const eEquiv = transmuteWithMax(eRaw, settings.examMax ?? 100)
+  const lEquiv = settings.classType === 'lab' ? transmuteWithMax(lRaw, settings.labMax ?? 30, base) : null
+  const eEquiv = transmuteWithMax(eRaw, settings.examMax ?? 100, base)
 
   const attWt = computeWeighted(att, settings.weightAttendance)
   const qWt   = qEquiv !== null ? computeWeighted(qEquiv, settings.weightQuizzes)   : 0
@@ -137,21 +149,34 @@ function buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period) {
   }
 }
 
-export default function ComponentScoresPage({ classOfferingId, settings }) {
+export default function ComponentScoresPage({ classOfferingId, settings, onMaxesSaved }) {
   const [period, setPeriod]       = useState('midterm')
   const [students, setStudents]   = useState([])
   const [scoreMap, setScoreMap]   = useState({})
   const [attPcts, setAttPcts]     = useState({})
   const [loading, setLoading]     = useState(false)
-  const [saving, setSaving]       = useState(false)
-  const [saved, setSaved]         = useState(false)
-  const [error, setError]         = useState(null)
+  const [autoSaving, setAutoSaving] = useState(false)
+  const [saved, setSaved]           = useState(false)
+  const [error, setError]           = useState(null)
   const [selectedIdx, setSelectedIdx] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+
+  const [localMaxes, setLocalMaxes] = useState({
+    q1:0, q2:0, q3:0, q4:0, q5:0,
+    a1:0, a2:0, a3:0, a4:0, a5:0,
+    recitation:100, lab:30, exam:100,
+  })
+  const [maxSaved, setMaxSaved]   = useState(false)
+  const [maxSaving, setMaxSaving] = useState(false)
 
   const gridRef    = useRef(null)
   const rowRefs    = useRef([])
   const filteredRef = useRef([])
+  const autoSaveTimer          = useRef(null)
+  const latestScoreMap         = useRef({})
+  const latestStudents         = useRef([])
+  const latestAttPcts          = useRef({})
+  const latestEffectiveSettings = useRef(null)
 
   // Load students
   useEffect(() => {
@@ -198,6 +223,33 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
     return () => { cancelled = true }
   }, [classOfferingId, period, students])
 
+  // Sync localMaxes when settings prop changes
+  useEffect(() => {
+    if (!settings) return
+    setLocalMaxes({
+      q1: settings.q1Max ?? 0,   q2: settings.q2Max ?? 0,
+      q3: settings.q3Max ?? 0,   q4: settings.q4Max ?? 0,
+      q5: settings.q5Max ?? 0,
+      a1: settings.a1Max ?? 0,   a2: settings.a2Max ?? 0,
+      a3: settings.a3Max ?? 0,   a4: settings.a4Max ?? 0,
+      a5: settings.a5Max ?? 0,
+      recitation: settings.recitationMax ?? 100,
+      lab:        settings.labMax        ?? 30,
+      exam:       settings.examMax       ?? 100,
+    })
+  }, [settings])
+
+  // Keep refs in sync with latest state for use inside setTimeout
+  useEffect(() => { latestScoreMap.current = scoreMap }, [scoreMap])
+  useEffect(() => { latestStudents.current = students }, [students])
+  useEffect(() => { latestAttPcts.current = attPcts }, [attPcts])
+
+  // Clear pending auto-save when period changes
+  useEffect(() => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }, [period])
+
+  // Cleanup on unmount
+  useEffect(() => () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }, [])
+
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
       rowRefs.current[selectedIdx].scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -230,27 +282,61 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
     if (raw === '' || raw === null) return
     const clamped = Math.min(Number(max) || 100, Math.max(0, parseFloat(raw) || 0))
     setScoreMap(prev => ({ ...prev, [studentId]: { ...(prev[studentId] ?? {}), [field]: clamped } }))
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+    autoSaveTimer.current = setTimeout(doAutoSave, 600)
   }
 
-  async function handleSave() {
-    if (saving || students.length === 0 || !settings) return
-    setSaving(true)
+  const doAutoSave = useCallback(async () => {
+    const sts     = latestStudents.current
+    const map     = latestScoreMap.current
+    const pcts    = latestAttPcts.current
+    const effSett = latestEffectiveSettings.current
+    if (sts.length === 0 || !effSett || !classOfferingId) return
+    setAutoSaving(true)
     setError(null)
     try {
-      const rows = students.map(s => buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period))
+      const rows = sts.map(s => buildSaveRow(s, map, pcts, effSett, classOfferingId, period))
       await saveComponentScores(classOfferingId, period, rows)
       setSaved(true)
-      setTimeout(() => setSaved(false), 2500)
+      setTimeout(() => setSaved(false), 2000)
     } catch (e) {
       setError(`Save failed: ${e.message}`)
     } finally {
-      setSaving(false)
+      setAutoSaving(false)
+    }
+  }, [classOfferingId, period])
+
+  async function handleMaxSave() {
+    if (maxSaving || !classOfferingId) return
+    setMaxSaving(true)
+    try {
+      await saveMaxScoresOnly(classOfferingId, localMaxes)
+      setMaxSaved(true)
+      setTimeout(() => setMaxSaved(false), 2000)
+      onMaxesSaved?.()
+    } catch (e) {
+      setError(`Max save failed: ${e.message}`)
+    } finally {
+      setMaxSaving(false)
     }
   }
 
-  const isLab    = settings?.classType === 'lab'
-  const qMaxes   = getQMaxes(settings)
-  const aMaxes   = getAMaxes(settings)
+  const isLab = settings?.classType === 'lab'
+
+  const effectiveSettings = settings ? {
+    ...settings,
+    q1Max: localMaxes.q1, q2Max: localMaxes.q2, q3Max: localMaxes.q3,
+    q4Max: localMaxes.q4, q5Max: localMaxes.q5,
+    a1Max: localMaxes.a1, a2Max: localMaxes.a2, a3Max: localMaxes.a3,
+    a4Max: localMaxes.a4, a5Max: localMaxes.a5,
+    recitationMax: localMaxes.recitation,
+    labMax:        localMaxes.lab,
+    examMax:       localMaxes.exam,
+  } : null
+  latestEffectiveSettings.current = effectiveSettings
+
+  const qMaxes = QUIZ_KEYS.map((_, i) => Number(localMaxes[`q${i+1}`]) || 0)
+  const aMaxes = ACT_KEYS.map((_, i)  => Number(localMaxes[`a${i+1}`]) || 0)
 
   // Grid: # | StudentNo | Name | Q1..Q5 | A1..A5 | Att | Rec | [Lab] | Exam | Grade
   const fixedLeft  = '28px 88px 1fr'
@@ -260,7 +346,7 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
   const gridCols   = `${fixedLeft} ${quizCols} ${actCols} ${rightCols}`
 
   const classAvg = students.length > 0
-    ? students.reduce((s, st) => s + (liveGrade(st, scoreMap, attPcts, settings) ?? 0), 0) / students.length
+    ? students.reduce((s, st) => s + (liveGrade(st, scoreMap, attPcts, effectiveSettings) ?? 0), 0) / students.length
     : null
 
   if (!classOfferingId) return null
@@ -270,6 +356,19 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
 
       {/* ── Controls ── */}
       <div className={styles.controls}>
+        <div className={styles.searchWrap}>
+          <input
+            type="text"
+            className={styles.searchInput}
+            placeholder="Search student…"
+            value={searchQuery}
+            onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
+          />
+          {searchQuery && (
+            <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
+          )}
+        </div>
+
         <div className={styles.controlGroup}>
           <label className={styles.controlLabel}>Period</label>
           <div className={styles.periodToggle}>
@@ -293,31 +392,7 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
           <span className={styles.noSettingsBadge}>Configure Grading Settings first</span>
         )}
 
-        <span className={styles.controlSpacer} />
-
-        <div className={styles.searchWrap}>
-          <input
-            type="text"
-            className={styles.searchInput}
-            placeholder="Search student…"
-            value={searchQuery}
-            onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
-          />
-          {searchQuery && (
-            <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
-          )}
-        </div>
-
         {error && <span className={styles.errorChip}>{error}</span>}
-        {saved && <span className={styles.savedChip}>Saved</span>}
-
-        <button
-          className={styles.saveBtn}
-          onClick={handleSave}
-          disabled={saving || loading || students.length === 0 || !settings}
-        >
-          {saving ? 'Saving…' : 'Save All'}
-        </button>
       </div>
 
       {/* ── Grid ── */}
@@ -363,25 +438,125 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
                 Att.<small>({settings?.weightAttendance ?? 0}%)</small>
               </span>
               <span className={styles.centerHead}>
-                Rec.<small>/{settings?.recitationMax ?? 100}</small>
+                Rec.<small>/{localMaxes.recitation}</small>
               </span>
               {isLab && (
                 <span className={styles.centerHead}>
-                  Lab<small>/{settings?.labMax ?? 30}</small>
+                  Lab<small>/{localMaxes.lab}</small>
                 </span>
               )}
               <span className={styles.centerHead}>
-                Exam<small>/{settings?.examMax ?? 100}</small>
+                Exam<small>/{localMaxes.exam}</small>
               </span>
-              <span className={styles.rightHead}>Grade</span>
+              <span className={styles.centerHead}>Grade</span>
+            </div>
+
+            {/* ── Max Score Row ── */}
+            <div className={styles.maxRow} style={{ gridTemplateColumns: gridCols }}>
+              {/* Label spans # + Student No + Full Name columns */}
+              <span className={styles.maxRowLabel} style={{ gridColumn: '1 / 4' }}>
+                <span className={styles.maxRowTag}>Max Score</span>
+                {maxSaved && <span className={styles.maxSavedChip}>✓ Saved</span>}
+                {!maxSaved && settings && !settings.isLocked && (
+                  <span className={styles.maxRowHint}>type & press Enter to save</span>
+                )}
+              </span>
+
+              {QUIZ_KEYS.map((_, i) => (
+                <div key={i} className={`${styles.maxCell} ${i === 0 ? styles.groupStartCell : ''}`}>
+                  <input
+                    type="number"
+                    className={styles.maxCellInput}
+                    min="0" step="1"
+                    value={localMaxes[`q${i+1}`] || ''}
+                    placeholder="—"
+                    disabled={!settings}
+                    readOnly={settings?.isLocked}
+                    onChange={e => setLocalMaxes(prev => ({ ...prev, [`q${i+1}`]: e.target.value === '' ? 0 : Number(e.target.value) }))}
+                    onClick={e => e.stopPropagation()}
+                    onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
+                  />
+                </div>
+              ))}
+
+              {ACT_KEYS.map((_, i) => (
+                <div key={i} className={`${styles.maxCell} ${i === 0 ? styles.groupStartCell : ''}`}>
+                  <input
+                    type="number"
+                    className={styles.maxCellInput}
+                    min="0" step="1"
+                    value={localMaxes[`a${i+1}`] || ''}
+                    placeholder="—"
+                    disabled={!settings}
+                    readOnly={settings?.isLocked}
+                    onChange={e => setLocalMaxes(prev => ({ ...prev, [`a${i+1}`]: e.target.value === '' ? 0 : Number(e.target.value) }))}
+                    onClick={e => e.stopPropagation()}
+                    onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
+                  />
+                </div>
+              ))}
+
+              {/* Attendance — no max */}
+              <div className={`${styles.maxCell} ${styles.groupStartCell}`} />
+
+              {/* Recitation max */}
+              <div className={styles.maxCell}>
+                <input
+                  type="number"
+                  className={styles.maxCellInput}
+                  min="1" step="1"
+                  value={localMaxes.recitation || ''}
+                  placeholder="100"
+                  disabled={!settings}
+                  readOnly={settings?.isLocked}
+                  onChange={e => setLocalMaxes(prev => ({ ...prev, recitation: e.target.value === '' ? 100 : Number(e.target.value) }))}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
+                />
+              </div>
+
+              {/* Lab max (lab only) */}
+              {isLab && (
+                <div className={styles.maxCell}>
+                  <input
+                    type="number"
+                    className={styles.maxCellInput}
+                    min="1" step="1"
+                    value={localMaxes.lab || ''}
+                    placeholder="30"
+                    disabled={!settings}
+                    readOnly={settings?.isLocked}
+                    onChange={e => setLocalMaxes(prev => ({ ...prev, lab: e.target.value === '' ? 30 : Number(e.target.value) }))}
+                    onClick={e => e.stopPropagation()}
+                    onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
+                  />
+                </div>
+              )}
+
+              {/* Exam max */}
+              <div className={styles.maxCell}>
+                <input
+                  type="number"
+                  className={styles.maxCellInput}
+                  min="1" step="1"
+                  value={localMaxes.exam || ''}
+                  placeholder="100"
+                  disabled={!settings}
+                  readOnly={settings?.isLocked}
+                  onChange={e => setLocalMaxes(prev => ({ ...prev, exam: e.target.value === '' ? 100 : Number(e.target.value) }))}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
+                />
+              </div>
+
+              {/* Grade column — blank */}
+              <span />
             </div>
 
             {filteredStudents.map((s, i) => {
               const isSelected = selectedIdx === i
               const sc  = scoreMap[s.studentId] ?? {}
               const att = attPcts[s.studentId]
-              const grade = liveGrade(s, scoreMap, attPcts, settings)
-              const attWt = settings ? computeWeighted(att ?? 0, settings.weightAttendance) : null
+              const grade = liveGrade(s, scoreMap, attPcts, effectiveSettings)
+              const attWt = effectiveSettings ? computeWeighted(att ?? 0, effectiveSettings.weightAttendance) : null
 
               const itemInput = (field, max, isGroupStart = false) => {
                 const raw = sc[field]
@@ -394,9 +569,19 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
                         min="0" max={max} step="0.01"
                         value={raw !== null && raw !== undefined ? raw : ''}
                         placeholder="—"
+                        data-rowidx={i}
+                        data-field={field}
                         onChange={e => updateScore(s.studentId, field, e.target.value)}
                         onBlur={e  => blurScore(s.studentId, field, e.target.value, max)}
-                        onClick={e => e.stopPropagation()}
+                        onClick={e => { e.stopPropagation(); setSelectedIdx(i) }}
+                        onKeyDown={e => {
+                          noArrows(e)
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            const next = gridRef.current?.querySelector(`input[data-rowidx="${i+1}"][data-field="${field}"]`)
+                            if (next) { next.focus(); setSelectedIdx(i + 1) }
+                          }
+                        }}
                       />
                     ) : (
                       <span className={styles.scoreNa}>—</span>
@@ -419,8 +604,8 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
                   <span className={styles.studentNo}>{s.studentNumber}</span>
                   <span className={styles.studentName}>{fullName(s)}</span>
 
-                  {QUIZ_KEYS.map((k, qi) => itemInput(k, qMaxes[qi], qi === 0))}
-                  {ACT_KEYS.map((k,  ai) => itemInput(k, aMaxes[ai], ai === 0))}
+                  {QUIZ_KEYS.map((k, qi) => <Fragment key={k}>{itemInput(k, qMaxes[qi], qi === 0)}</Fragment>)}
+                  {ACT_KEYS.map((k,  ai) => <Fragment key={k}>{itemInput(k, aMaxes[ai], ai === 0)}</Fragment>)}
 
                   {/* Attendance — read-only */}
                   <div className={`${styles.scoreCell} ${styles.groupStartCell}`}>
@@ -430,11 +615,14 @@ export default function ComponentScoresPage({ classOfferingId, settings }) {
                     {attWt !== null && <span className={styles.scoreWt}>{attWt.toFixed(1)}</span>}
                   </div>
 
-                  {itemInput('recitation', settings?.recitationMax ?? 100)}
-                  {isLab && itemInput('laboratory', settings?.labMax ?? 30)}
-                  {itemInput('majorExam', settings?.examMax ?? 100)}
+                  {itemInput('recitation', localMaxes.recitation)}
+                  {isLab && itemInput('laboratory', localMaxes.lab)}
+                  {itemInput('majorExam', localMaxes.exam)}
 
-                  <div className={styles.gradeCell}>
+                  <div
+                    className={styles.gradeCell}
+                    style={grade !== null ? { background: gradeBg(grade).bg } : undefined}
+                  >
                     {grade !== null ? (
                       <span className={styles.gradeValue} style={{ color: gradeColor(grade) }}>
                         {grade.toFixed(2)}

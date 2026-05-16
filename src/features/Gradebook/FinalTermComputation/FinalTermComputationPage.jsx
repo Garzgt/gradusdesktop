@@ -14,6 +14,12 @@ function gradeColor(g) {
   return '#b91c1c'
 }
 
+function gradeBg(g) {
+  if (g >= 85) return '#dcfce7'
+  if (g >= 74) return '#fef3c7'
+  return '#fee2e2'
+}
+
 function SkeletonRows({ count = 5 }) {
   return Array.from({ length: count }).map((_, i) => (
     <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.18 }} />
@@ -137,7 +143,7 @@ export default function FinalTermComputationPage({ classOfferingId, settings }) 
               <span className={styles.centerHead}>Rec.Wt.<br /><small>({settings?.weightRecitation ?? 0}%)</small></span>
               {isLab && <span className={styles.centerHead}>Lab.Wt.<br /><small>({settings?.weightLaboratory ?? 0}%)</small></span>}
               <span className={styles.centerHead}>Exam.Wt.<br /><small>({settings?.weightMajorExam ?? 0}%)</small></span>
-              <span className={styles.rightHead}>Term Grade</span>
+              <span className={styles.centerHead}>Term Grade</span>
               <span className={styles.centerHead}>Equiv.</span>
             </div>
 
@@ -182,7 +188,10 @@ export default function FinalTermComputationPage({ classOfferingId, settings }) 
                   {isLab && wtCell('laboratory_weighted')}
                   {wtCell('major_exam_weighted')}
 
-                  <div className={styles.gradeCell}>
+                  <div
+                    className={styles.gradeCell}
+                    style={termGrade !== null && !isFA && !isDRP ? { background: gradeBg(termGrade) } : undefined}
+                  >
                     {isFA || isDRP ? (
                       <span className={styles.labelBadgeDanger}>{isFA ? 'FA' : 'DRP'}</span>
                     ) : termGrade !== null ? (

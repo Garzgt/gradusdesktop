@@ -124,7 +124,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex-shrink: 0;
+  flex: 1;
 }
 
 .searchInput {
@@ -136,7 +136,7 @@
   color: #111827;
   background: #f9fafb;
   outline: none;
-  width: 210px;
+  width: 100%;
   transition: border-color 0.13s, background 0.13s;
 }
 .searchInput:focus { border-color: #9ca3af; background: #ffffff; }
@@ -159,6 +159,23 @@
 .searchClear:hover { color: #374151; }
 
 /* ── Status chips ───────────────────────────────────────────── */
+.autoSavingChip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 20px;
+  padding: 3px 10px;
+  flex-shrink: 0;
+  animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.5; }
+}
+
 .savedChip {
   font-size: 0.72rem;
   font-weight: 700;

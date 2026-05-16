@@ -257,6 +257,7 @@ CREATE TABLE public.grade_sheet_settings (
   recitation_max numeric NOT NULL DEFAULT 100,
   lab_max numeric NOT NULL DEFAULT 30,
   exam_max numeric NOT NULL DEFAULT 100,
+  transmutation_base integer NOT NULL DEFAULT 50,
   CONSTRAINT grade_sheet_settings_pkey PRIMARY KEY (class_offering_id),
   CONSTRAINT grade_sheet_settings_class_offering_id_fkey FOREIGN KEY (class_offering_id) REFERENCES public.class_offerings(id),
   CONSTRAINT grade_sheet_settings_locked_by_fkey FOREIGN KEY (locked_by) REFERENCES public.profiles(user_id)

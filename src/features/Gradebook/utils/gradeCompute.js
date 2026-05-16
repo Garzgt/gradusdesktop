@@ -12,20 +12,20 @@ export function computeWeighted(value, weight) {
   return (value * weight) / 100
 }
 
-// Quizzes / Activities: Excel =SUM(scores)/SUM(maxes)*50+50
+// Quizzes / Activities: SUM(scores)/SUM(maxes) * (100-base) + base
 // Returns null when no items have been configured (totalMax === 0)
-export function computeItemEquiv(scores, maxes) {
+export function computeItemEquiv(scores, maxes, base = 50) {
   const totalMax = maxes.reduce((s, m) => s + (Number(m) || 0), 0)
   if (totalMax === 0) return null
   const totalScore = scores.reduce((s, v) => s + (Number(v) || 0), 0)
-  return Math.max(50, Math.min(100, (totalScore / totalMax) * 50 + 50))
+  return Math.max(base, Math.min(100, (totalScore / totalMax) * (100 - base) + base))
 }
 
-// Lab / Major Exam: raw/max * 50 + 50
+// Lab / Major Exam: raw/max * (100-base) + base
 // Returns null when max is 0 or raw is not entered
-export function transmuteWithMax(raw, max) {
+export function transmuteWithMax(raw, max, base = 50) {
   if (!max || raw === null || raw === undefined) return null
-  return Math.max(50, Math.min(100, (Number(raw) / Number(max)) * 50 + 50))
+  return Math.max(base, Math.min(100, (Number(raw) / Number(max)) * (100 - base) + base))
 }
 
 // Attendance and Recitation: used directly — no transmutation

@@ -83,7 +83,7 @@
 .controlSpacer { flex: 1; min-width: 8px; }
 
 /* ── Search ─────────────────────────────────────────────────── */
-.searchWrap { position: relative; display: flex; align-items: center; flex-shrink: 0; }
+.searchWrap { position: relative; display: flex; align-items: center; flex: 1; }
 
 .searchInput {
   padding: 5px 24px 5px 9px;
@@ -94,7 +94,7 @@
   color: #111827;
   background: #f9fafb;
   outline: none;
-  width: 210px;
+  width: 100%;
   transition: border-color 0.13s, background 0.13s;
 }
 .searchInput:focus { border-color: #9ca3af; background: #ffffff; }
@@ -109,6 +109,23 @@
 .searchClear:hover { color: #374151; }
 
 /* ── Status chips ───────────────────────────────────────────── */
+.autoSavingChip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 20px;
+  padding: 3px 10px;
+  flex-shrink: 0;
+  animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.5; }
+}
+
 .savedChip {
   font-size: 0.72rem; font-weight: 700; color: #15803d;
   background: #f0fdf4; border: 1px solid #bbf7d0;
@@ -139,6 +156,7 @@
   display: flex;
   flex-direction: column;
   outline: none;
+  scrollbar-gutter: stable;
 }
 
 /* ── Table head ─────────────────────────────────────────────── */
@@ -294,7 +312,8 @@
 .gradeCell {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
+  align-self: stretch;
 }
 
 .gradeValue {
@@ -302,6 +321,7 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
 
 .gradeNa { font-size: 0.78rem; color: #d1d5db; }
 
@@ -330,6 +350,16 @@
 .emptyTitle { font-size: 0.85rem; font-weight: 600; color: #6b7280; }
 .emptyMsg   { font-size: 0.78rem; color: #9ca3af; text-align: center; max-width: 280px; line-height: 1.5; }
 
+/* ── Remove number input spinners ───────────────────────────── */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='number'] { -moz-appearance: textfield; }
+
+/* ── Remove number input spinners ───────────────────────────── */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='number'] { -moz-appearance: textfield; }
+
 /* ── Skeleton ───────────────────────────────────────────────── */
 .skeletonRow {
   height: 52px;
@@ -343,3 +373,76 @@
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* ── Max score row ───────────────────────────────────────────── */
+.maxRow {
+  display: grid;
+  align-items: center;
+  padding: 5px 16px;
+  background: #f0f4ff;
+  border-bottom: 2px solid #dbeafe;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: max-content;
+  width: 100%;
+}
+
+.maxRowLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.maxRowTag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: #1e3a8a;
+  border-radius: 4px;
+  padding: 2px 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.maxRowHint {
+  font-size: 0.6rem;
+  font-weight: 500;
+  color: #93c5fd;
+  white-space: nowrap;
+}
+
+.maxSavedChip {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 20px;
+  padding: 1px 8px;
+}
+
+.maxCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.maxCellInput {
+  width: 100%;
+  max-width: 52px;
+  padding: 3px 4px;
+  border: 1px solid #bfdbfe;
+  border-radius: 5px;
+  font-size: 0.75rem;
+  font-family: inherit;
+  font-weight: 700;
+  color: #1e3a8a;
+  background: #eff6ff;
+  outline: none;
+  text-align: center;
+  transition: border-color 0.13s, background 0.13s;
+}
+.maxCellInput:focus { border-color: #1e3a8a; background: #ffffff; }
+.maxCellInput:disabled { opacity: 0.4; cursor: not-allowed; }
+.maxCellInput[readonly] { opacity: 0.5; cursor: not-allowed; }

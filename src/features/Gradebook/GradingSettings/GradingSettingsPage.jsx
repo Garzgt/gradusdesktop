@@ -1,6 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { fetchGradingSettings, saveGradingSettings } from './services/gradingSettingsService'
 import styles from './GradingSettingsPage.module.css'
+
+function noArrows(e) {
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault()
+}
 
 const NON_LAB_KEYS = ['attendance', 'quizzes', 'activities', 'recitation', 'majorExam']
 const LAB_KEYS     = ['attendance', 'quizzes', 'activities', 'recitation', 'laboratory', 'majorExam']
@@ -14,6 +18,15 @@ const LABELS = {
   majorExam:  'Major Exam',
 }
 
+const COLORS = {
+  attendance: '#3b82f6',
+  quizzes:    '#8b5cf6',
+  activities: '#f59e0b',
+  recitation: '#10b981',
+  laboratory: '#06b6d4',
+  majorExam:  '#ef4444',
+}
+
 const DEFAULT_MAX = {
   q1:0, q2:0, q3:0, q4:0, q5:0,
   a1:0, a2:0, a3:0, a4:0, a5:0,
@@ -21,8 +34,8 @@ const DEFAULT_MAX = {
 }
 
 function ProgressBar({ value }) {
-  const pct   = Math.min(100, Math.max(0, value))
-  const color  = value === 100 ? '#15803d' : value > 100 ? '#b91c1c' : '#1e3a8a'
+  const pct  = Math.min(100, Math.max(0, value))
+  const color = value === 100 ? '#15803d' : value > 100 ? '#b91c1c' : '#1e3a8a'
   return (
     <div className={styles.progressTrack}>
       <div className={styles.progressFill} style={{ width: `${pct}%`, background: color }} />
@@ -31,15 +44,36 @@ function ProgressBar({ value }) {
 }
 
 export default function GradingSettingsPage({ classOfferingId, onSaved }) {
-  const [classType, setClassType]       = useState('non_lab')
-  const [weights, setWeights]           = useState({ attendance:0, quizzes:0, activities:0, recitation:0, laboratory:0, majorExam:0 })
-  const [maxScores, setMaxScores]       = useState(DEFAULT_MAX)
+  const [classType, setClassType] = useState('non_lab')
+  const [weights, setWeights]     = useState({ attendance:0, quizzes:0, activities:0, recitation:0, laboratory:0, majorExam:0 })
+  const [maxScores, setMaxScores] = useState(DEFAULT_MAX)
   const [hasMigration, setHasMigration] = useState(true)
-  const [loading, setLoading]           = useState(false)
-  const [saving, setSaving]             = useState(false)
-  const [saved, setSaved]               = useState(false)
-  const [error, setError]               = useState(null)
-  const [isLocked, setIsLocked]         = useState(false)
+
+  const [transmutationBase, setTransmutationBase] = useState(50)
+  const [baseInput, setBaseInput] = useState('50')
+
+  const [loading, setLoading]       = useState(false)
+  const [autoSaving, setAutoSaving] = useState(false)
+  const [saved, setSaved]           = useState(false)
+  const [error, setError]           = useState(null)
+  const [isLocked, setIsLocked]     = useState(false)
+
+  const autoSaveTimer            = useRef(null)
+  const latestWeights            = useRef(weights)
+  const latestClassType          = useRef(classType)
+  const latestTransmutationBase  = useRef(transmutationBase)
+  const latestMaxScores          = useRef(maxScores)
+  const latestHasMigration       = useRef(hasMigration)
+  const latestIsLocked           = useRef(isLocked)
+
+  useEffect(() => { latestWeights.current           = weights           }, [weights])
+  useEffect(() => { latestClassType.current         = classType         }, [classType])
+  useEffect(() => { latestTransmutationBase.current = transmutationBase }, [transmutationBase])
+  useEffect(() => { latestMaxScores.current         = maxScores         }, [maxScores])
+  useEffect(() => { latestHasMigration.current      = hasMigration      }, [hasMigration])
+  useEffect(() => { latestIsLocked.current          = isLocked          }, [isLocked])
+
+  useEffect(() => () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }, [])
 
   useEffect(() => {
     if (!classOfferingId) return
@@ -74,6 +108,9 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
               exam:       Number(data.exam_max)       || 100,
             })
           }
+          const b = Number(data.transmutation_base) || 50
+          setTransmutationBase(b)
+          setBaseInput(String(b))
           setIsLocked(data.is_locked ?? false)
         }
       })
@@ -82,6 +119,38 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
     return () => { cancelled = true }
   }, [classOfferingId])
 
+  const doAutoSave = useCallback(async () => {
+    if (latestIsLocked.current) return
+    const ct  = latestClassType.current
+    const w   = latestWeights.current
+    const tb  = latestTransmutationBase.current
+    const ms  = latestMaxScores.current
+    const hm  = latestHasMigration.current
+    const keys  = ct === 'lab' ? LAB_KEYS : NON_LAB_KEYS
+    const total = keys.reduce((s, k) => s + (Number(w[k]) || 0), 0)
+    if (Math.round(total) !== 100) {
+      setError(`Weights total ${total}% — must equal 100% to save.`)
+      return
+    }
+    setAutoSaving(true)
+    setError(null)
+    try {
+      await saveGradingSettings(classOfferingId, { classType: ct, weights: w, maxScores: ms, hasMigration: hm, transmutationBase: tb })
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
+      onSaved?.()
+    } catch (e) {
+      setError(e.message ?? 'Save failed.')
+    } finally {
+      setAutoSaving(false)
+    }
+  }, [classOfferingId])
+
+  function scheduleAutoSave() {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+    autoSaveTimer.current = setTimeout(doAutoSave, 800)
+  }
+
   const activeKeys = classType === 'lab' ? LAB_KEYS : NON_LAB_KEYS
   const total      = activeKeys.reduce((s, k) => s + (Number(weights[k]) || 0), 0)
   const isValid    = Math.round(total) === 100
@@ -89,37 +158,21 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
   function handleClassTypeChange(type) {
     setClassType(type)
     if (type === 'non_lab') setWeights(prev => ({ ...prev, laboratory: 0 }))
-    setSaved(false)
+    scheduleAutoSave()
   }
 
   function handleWeightChange(key, val) {
     setWeights(prev => ({ ...prev, [key]: val === '' ? '' : Math.min(100, Math.max(0, Number(val) || 0)) }))
     setSaved(false)
-  }
-
-  function handleMaxChange(key, val) {
-    setMaxScores(prev => ({ ...prev, [key]: val === '' ? '' : Math.max(0, Number(val) || 0) }))
-    setSaved(false)
-  }
-
-  async function handleSave() {
-    if (saving || isLocked) return
-    if (!isValid) {
-      setError(`Weights total ${total}% — must equal exactly 100% before saving.`)
-      return
-    }
-    setSaving(true)
     setError(null)
-    try {
-      await saveGradingSettings(classOfferingId, { classType, weights, maxScores, hasMigration })
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2500)
-      onSaved?.()
-    } catch (e) {
-      setError(e.message ?? 'Save failed.')
-    } finally {
-      setSaving(false)
-    }
+    scheduleAutoSave()
+  }
+
+  function handleBaseBlur() {
+    const v = Math.min(75, Math.max(50, parseInt(baseInput) || 50))
+    setTransmutationBase(v)
+    setBaseInput(String(v))
+    scheduleAutoSave()
   }
 
   if (!classOfferingId) return null
@@ -139,7 +192,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
   return (
     <div className={styles.page}>
 
-      {/* ── Top bar: class type + save ── */}
+      {/* ── Top bar ── */}
       <div className={styles.topBar}>
         <div className={styles.topBarLeft}>
           <span className={styles.topBarLabel}>Class Type</span>
@@ -155,16 +208,12 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
               </button>
             ))}
           </div>
-          {isLocked && <span className={styles.lockedBadge}>Locked</span>}
+          {isLocked && <span className={styles.lockedBadge}>🔒 Locked</span>}
         </div>
         <div className={styles.topBarRight}>
-          {error  && <span className={styles.errorChip}>{error}</span>}
-          {saved  && <span className={styles.savedChip}>Saved</span>}
-          {!isLocked && (
-            <button className={styles.saveBtn} onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving…' : 'Save Settings'}
-            </button>
-          )}
+          {error      && <span className={styles.errorChip}>{error}</span>}
+          {autoSaving && <span className={styles.autoSavingChip}>Saving…</span>}
+          {saved      && !autoSaving && <span className={styles.savedChip}>✓ Saved</span>}
         </div>
       </div>
 
@@ -174,116 +223,101 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
         </div>
       )}
 
-      {/* ── Two-column body ── */}
       <div className={styles.body}>
 
-        {/* ── LEFT: Weights ── */}
+        {/* ── Panel 1: Component Weights ── */}
         <div className={styles.panel}>
           <div className={styles.panelHeader}>
-            <span className={styles.panelTitle}>Component Weights</span>
+            <div>
+              <div className={styles.panelTitle}>Component Weights</div>
+              <div className={styles.panelSubtitle}>Must total exactly 100%</div>
+            </div>
             <span className={`${styles.totalChip} ${isValid ? styles.totalChipOk : total > 100 ? styles.totalChipOver : styles.totalChipUnder}`}>
-              {total}% {isValid ? '✓' : total > 100 ? '↑ over' : '↓ under'}
+              {total}% {isValid ? '✓' : total > 100 ? '▲ over' : '▼ under'}
             </span>
           </div>
 
           <div className={styles.weightList}>
-            {activeKeys.map(key => (
-              <div key={key} className={styles.weightRow}>
-                <span className={styles.compLabel}>{LABELS[key]}</span>
-                <div className={styles.weightInputWrap}>
-                  <input
-                    type="number"
-                    className={`${styles.weightInput} ${isLocked ? styles.inputLocked : ''}`}
-                    min="0" max="100" step="1"
-                    value={weights[key]}
-                    readOnly={isLocked}
-                    onChange={e => handleWeightChange(key, e.target.value)}
-                  />
-                  <span className={styles.pctSign}>%</span>
+            {activeKeys.map(key => {
+              const pct = Math.min(100, Number(weights[key]) || 0)
+              return (
+                <div key={key} className={styles.weightRow}>
+                  <div className={styles.weightDot} style={{ background: COLORS[key] }} />
+                  <span className={styles.compLabel}>{LABELS[key]}</span>
+                  <div className={styles.weightBarWrap}>
+                    <div className={styles.weightBar} style={{ width: `${pct}%`, background: COLORS[key] }} />
+                  </div>
+                  <div className={styles.weightInputWrap}>
+                    <input
+                      type="number"
+                      className={`${styles.weightInput} ${isLocked ? styles.inputLocked : ''}`}
+                      min="0" max="100" step="1"
+                      value={weights[key]}
+                      readOnly={isLocked}
+                      onChange={e => handleWeightChange(key, e.target.value)}
+                      onKeyDown={noArrows}
+                    />
+                    <span className={styles.pctSign}>%</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
 
           <div className={styles.progressWrap}>
             <ProgressBar value={total} />
             <span className={`${styles.progressLabel} ${isValid ? styles.progressOk : total > 100 ? styles.progressOver : styles.progressUnder}`}>
-              {isValid ? 'Weights are correct' : `${Math.abs(100 - total)}% ${total > 100 ? 'over' : 'remaining'}`}
+              {isValid ? 'All weights are correct' : `${Math.abs(100 - total)}% ${total > 100 ? 'over limit' : 'remaining'}`}
             </span>
           </div>
         </div>
 
-        {/* ── RIGHT: Max Scores ── */}
-        <div className={`${styles.panel} ${!hasMigration ? styles.panelDisabled : ''}`}>
+        {/* ── Panel 2: Transmutation Base ── */}
+        <div className={styles.panel}>
           <div className={styles.panelHeader}>
-            <span className={styles.panelTitle}>Max Scores per Item</span>
-            {!hasMigration && <span className={styles.migrationChip}>Requires migration</span>}
-          </div>
-
-          {/* Quizzes */}
-          <div className={styles.maxGroup}>
-            <span className={styles.maxGroupLabel}>Quizzes (Q1 – Q5)</span>
-            <div className={styles.maxRow}>
-              {[1,2,3,4,5].map(n => (
-                <div key={n} className={styles.maxItem}>
-                  <span className={styles.maxItemLabel}>Q{n}</span>
-                  <input
-                    type="number"
-                    className={`${styles.maxInput} ${isLocked || !hasMigration ? styles.inputLocked : ''}`}
-                    min="0" step="1"
-                    value={maxScores[`q${n}`]}
-                    readOnly={isLocked || !hasMigration}
-                    onChange={e => handleMaxChange(`q${n}`, e.target.value)}
-                  />
-                </div>
-              ))}
+            <div>
+              <div className={styles.panelTitle}>Transmutation Base</div>
+              <div className={styles.panelSubtitle}>Applies to Quizzes, Activities, Lab, and Major Exam</div>
             </div>
           </div>
 
-          {/* Activities */}
-          <div className={styles.maxGroup}>
-            <span className={styles.maxGroupLabel}>Activities (A1 – A5)</span>
-            <div className={styles.maxRow}>
-              {[1,2,3,4,5].map(n => (
-                <div key={n} className={styles.maxItem}>
-                  <span className={styles.maxItemLabel}>A{n}</span>
-                  <input
-                    type="number"
-                    className={`${styles.maxInput} ${isLocked || !hasMigration ? styles.inputLocked : ''}`}
-                    min="0" step="1"
-                    value={maxScores[`a${n}`]}
-                    readOnly={isLocked || !hasMigration}
-                    onChange={e => handleMaxChange(`a${n}`, e.target.value)}
-                  />
-                </div>
-              ))}
+          <div className={styles.weightRow}>
+            <span className={styles.compLabel}>Base Score</span>
+            <span className={styles.baseHint}>min 50 · max 75</span>
+            <div className={styles.weightInputWrap}>
+              <input
+                type="number"
+                className={`${styles.weightInput} ${isLocked ? styles.inputLocked : ''}`}
+                min="50" max="75" step="1"
+                value={baseInput}
+                readOnly={isLocked}
+                onChange={e => { setBaseInput(e.target.value); setSaved(false); setError(null) }}
+                onBlur={handleBaseBlur}
+                onKeyDown={e => { noArrows(e); if (e.key === 'Enter') handleBaseBlur() }}
+              />
             </div>
           </div>
 
-          {/* Single components */}
-          <div className={styles.maxGroup}>
-            <span className={styles.maxGroupLabel}>Single Components</span>
-            <div className={styles.singleList}>
-              {[
-                ['recitation', 'Recitation', true],
-                ['lab',        'Laboratory', classType === 'lab'],
-                ['exam',       'Major Exam', true],
-              ].filter(([,,show]) => show).map(([key, label]) => (
-                <div key={key} className={styles.singleRow}>
-                  <span className={styles.compLabel}>{label}</span>
-                  <input
-                    type="number"
-                    className={`${styles.maxInput} ${isLocked || !hasMigration ? styles.inputLocked : ''}`}
-                    min="1" step="1"
-                    value={maxScores[key]}
-                    readOnly={isLocked || !hasMigration}
-                    onChange={e => handleMaxChange(key, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
+          <div className={styles.baseScaleBar}>
+            {[50, 55, 60, 65, 70, 75].map(v => (
+              <button
+                key={v}
+                className={`${styles.baseScaleBtn} ${transmutationBase === v ? styles.baseScaleBtnActive : ''}`}
+                onClick={() => {
+                  if (isLocked) return
+                  setTransmutationBase(v)
+                  setBaseInput(String(v))
+                  setSaved(false)
+                  scheduleAutoSave()
+                }}
+                disabled={isLocked}
+              >
+                {v}
+              </button>
+            ))}
           </div>
         </div>
+
       </div>
     </div>
   )

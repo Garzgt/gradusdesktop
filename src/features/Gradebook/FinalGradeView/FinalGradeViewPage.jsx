@@ -14,6 +14,12 @@ function gradeColor(g) {
   return '#b91c1c'
 }
 
+function gradeBg(g) {
+  if (g >= 85) return '#dcfce7'
+  if (g >= 74) return '#fef3c7'
+  return '#fee2e2'
+}
+
 function SkeletonRows({ count = 5 }) {
   return Array.from({ length: count }).map((_, i) => (
     <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.18 }} />
@@ -196,13 +202,13 @@ export default function FinalGradeViewPage({ classOfferingId }) {
                   <span className={styles.studentNo}>{s.studentNumber}</span>
                   <span className={styles.studentName}>{fullName(s)}</span>
 
-                  <div className={styles.gradeCell}>
+                  <div className={styles.gradeCell} style={g.midGrade !== null ? { background: gradeBg(g.midGrade) } : undefined}>
                     {g.midGrade !== null
                       ? <span className={styles.gradeValue} style={{ color: gradeColor(g.midGrade) }}>{g.midGrade.toFixed(2)}</span>
                       : <span className={styles.dash}>—</span>}
                   </div>
 
-                  <div className={styles.gradeCell}>
+                  <div className={styles.gradeCell} style={g.finGrade !== null ? { background: gradeBg(g.finGrade) } : undefined}>
                     {g.finGrade !== null
                       ? <span className={styles.gradeValue} style={{ color: gradeColor(g.finGrade) }}>{g.finGrade.toFixed(2)}</span>
                       : <span className={styles.dash}>—</span>}

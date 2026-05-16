@@ -47,9 +47,11 @@ function normalizeSettings(data) {
     a1Max: Number(data.a1_max) || 0, a2Max: Number(data.a2_max) || 0,
     a3Max: Number(data.a3_max) || 0, a4Max: Number(data.a4_max) || 0,
     a5Max: Number(data.a5_max) || 0,
-    recitationMax: Number(data.recitation_max) || 100,
-    labMax:        Number(data.lab_max)        || 30,
-    examMax:       Number(data.exam_max)       || 100,
+    recitationMax:     Number(data.recitation_max)    || 100,
+    labMax:            Number(data.lab_max)            || 30,
+    examMax:           Number(data.exam_max)           || 100,
+    transmutationBase: Number(data.transmutation_base) || 50,
+    isLocked:          data.is_locked                  ?? false,
   }
 }
 
@@ -183,6 +185,7 @@ export default function GradebookPage({ selectedAssignment }) {
                   key={activeOfferingId}
                   classOfferingId={activeOfferingId}
                   settings={settings}
+                  onMaxesSaved={() => setSettingsKey(k => k + 1)}
                 />
               )}
               {subTab === 'midterm' && (

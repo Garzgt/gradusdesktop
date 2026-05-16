@@ -40,9 +40,9 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
   const [meetingNumber, setMeetingNumber] = useState(null)
   const [loadingStudents, setLoadingStudents] = useState(false)
   const [loadingEntries, setLoadingEntries]   = useState(false)
-  const [saving, setSaving]     = useState(false)
-  const [saved, setSaved]       = useState(false)
-  const [error, setError]       = useState(null)
+  const [autoSaving, setAutoSaving] = useState(false)
+  const [saved, setSaved]           = useState(false)
+  const [error, setError]           = useState(null)
   const [selectedIdx, setSelectedIdx]   = useState(null)
   const [savedDates, setSavedDates]     = useState([])
   const [datesRefreshKey, setDatesRefreshKey] = useState(0)
@@ -51,7 +51,11 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
 
   const gridRef = useRef(null)
   const rowRefs = useRef([])
-  const filteredStudentsRef = useRef([])
+  const filteredStudentsRef  = useRef([])
+  const autoSaveTimer        = useRef(null)
+  const latestAttendanceMap  = useRef({})
+  const latestStudents       = useRef([])
+  const latestMeetingNumber  = useRef(null)
 
   // Load students on offering change
   useEffect(() => {
@@ -114,6 +118,19 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
     return () => { cancelled = true }
   }, [classOfferingId, meetingDate, period, students])
 
+  // Keep refs in sync with latest state for use inside setTimeout
+  useEffect(() => { latestAttendanceMap.current = attendanceMap }, [attendanceMap])
+  useEffect(() => { latestStudents.current = students }, [students])
+  useEffect(() => { latestMeetingNumber.current = meetingNumber }, [meetingNumber])
+
+  // Clear pending auto-save when date or period changes
+  useEffect(() => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+  }, [meetingDate, period])
+
+  // Cleanup timer on unmount
+  useEffect(() => () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }, [])
+
   // Scroll selected row into view when idx changes via keyboard
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
@@ -121,9 +138,34 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
     }
   }, [selectedIdx])
 
+  const doAutoSave = useCallback(async () => {
+    const sts = latestStudents.current
+    const map = latestAttendanceMap.current
+    const mn  = latestMeetingNumber.current
+    if (sts.length === 0 || mn === null || !classOfferingId) return
+    setAutoSaving(true)
+    setError(null)
+    try {
+      const entries = sts.map(s => ({
+        studentId: s.studentId,
+        attendanceValue: map[s.studentId] ?? ATT_VALUES.P,
+      }))
+      await saveAttendanceForMeeting({ classOfferingId, meetingDate, period, meetingNumber: mn, entries, createdBy: userId })
+      setSaved(true)
+      setDatesRefreshKey(k => k + 1)
+      setTimeout(() => setSaved(false), 2500)
+    } catch (e) {
+      setError(`Save failed: ${e.message}`)
+    } finally {
+      setAutoSaving(false)
+    }
+  }, [classOfferingId, meetingDate, period, userId])
+
   function setStudentValue(studentId, value) {
     setAttendanceMap(prev => ({ ...prev, [studentId]: value }))
     setSaved(false)
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+    autoSaveTimer.current = setTimeout(doAutoSave, 700)
   }
 
   // Keyboard handler: arrows to navigate, P/A/L to mark attendance
@@ -173,33 +215,6 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
     return true
   })
   filteredStudentsRef.current = filteredStudents
-
-  async function handleSave() {
-    if (saving || students.length === 0 || meetingNumber === null) return
-    setSaving(true)
-    setError(null)
-    try {
-      const entries = students.map(s => ({
-        studentId: s.studentId,
-        attendanceValue: attendanceMap[s.studentId] ?? ATT_VALUES.P,
-      }))
-      await saveAttendanceForMeeting({
-        classOfferingId,
-        meetingDate,
-        period,
-        meetingNumber,
-        entries,
-        createdBy: userId,
-      })
-      setSaved(true)
-      setDatesRefreshKey(k => k + 1)
-      setTimeout(() => setSaved(false), 2500)
-    } catch (e) {
-      setError(`Save failed: ${e.message}`)
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const loading = loadingStudents || loadingEntries
   const totalP = students.filter(s => (attendanceMap[s.studentId] ?? ATT_VALUES.P) === 10).length
@@ -260,8 +275,6 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
           </div>
         </div>
 
-        <div className={styles.controlSpacer} />
-
         <div className={styles.searchWrap}>
           <input
             type="text"
@@ -276,15 +289,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
         </div>
 
         {error && <span className={styles.errorChip}>{error}</span>}
-        {saved && <span className={styles.savedChip}>Saved</span>}
-
-        <button
-          className={styles.saveBtn}
-          onClick={handleSave}
-          disabled={saving || loading || students.length === 0 || meetingNumber === null}
-        >
-          {saving ? 'Saving…' : 'Save Attendance'}
-        </button>
+        {autoSaving && <span className={styles.autoSavingChip}>Saving…</span>}
       </div>
 
       {/* ── Saved meeting dates ── */}
