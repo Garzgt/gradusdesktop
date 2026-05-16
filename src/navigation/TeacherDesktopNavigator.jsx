@@ -7,6 +7,7 @@ import ActiveClassesPage from '@/features/MyClasses/ActiveClassesPage'
 import ArchivedClassesPage from '@/features/MyClasses/ArchivedClassesPage'
 import OfficialRosterPage from '@/features/ClassRoster/OfficialRosterPage'
 import AttendancePage from '@/features/Attendance/AttendancePage'
+import GradebookPage from '@/features/Gradebook/GradebookPage'
 import ProfilePage from '@/features/Profile/ProfilePage'
 import styles from './TeacherDesktopNavigator.module.css'
 
@@ -264,7 +265,10 @@ export default function TeacherDesktopNavigator() {
         {zone === 'workspace' && workspaceTab === 'attendance' && (
           <AttendancePage selectedAssignment={selectedAssignment} />
         )}
-        {zone === 'workspace' && workspaceTab !== 'roster' && workspaceTab !== 'attendance' && (
+        {zone === 'workspace' && workspaceTab === 'gradebook' && (
+          <GradebookPage selectedAssignment={selectedAssignment} />
+        )}
+        {zone === 'workspace' && workspaceTab !== 'roster' && workspaceTab !== 'attendance' && workspaceTab !== 'gradebook' && (
           <WorkspacePlaceholder tab={workspaceTab} assignment={selectedAssignment} />
         )}
       </main>

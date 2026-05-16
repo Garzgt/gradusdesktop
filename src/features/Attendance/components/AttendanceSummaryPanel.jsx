@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   fetchActiveStudents,
-  fetchAttendanceSettings,
   fetchAttendanceSummaryEntries,
+  fetchDistinctMeetingCount,
 } from '../services/attendanceService'
 import styles from './AttendanceSummaryPanel.module.css'
 
@@ -17,43 +17,61 @@ function SkeletonRows({ count = 5 }) {
   ))
 }
 
-function computeSummary(students, entries, totalMeetings) {
-  const map = {}
+// Excel: score = 100 − (absences×10 + lates×5)
+// With stored values P=10,L=5,A=0: score = SUM(values) − meetings×10 + 100
+function computeAttScore(sum, totalMeetings) {
+  if (totalMeetings === 0) return null
+  return Math.max(0, Math.min(100, sum - totalMeetings * 10 + 100))
+}
+
+// entries        = period-only entries (for P/L/A display counts)
+// scoreEntries   = entries used for score calc (cumulative for final, same as entries for midterm)
+// scoreMeetings  = total meetings for score calc
+function computeSummary(students, entries, scoreEntries, scoreMeetings) {
+  // P/L/A counts from period-only entries
+  const countMap = {}
   for (const e of entries) {
-    if (!map[e.student_id]) map[e.student_id] = { sum: 0, presents: 0, lates: 0, absents: 0, datesRecorded: new Set() }
+    if (!countMap[e.student_id]) countMap[e.student_id] = { presents: 0, lates: 0, absents: 0, dates: new Set() }
     const val = Number(e.attendance_value)
-    map[e.student_id].sum += val
-    map[e.student_id].datesRecorded.add(e.meeting_date)
-    if (val === 10)     map[e.student_id].presents++
-    else if (val === 5) map[e.student_id].lates++
-    else                map[e.student_id].absents++
+    countMap[e.student_id].dates.add(e.meeting_date)
+    if (val === 10)     countMap[e.student_id].presents++
+    else if (val === 5) countMap[e.student_id].lates++
+    else                countMap[e.student_id].absents++
   }
-  const maxScore = totalMeetings * 10
+  // Cumulative sums for score
+  const scoreMap = {}
+  for (const e of scoreEntries) {
+    scoreMap[e.student_id] = (scoreMap[e.student_id] ?? 0) + Number(e.attendance_value)
+  }
   return students.map(s => {
-    const agg = map[s.studentId] ?? { sum: 0, presents: 0, lates: 0, absents: 0, datesRecorded: new Set() }
-    const pct = maxScore > 0 ? Math.min(100, (agg.sum / maxScore) * 100) : null
+    const c     = countMap[s.studentId] ?? { presents: 0, lates: 0, absents: 0, dates: new Set() }
+    const score = computeAttScore(scoreMap[s.studentId] ?? 0, scoreMeetings)
     return {
       ...s,
-      sum: agg.sum,
-      presents: agg.presents,
-      lates: agg.lates,
-      absents: agg.absents,
-      meetingsRecorded: agg.datesRecorded.size,
-      pct,
-      atRisk: pct !== null && pct <= 40,
+      presents: c.presents,
+      lates: c.lates,
+      absents: c.absents,
+      meetingsRecorded: c.dates.size,
+      pct:       score,
+      atRisk:    score !== null && score <= 40,
+      isWarning: score !== null && score > 40 && score < 70,
     }
   })
 }
 
 export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod = 'midterm' }) {
-  const [period, setPeriod]       = useState(defaultPeriod)
-  const [students, setStudents]   = useState([])
-  const [entries, setEntries]     = useState([])
-  const [settings, setSettings]   = useState(null)
-  const [loading, setLoading]     = useState(false)
-  const [error, setError]         = useState(null)
-  const [selectedIdx, setSelectedIdx] = useState(null)
-  const [searchQuery, setSearchQuery] = useState('')
+  const period = defaultPeriod
+  const isFinal = period === 'final'
+
+  const [students, setStudents]         = useState([])
+  const [entries, setEntries]           = useState([])      // period-only (P/L/A display)
+  const [scoreEntries, setScoreEntries] = useState([])      // cumulative (score calc)
+  const [periodMeetings, setPeriodMeetings] = useState(0)   // period-only count (display)
+  const [scoreMeetings, setScoreMeetings]   = useState(0)   // cumulative count (score calc)
+  const [loading, setLoading]           = useState(false)
+  const [error, setError]               = useState(null)
+  const [selectedIdx, setSelectedIdx]   = useState(null)
+  const [searchQuery, setSearchQuery]   = useState('')
 
   const tableRef = useRef(null)
   const rowRefs  = useRef([])
@@ -64,14 +82,10 @@ export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod 
     let cancelled = false
     setLoading(true)
     setError(null)
-    Promise.all([
-      fetchActiveStudents(classOfferingId),
-      fetchAttendanceSettings(classOfferingId),
-    ])
-      .then(([studs, sets]) => {
+    fetchActiveStudents(classOfferingId)
+      .then(studs => {
         if (cancelled) return
         setStudents(studs)
-        setSettings(sets)
         setSelectedIdx(null)
         setSearchQuery('')
       })
@@ -83,25 +97,51 @@ export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod 
   useEffect(() => {
     if (!classOfferingId) return
     let cancelled = false
-    fetchAttendanceSummaryEntries(classOfferingId, period)
-      .then(data => { if (!cancelled) { setEntries(data); setSelectedIdx(null) } })
+
+    const fetches = isFinal
+      ? Promise.all([
+          fetchAttendanceSummaryEntries(classOfferingId, 'midterm'),
+          fetchDistinctMeetingCount(classOfferingId, 'midterm'),
+          fetchAttendanceSummaryEntries(classOfferingId, 'final'),
+          fetchDistinctMeetingCount(classOfferingId, 'final'),
+        ]).then(([midE, midN, finE, finN]) => ({
+          periodEntries:  finE,
+          periodCount:    finN,
+          allEntries:     [...midE, ...finE],
+          allCount:       midN + finN,
+        }))
+      : Promise.all([
+          fetchAttendanceSummaryEntries(classOfferingId, 'midterm'),
+          fetchDistinctMeetingCount(classOfferingId, 'midterm'),
+        ]).then(([midE, midN]) => ({
+          periodEntries: midE,
+          periodCount:   midN,
+          allEntries:    midE,
+          allCount:      midN,
+        }))
+
+    fetches
+      .then(({ periodEntries, periodCount, allEntries, allCount }) => {
+        if (cancelled) return
+        setEntries(periodEntries)
+        setPeriodMeetings(periodCount)
+        setScoreEntries(allEntries)
+        setScoreMeetings(allCount)
+        setSelectedIdx(null)
+      })
       .catch(() => { if (!cancelled) setError('Failed to load attendance entries.') })
     return () => { cancelled = true }
   }, [classOfferingId, period])
 
-  // Scroll selected row into view on arrow navigation
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
       rowRefs.current[selectedIdx].scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
   }, [selectedIdx])
 
-  const totalMeetings = period === 'midterm'
-    ? (settings?.total_meetings_midterm ?? 0)
-    : (settings?.total_meetings_final ?? 0)
-
-  const summary     = computeSummary(students, entries, totalMeetings)
-  const atRiskCount = summary.filter(r => r.atRisk).length
+  const summary      = computeSummary(students, entries, scoreEntries, scoreMeetings)
+  const atRiskCount  = summary.filter(r => r.atRisk).length
+  const warnCount    = summary.filter(r => r.isWarning).length
 
   const _q = searchQuery.trim().toLowerCase()
   const filteredSummary = _q
@@ -128,32 +168,6 @@ export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod 
 
       {/* ── Controls ── */}
       <div className={styles.controls}>
-        <div className={styles.periodToggle}>
-          {['midterm', 'final'].map(p => (
-            <button
-              key={p}
-              className={`${styles.periodBtn} ${period === p ? styles.periodBtnActive : ''}`}
-              onClick={() => setPeriod(p)}
-            >
-              {p === 'midterm' ? 'Midterm' : 'Final'}
-            </button>
-          ))}
-        </div>
-
-        {totalMeetings > 0 ? (
-          <span className={styles.meetingsBadge}>{totalMeetings} total meetings</span>
-        ) : (
-          <span className={styles.meetingsWarning}>
-            Total meetings not set — configure in Grading Settings
-          </span>
-        )}
-
-        {atRiskCount > 0 && (
-          <span className={styles.atRiskBadge}>{atRiskCount} at risk</span>
-        )}
-
-        <span className={styles.controlSpacer} />
-
         <div className={styles.searchWrap}>
           <input
             type="text"
@@ -167,14 +181,27 @@ export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod 
           )}
         </div>
 
+        <span className={styles.meetingsBadge}>
+          {periodMeetings === 0 ? 'No meetings recorded yet' : `${periodMeetings} meeting${periodMeetings === 1 ? '' : 's'} recorded`}
+        </span>
+
+        {atRiskCount > 0 && (
+          <span className={styles.atRiskBadge}>{atRiskCount} dropped</span>
+        )}
+        {warnCount > 0 && (
+          <span className={styles.warnBadge}>{warnCount} at risk</span>
+        )}
+
+        <span className={styles.controlSpacer} />
+
         <span className={styles.legendItem}>
-          <span className={styles.legendDot} style={{ background: '#15803d' }} />P = Present (10)
+          <span className={styles.legendDot} style={{ background: '#15803d' }} />P = Present
         </span>
         <span className={styles.legendItem}>
-          <span className={styles.legendDot} style={{ background: '#d97706' }} />L = Late (5)
+          <span className={styles.legendDot} style={{ background: '#d97706' }} />L = Late (−5)
         </span>
         <span className={styles.legendItem}>
-          <span className={styles.legendDot} style={{ background: '#b91c1c' }} />A = Absent (0)
+          <span className={styles.legendDot} style={{ background: '#b91c1c' }} />A = Absent (−10)
         </span>
       </div>
 
@@ -212,7 +239,7 @@ export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod 
               <span className={styles.colL}>L</span>
               <span className={styles.colA}>A</span>
               <span className={styles.colMeetings}>Meetings</span>
-              <span className={styles.colPct}>Att. %</span>
+              <span className={styles.colPct}>Score</span>
               <span className={styles.colStatus}>Status</span>
               <span className={styles.colHint}>↑↓</span>
             </div>
@@ -223,7 +250,7 @@ export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod 
                 <div
                   key={s.studentId}
                   ref={el => { rowRefs.current[i] = el }}
-                  className={`${styles.row} ${s.atRisk ? styles.rowAtRisk : ''} ${isSelected ? styles.rowSelected : ''}`}
+                  className={`${styles.row} ${s.atRisk ? styles.rowAtRisk : s.isWarning ? styles.rowWarning : ''} ${isSelected ? styles.rowSelected : ''}`}
                   onClick={() => { setSelectedIdx(i); tableRef.current?.focus() }}
                 >
                   <span className={styles.colIdx}>
@@ -253,14 +280,16 @@ export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod 
                     {s.pct === null ? (
                       <span className={styles.pctNa}>—</span>
                     ) : (
-                      <span className={`${styles.pctValue} ${s.atRisk ? styles.pctAtRisk : ''}`}>
-                        {s.pct.toFixed(1)}%
+                      <span className={`${styles.pctValue} ${s.atRisk ? styles.pctAtRisk : s.isWarning ? styles.pctWarn : ''}`}>
+                        {s.pct.toFixed(1)}
                       </span>
                     )}
                   </span>
                   <span className={styles.colStatus}>
                     {s.atRisk ? (
-                      <span className={styles.badgeAtRisk}>At Risk</span>
+                      <span className={styles.badgeAtRisk}>DRP</span>
+                    ) : s.isWarning ? (
+                      <span className={styles.badgeWarn}>Warn</span>
                     ) : s.pct !== null ? (
                       <span className={styles.badgeOk}>OK</span>
                     ) : (

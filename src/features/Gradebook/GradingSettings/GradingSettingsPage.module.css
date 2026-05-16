@@ -1,0 +1,359 @@
+/* ── Page ───────────────────────────────────────────────────── */
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: #f8fafc;
+}
+
+/* ── Top bar ────────────────────────────────────────────────── */
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #f1f3f6;
+  background: #ffffff;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.topBarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.topBarRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.topBarLabel {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ── Class type toggle ──────────────────────────────────────── */
+.typeToggle {
+  display: flex;
+  border: 1px solid #e5e7eb;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.typeBtn {
+  padding: 6px 18px;
+  border: none;
+  background: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: background 0.13s, color 0.13s;
+}
+.typeBtn + .typeBtn { border-left: 1px solid #e5e7eb; }
+.typeBtn:hover:not(:disabled) { background: #f9fafb; color: #374151; }
+.typeBtn:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.typeBtnActive { background: #1e3a8a; color: #ffffff; }
+.typeBtnActive:hover:not(:disabled) { background: #163172; }
+
+.lockedBadge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 20px;
+  padding: 3px 10px;
+}
+
+/* ── Save / status ──────────────────────────────────────────── */
+.saveBtn {
+  padding: 7px 22px;
+  background: #1e3a8a;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.saveBtn:hover:not(:disabled) { background: #163172; }
+.saveBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.savedChip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 20px;
+  padding: 3px 12px;
+  white-space: nowrap;
+}
+
+.errorChip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  padding: 5px 12px;
+  max-width: 300px;
+}
+
+/* ── Migration banner ───────────────────────────────────────── */
+.migrationBanner {
+  margin: 12px 20px 0;
+  padding: 10px 14px;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  color: #92400e;
+  line-height: 1.5;
+  flex-shrink: 0;
+}
+
+/* ── Two-column body ────────────────────────────────────────── */
+.body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 16px 20px 24px;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 640px) {
+  .body { grid-template-columns: 1fr; }
+}
+
+/* ── Panel card ─────────────────────────────────────────────── */
+.panel {
+  background: #ffffff;
+  border: 1px solid #e5e9ef;
+  border-radius: 10px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panelDisabled { opacity: 0.55; pointer-events: none; }
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panelTitle {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #374151;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.migrationChip {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 20px;
+  padding: 2px 8px;
+}
+
+/* ── Total chip ─────────────────────────────────────────────── */
+.totalChip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 20px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.totalChipOk    { color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.totalChipOver  { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
+.totalChipUnder { color: #374151; background: #f3f4f6; border: 1px solid #e5e7eb; }
+
+/* ── Weight list ────────────────────────────────────────────── */
+.weightList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weightRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.compLabel {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #374151;
+  flex: 1;
+}
+
+.weightInputWrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.weightInput {
+  width: 68px;
+  padding: 6px 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  font-weight: 600;
+  color: #111827;
+  background: #f9fafb;
+  outline: none;
+  text-align: center;
+  transition: border-color 0.13s, background 0.13s;
+}
+.weightInput:focus { border-color: #1e3a8a; background: #ffffff; }
+
+.inputLocked { background: #f3f4f6 !important; color: #9ca3af !important; cursor: not-allowed; }
+
+.pctSign {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+/* ── Progress bar ───────────────────────────────────────────── */
+.progressWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.progressTrack {
+  height: 6px;
+  background: #f3f4f6;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.2s ease, background 0.2s;
+}
+
+.progressLabel {
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+.progressOk    { color: #15803d; }
+.progressOver  { color: #b91c1c; }
+.progressUnder { color: #6b7280; }
+
+/* ── Max Scores ─────────────────────────────────────────────── */
+.maxGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.maxGroupLabel {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.maxRow {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.maxItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.maxItemLabel {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.maxInput {
+  width: 58px;
+  padding: 6px 4px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  font-weight: 600;
+  color: #111827;
+  background: #f9fafb;
+  outline: none;
+  text-align: center;
+  transition: border-color 0.13s, background 0.13s;
+}
+.maxInput:focus { border-color: #1e3a8a; background: #ffffff; }
+
+.singleList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.singleRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ── Loading skeleton ───────────────────────────────────────── */
+.loadingWrap {
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeletonRow {
+  height: 40px;
+  background: linear-gradient(90deg, #f4f5f7 25%, #ebedf0 50%, #f4f5f7 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 7px;
+}
+
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

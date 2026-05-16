@@ -1,0 +1,272 @@
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { lookupEquivalent } from '../utils/gradeCompute'
+import { fetchActiveStudents, fetchFinalGradeData } from './services/finalGradeViewService'
+import styles from './FinalGradeViewPage.module.css'
+
+function fullName(s) {
+  const mid = s.middleName ? ` ${s.middleName[0]}.` : ''
+  return `${s.lastName}, ${s.firstName}${mid}`.toUpperCase()
+}
+
+function gradeColor(g) {
+  if (g >= 85) return '#15803d'
+  if (g >= 74) return '#d97706'
+  return '#b91c1c'
+}
+
+function SkeletonRows({ count = 5 }) {
+  return Array.from({ length: count }).map((_, i) => (
+    <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.18 }} />
+  ))
+}
+
+function computeStudentFinalGrade(midRow, finRow) {
+  const midGrade = midRow?.term_grade_numeric !== null && midRow?.term_grade_numeric !== undefined
+    ? Number(midRow.term_grade_numeric)
+    : null
+  const finGrade = finRow?.term_grade_numeric !== null && finRow?.term_grade_numeric !== undefined
+    ? Number(finRow.term_grade_numeric)
+    : null
+
+  const isDropped = midRow?.term_grade_label === 'FA' || midRow?.term_grade_label === 'DRP'
+    || finRow?.term_grade_label === 'FA' || finRow?.term_grade_label === 'DRP'
+
+  if (isDropped) {
+    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'DROPPED' }
+  }
+
+  if (midGrade === null || finGrade === null) {
+    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'INC' }
+  }
+
+  const finalPoints = midGrade * 0.5 + finGrade * 0.5
+  const equivalent  = lookupEquivalent(finalPoints)
+  const remarks     = equivalent >= 5.00 ? 'FAILED' : 'PASSED'
+
+  return { midGrade, finGrade, finalPoints, equivalent, remarks }
+}
+
+function RemarksBadge({ remarks }) {
+  if (remarks === 'PASSED')  return <span className={styles.remarksPassed}>PASSED</span>
+  if (remarks === 'FAILED')  return <span className={styles.remarksFailed}>FAILED</span>
+  if (remarks === 'DROPPED') return <span className={styles.remarksDrp}>DRP</span>
+  return <span className={styles.remarksInc}>INC</span>
+}
+
+const GRID_COLS = '32px 108px 1fr 88px 88px 96px 72px 90px'
+
+export default function FinalGradeViewPage({ classOfferingId }) {
+  const [students, setStudents]       = useState([])
+  const [midMap, setMidMap]           = useState({})
+  const [finMap, setFinMap]           = useState({})
+  const [loading, setLoading]         = useState(false)
+  const [error, setError]             = useState(null)
+  const [selectedIdx, setSelectedIdx] = useState(null)
+  const [searchQuery, setSearchQuery] = useState('')
+
+  const gridRef     = useRef(null)
+  const rowRefs     = useRef([])
+  const filteredRef = useRef([])
+
+  useEffect(() => {
+    if (!classOfferingId) { setStudents([]); setMidMap({}); setFinMap({}); return }
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    Promise.all([
+      fetchActiveStudents(classOfferingId),
+      fetchFinalGradeData(classOfferingId),
+    ])
+      .then(([studs, { midterm, final: fin }]) => {
+        if (cancelled) return
+        setStudents(studs)
+        const mm = {}
+        midterm.forEach(r => { mm[r.student_id] = r })
+        const fm = {}
+        fin.forEach(r => { fm[r.student_id] = r })
+        setMidMap(mm)
+        setFinMap(fm)
+        setSelectedIdx(null)
+      })
+      .catch(() => { if (!cancelled) setError('Failed to load grade data.') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [classOfferingId])
+
+  useEffect(() => {
+    if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
+      rowRefs.current[selectedIdx].scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [selectedIdx])
+
+  const _q = searchQuery.trim().toLowerCase()
+  const filteredStudents = _q
+    ? students.filter(s => {
+        const name = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ').toLowerCase()
+        return name.includes(_q) || (s.studentNumber ?? '').toLowerCase().includes(_q)
+      })
+    : students
+  filteredRef.current = filteredStudents
+
+  const handleKeyDown = useCallback((e) => {
+    const list = filteredRef.current
+    if (list.length === 0) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIdx(prev => prev === null ? 0 : Math.min(prev + 1, list.length - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(prev => prev === null ? 0 : Math.max(prev - 1, 0)) }
+  }, [])
+
+  const allGrades = students.map(s => computeStudentFinalGrade(midMap[s.studentId], finMap[s.studentId]))
+  const counts = allGrades.reduce((acc, g) => {
+    acc[g.remarks] = (acc[g.remarks] ?? 0) + 1
+    return acc
+  }, {})
+
+  if (!classOfferingId) return null
+
+  return (
+    <div className={styles.viewer}>
+
+      {/* ── Controls ── */}
+      <div className={styles.controls}>
+        <span className={styles.pageLabel}>Final Grade</span>
+        <span className={styles.controlSpacer} />
+        <div className={styles.searchWrap}>
+          <input
+            type="text"
+            className={styles.searchInput}
+            placeholder="Search student…"
+            value={searchQuery}
+            onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
+          />
+          {searchQuery && (
+            <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Grid ── */}
+      <div
+        ref={gridRef}
+        className={styles.gridWrap}
+        tabIndex={0}
+        onKeyDown={handleKeyDown}
+        onClick={() => gridRef.current?.focus()}
+      >
+        {loading ? (
+          <SkeletonRows count={6} />
+        ) : error ? (
+          <div className={styles.emptyState}>
+            <span className={styles.emptyTitle}>Failed to load</span>
+            <span className={styles.emptyMsg}>{error}</span>
+          </div>
+        ) : students.length === 0 ? (
+          <div className={styles.emptyState}>
+            <span className={styles.emptyTitle}>No students enrolled</span>
+            <span className={styles.emptyMsg}>Import or add students in the Class Roster first.</span>
+          </div>
+        ) : (
+          <>
+            {/* Header */}
+            <div className={styles.tableHead} style={{ gridTemplateColumns: GRID_COLS }}>
+              <span>#</span>
+              <span>Student No.</span>
+              <span>Full Name</span>
+              <span className={styles.centerHead}>Midterm<br />Grade</span>
+              <span className={styles.centerHead}>Final Term<br />Grade</span>
+              <span className={styles.centerHead}>Final<br />Points</span>
+              <span className={styles.centerHead}>Equiv.</span>
+              <span className={styles.centerHead}>Remarks</span>
+            </div>
+
+            {filteredStudents.map((s, i) => {
+              const isSelected = selectedIdx === i
+              const g = computeStudentFinalGrade(midMap[s.studentId], finMap[s.studentId])
+
+              return (
+                <div
+                  key={s.studentId}
+                  ref={el => { rowRefs.current[i] = el }}
+                  className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
+                  style={{ gridTemplateColumns: GRID_COLS }}
+                  onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
+                >
+                  <span className={styles.colIdx}>
+                    <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>{i + 1}</span>
+                  </span>
+                  <span className={styles.studentNo}>{s.studentNumber}</span>
+                  <span className={styles.studentName}>{fullName(s)}</span>
+
+                  <div className={styles.gradeCell}>
+                    {g.midGrade !== null
+                      ? <span className={styles.gradeValue} style={{ color: gradeColor(g.midGrade) }}>{g.midGrade.toFixed(2)}</span>
+                      : <span className={styles.dash}>—</span>}
+                  </div>
+
+                  <div className={styles.gradeCell}>
+                    {g.finGrade !== null
+                      ? <span className={styles.gradeValue} style={{ color: gradeColor(g.finGrade) }}>{g.finGrade.toFixed(2)}</span>
+                      : <span className={styles.dash}>—</span>}
+                  </div>
+
+                  <div className={styles.finalPointsCell}>
+                    {g.finalPoints !== null
+                      ? <span className={styles.finalPointsValue}>{g.finalPoints.toFixed(2)}</span>
+                      : <span className={styles.dash}>—</span>}
+                  </div>
+
+                  <div className={styles.equivCell}>
+                    {g.equivalent !== null
+                      ? (
+                        <span
+                          className={styles.equivValue}
+                          style={{ color: g.equivalent >= 5.00 ? '#b91c1c' : g.equivalent <= 1.75 ? '#15803d' : '#374151' }}
+                        >
+                          {g.equivalent.toFixed(2)}
+                        </span>
+                      )
+                      : <span className={styles.dash}>—</span>}
+                  </div>
+
+                  <div className={styles.remarksCell}>
+                    <RemarksBadge remarks={g.remarks} />
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* ── Summary footer ── */}
+            <div className={styles.summaryFooter}>
+              {counts.PASSED  > 0 && (
+                <span className={styles.summaryItem}>
+                  <span className={styles.summaryLabel}>Passed</span>
+                  <span className={styles.summaryCount} style={{ color: '#15803d' }}>{counts.PASSED}</span>
+                </span>
+              )}
+              {counts.FAILED  > 0 && (
+                <span className={styles.summaryItem}>
+                  <span className={styles.summaryLabel}>Failed</span>
+                  <span className={styles.summaryCount} style={{ color: '#b91c1c' }}>{counts.FAILED}</span>
+                </span>
+              )}
+              {counts.INC  > 0 && (
+                <span className={styles.summaryItem}>
+                  <span className={styles.summaryLabel}>INC</span>
+                  <span className={styles.summaryCount} style={{ color: '#6b7280' }}>{counts.INC}</span>
+                </span>
+              )}
+              {counts.DROPPED  > 0 && (
+                <span className={styles.summaryItem}>
+                  <span className={styles.summaryLabel}>DRP</span>
+                  <span className={styles.summaryCount} style={{ color: '#92400e' }}>{counts.DROPPED}</span>
+                </span>
+              )}
+              <span className={styles.summaryTotal}>
+                {searchQuery ? `${filteredStudents.length} of ${students.length} students` : `${students.length} students`}
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
