@@ -5,6 +5,7 @@ import {
   fetchDistinctMeetingCount,
   fetchSavedMeetingDates,
   saveAttendanceForMeeting,
+  deleteAttendanceForMeeting,
 } from '../services/attendanceService'
 import styles from './AttendanceEncoderGrid.module.css'
 
@@ -48,6 +49,9 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
   const [datesRefreshKey, setDatesRefreshKey] = useState(0)
   const [searchQuery, setSearchQuery]   = useState('')
   const [filterValue, setFilterValue]   = useState(null)
+  const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const [deleting, setDeleting]           = useState(false)
+  const [newConfirm, setNewConfirm]       = useState(false)
 
   const gridRef = useRef(null)
   const rowRefs = useRef([])
@@ -81,7 +85,12 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
   useEffect(() => {
     if (!classOfferingId) { setSavedDates([]); return }
     fetchSavedMeetingDates(classOfferingId, period)
-      .then(dates => setSavedDates(dates))
+      .then(dates => {
+        setSavedDates(dates)
+        if (dates.length > 0) {
+          setMeetingDate(prev => dates.some(d => d.date === prev) ? prev : dates[dates.length - 1].date)
+        }
+      })
       .catch(() => {})
   }, [classOfferingId, period, datesRefreshKey])
 
@@ -123,9 +132,11 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
   useEffect(() => { latestStudents.current = students }, [students])
   useEffect(() => { latestMeetingNumber.current = meetingNumber }, [meetingNumber])
 
-  // Clear pending auto-save when date or period changes
+  // Clear pending auto-save and confirms when date or period changes
   useEffect(() => {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+    setDeleteConfirm(false)
+    setNewConfirm(false)
   }, [meetingDate, period])
 
   // Cleanup timer on unmount
@@ -204,6 +215,60 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
       }
     }
   }, [selectedIdx, attendanceMap])
+
+  async function handleDeleteMeeting() {
+    if (!classOfferingId || deleting) return
+    setDeleting(true)
+    setError(null)
+    try {
+      await deleteAttendanceForMeeting(classOfferingId, meetingDate, period)
+      setDeleteConfirm(false)
+      setDatesRefreshKey(k => k + 1)
+      setMeetingDate(TODAY)
+    } catch (e) {
+      setError(`Delete failed: ${e.message}`)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  async function handleNewConfirm() {
+    if (!classOfferingId || latestStudents.current.length === 0) {
+      setMeetingDate(TODAY)
+      setNewConfirm(false)
+      return
+    }
+    const alreadySaved = savedDates.some(d => d.date === TODAY)
+    if (alreadySaved) {
+      setMeetingDate(TODAY)
+      setNewConfirm(false)
+      return
+    }
+    try {
+      const count = await fetchDistinctMeetingCount(classOfferingId, period)
+      const newMeetingNumber = count + 1
+      const entries = latestStudents.current.map(s => ({
+        studentId: s.studentId,
+        attendanceValue: ATT_VALUES.P,
+      }))
+      await saveAttendanceForMeeting({
+        classOfferingId,
+        meetingDate: TODAY,
+        period,
+        meetingNumber: newMeetingNumber,
+        entries,
+        createdBy: userId,
+      })
+      setDatesRefreshKey(k => k + 1)
+    } catch (e) {
+      setError(`Failed to create meeting: ${e.message}`)
+    } finally {
+      setMeetingDate(TODAY)
+      setNewConfirm(false)
+    }
+  }
+
+  const isSavedMeeting = savedDates.some(d => d.date === meetingDate)
 
   const _q = searchQuery.trim().toLowerCase()
   const filteredStudents = students.filter(s => {
@@ -289,7 +354,6 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
         </div>
 
         {error && <span className={styles.errorChip}>{error}</span>}
-        {autoSaving && <span className={styles.autoSavingChip}>Saving…</span>}
       </div>
 
       {/* ── Saved meeting dates ── */}
@@ -305,19 +369,67 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
               <button
                 key={date}
                 className={`${styles.dateChip} ${date === meetingDate ? styles.dateChipActive : ''}`}
-                onClick={() => setMeetingDate(date)}
+                onClick={() => { setMeetingDate(date); setNewConfirm(false); setDeleteConfirm(false) }}
                 title={date}
               >
                 <span className={styles.dateChipNum}>M{meetingNumber}</span>
                 <span className={styles.dateChipDate}>{formatDateShort(date)}</span>
               </button>
             ))}
+            {!newConfirm ? (
+              <button
+                className={`${styles.dateChip} ${!savedDates.some(d => d.date === meetingDate) ? styles.dateChipNew : styles.dateChipAddNew}`}
+                onClick={() => { setNewConfirm(true); setDeleteConfirm(false) }}
+                title="New meeting (today)"
+              >
+                + New
+              </button>
+            ) : (
+              <div className={styles.newConfirmGroup}>
+                <span className={styles.newConfirmLabel}>New meeting?</span>
+                <button
+                  className={styles.deleteCancelBtn}
+                  onClick={() => setNewConfirm(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className={styles.newConfirmBtn}
+                  onClick={handleNewConfirm}
+                >
+                  Confirm
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {isSavedMeeting && !deleteConfirm && (
+          <button
+            className={styles.deleteBtn}
+            onClick={() => setDeleteConfirm(true)}
+            disabled={deleting || autoSaving}
+          >
+            Delete Meeting
+          </button>
+        )}
+
+        {isSavedMeeting && deleteConfirm && (
+          <div className={styles.deleteConfirmGroup}>
+            <span className={styles.deleteConfirmLabel}>Delete this meeting?</span>
             <button
-              className={`${styles.dateChip} ${!savedDates.some(d => d.date === meetingDate) ? styles.dateChipNew : styles.dateChipAddNew}`}
-              onClick={() => setMeetingDate(TODAY)}
-              title="New meeting (today)"
+              className={styles.deleteCancelBtn}
+              onClick={() => setDeleteConfirm(false)}
+              disabled={deleting}
             >
-              + New
+              Cancel
+            </button>
+            <button
+              className={styles.deleteConfirmBtn}
+              onClick={handleDeleteMeeting}
+              disabled={deleting}
+            >
+              {deleting ? 'Deleting…' : 'Yes, Delete'}
             </button>
           </div>
         )}

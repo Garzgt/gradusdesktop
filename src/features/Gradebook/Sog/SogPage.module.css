@@ -1,0 +1,298 @@
+/* ── Viewer container ────────────────────────────────────────── */
+.viewer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Controls bar ───────────────────────────────────────────── */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #f1f3f6;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.pageLabel {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #374151;
+  letter-spacing: 0.01em;
+}
+
+.controlSpacer { flex: 1; min-width: 8px; }
+
+/* ── Period toggle ──────────────────────────────────────────── */
+.periodToggle {
+  display: flex;
+  border: 1px solid #e5e7eb;
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.periodBtn {
+  padding: 5px 14px;
+  border: none;
+  background: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: background 0.13s, color 0.13s;
+}
+.periodBtn + .periodBtn { border-left: 1px solid #e5e7eb; }
+.periodBtn:hover { background: #f9fafb; color: #374151; }
+
+.periodBtnActive { background: #1e3a8a; color: #ffffff; }
+.periodBtnActive:hover { background: #163172; }
+
+/* ── Search ─────────────────────────────────────────────────── */
+.searchWrap { position: relative; display: flex; align-items: center; flex-shrink: 0; }
+
+.searchInput {
+  padding: 5px 24px 5px 9px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-family: inherit;
+  color: #111827;
+  background: #f9fafb;
+  outline: none;
+  width: 210px;
+  transition: border-color 0.13s, background 0.13s;
+}
+.searchInput:focus { border-color: #9ca3af; background: #ffffff; }
+.searchInput::placeholder { color: #b0b7c3; }
+
+.searchClear {
+  position: absolute; right: 7px;
+  background: none; border: none; cursor: pointer;
+  color: #9ca3af; font-size: 1rem; line-height: 1; padding: 0;
+  display: flex; align-items: center; transition: color 0.13s;
+}
+.searchClear:hover { color: #374151; }
+
+/* ── Grid wrapper ───────────────────────────────────────────── */
+.gridWrap {
+  overflow-y: auto;
+  overflow-x: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  scrollbar-gutter: stable;
+}
+
+/* ── Table head ─────────────────────────────────────────────── */
+.tableHead {
+  display: grid;
+  align-items: center;
+  padding: 7px 16px;
+  background: #f9fafb;
+  border-bottom: 1px solid #f1f3f6;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: max-content;
+  width: 100%;
+}
+
+.tableHead > span {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  line-height: 1.4;
+}
+
+.centerHead { text-align: center; }
+
+/* ── Row ────────────────────────────────────────────────────── */
+.row {
+  display: grid;
+  align-items: center;
+  padding: 6px 16px;
+  border-bottom: 1px solid #f3f4f6;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.1s;
+  min-width: max-content;
+  width: 100%;
+}
+.row:last-of-type { border-bottom: none; }
+.row:hover { background: #f8faff; }
+
+.rowSelected {
+  background: #dbeafe !important;
+  border-bottom-color: #bfdbfe !important;
+  border-left: 3px solid #1e3a8a;
+  padding-left: 13px;
+}
+.rowSelected:hover { background: #dbeafe !important; }
+
+/* ── Index badge ────────────────────────────────────────────── */
+.colIdx { display: flex; align-items: center; }
+
+.idxBadge {
+  width: 22px; height: 22px; border-radius: 6px;
+  background: #f3f4f6; color: #9ca3af;
+  font-size: 0.65rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; transition: background 0.1s, color 0.1s;
+}
+.idxBadgeSelected { background: #1e3a8a; color: #ffffff; }
+
+/* ── Student info ───────────────────────────────────────────── */
+.studentNo {
+  font-size: 0.73rem; font-weight: 600; color: #374151;
+  letter-spacing: 0.03em; font-variant-numeric: tabular-nums;
+  display: flex; align-items: center;
+}
+
+.studentName {
+  font-size: 0.78rem; font-weight: 500; color: #111827;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center;
+}
+
+/* ── Attendance P/A/L cells ─────────────────────────────────── */
+.attCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.attP { color: #15803d; }
+.attA { color: #b91c1c; }
+.attL { color: #d97706; }
+
+/* ── Generic numeric cell ───────────────────────────────────── */
+.numCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #374151;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Att% color states ──────────────────────────────────────── */
+.attPctOk     { font-weight: 600; color: #374151; }
+.attPctWarn   { font-weight: 600; color: #d97706; }
+.attPctDanger { font-weight: 700; color: #b91c1c; }
+
+/* ── Grade & equiv values ───────────────────────────────────── */
+.gradeVal {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
+
+.equivVal {
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash { color: #d1d5db; font-size: 0.82rem; }
+
+/* ── Remarks cell & badges ──────────────────────────────────── */
+.remarksCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.remarksPassed {
+  font-size: 0.68rem; font-weight: 700;
+  color: #15803d; background: #f0fdf4;
+  border: 1px solid #bbf7d0; border-radius: 20px;
+  padding: 2px 9px; white-space: nowrap;
+}
+
+.remarksFailed {
+  font-size: 0.68rem; font-weight: 700;
+  color: #b91c1c; background: #fef2f2;
+  border: 1px solid #fecaca; border-radius: 20px;
+  padding: 2px 9px; white-space: nowrap;
+}
+
+.remarksDrp {
+  font-size: 0.68rem; font-weight: 700;
+  color: #92400e; background: #fef3c7;
+  border: 1px solid #fde68a; border-radius: 20px;
+  padding: 2px 9px; white-space: nowrap;
+}
+
+.remarksInc {
+  font-size: 0.68rem; font-weight: 700;
+  color: #374151; background: #f3f4f6;
+  border: 1px solid #e5e7eb; border-radius: 20px;
+  padding: 2px 9px; white-space: nowrap;
+}
+
+/* ── Summary footer ─────────────────────────────────────────── */
+.summaryFooter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-top: 1px solid #f1f3f6;
+  background: #f9fafb;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.summaryItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.summaryLabel {
+  font-size: 0.7rem;
+  color: #9ca3af;
+  font-weight: 500;
+}
+
+.summaryCount {
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryTotal { margin-left: auto; font-size: 0.7rem; color: #9ca3af; font-weight: 600; }
+
+/* ── Empty state ────────────────────────────────────────────── */
+.emptyState {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; flex: 1; padding: 48px 16px; gap: 8px;
+}
+.emptyTitle { font-size: 0.85rem; font-weight: 600; color: #6b7280; }
+.emptyMsg   { font-size: 0.78rem; color: #9ca3af; text-align: center; max-width: 280px; line-height: 1.5; }
+
+/* ── Skeleton ───────────────────────────────────────────────── */
+.skeletonRow {
+  height: 44px;
+  background: linear-gradient(90deg, #f4f5f7 25%, #ebedf0 50%, #f4f5f7 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

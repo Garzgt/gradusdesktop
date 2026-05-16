@@ -7,6 +7,7 @@ import ComponentScoresPage from './ComponentScores/ComponentScoresPage'
 import MidtermComputationPage from './MidtermComputation/MidtermComputationPage'
 import FinalTermComputationPage from './FinalTermComputation/FinalTermComputationPage'
 import FinalGradeViewPage from './FinalGradeView/FinalGradeViewPage'
+import SogPage from './Sog/SogPage'
 import styles from './GradebookPage.module.css'
 
 const IconGradebook = () => (
@@ -23,6 +24,7 @@ const SUB_TABS = [
   { key: 'midterm',     label: 'Midterm'     },
   { key: 'final-term',  label: 'Final Term'  },
   { key: 'final-grade', label: 'Final Grade' },
+  { key: 'sog',         label: 'SOG'         },
 ]
 
 function SkeletonRows({ count = 5 }) {
@@ -204,6 +206,12 @@ export default function GradebookPage({ selectedAssignment }) {
               )}
               {subTab === 'final-grade' && (
                 <FinalGradeViewPage
+                  key={activeOfferingId}
+                  classOfferingId={activeOfferingId}
+                />
+              )}
+              {subTab === 'sog' && (
+                <SogPage
                   key={activeOfferingId}
                   classOfferingId={activeOfferingId}
                 />

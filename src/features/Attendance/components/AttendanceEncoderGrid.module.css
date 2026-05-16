@@ -199,6 +199,105 @@
   flex-shrink: 0;
 }
 
+/* ── Delete meeting button ──────────────────────────────────── */
+.deleteBtn {
+  padding: 5px 13px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  font-size: 0.73rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: border-color 0.13s, color 0.13s, background 0.13s;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.deleteBtn:hover:not(:disabled) { border-color: #6b7280; color: #374151; background: #f3f4f6; }
+.deleteBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.newConfirmGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.newConfirmLabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  white-space: nowrap;
+}
+
+.newConfirmBtn {
+  padding: 3px 12px;
+  border: 1px solid #1e3a8a;
+  border-radius: 5px;
+  background: #1e3a8a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: inherit;
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 0.13s, border-color 0.13s;
+}
+.newConfirmBtn:hover { background: #163172; border-color: #163172; }
+
+.deleteConfirmGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.deleteConfirmLabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #92400e;
+  white-space: nowrap;
+}
+
+.deleteCancelBtn {
+  padding: 3px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  background: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+  transition: border-color 0.13s, color 0.13s;
+}
+.deleteCancelBtn:hover:not(:disabled) { border-color: #9ca3af; color: #374151; }
+.deleteCancelBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.deleteConfirmBtn {
+  padding: 3px 12px;
+  border: 1px solid #f59e0b;
+  border-radius: 5px;
+  background: #d97706;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: inherit;
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 0.13s, border-color 0.13s;
+}
+.deleteConfirmBtn:hover:not(:disabled) { background: #b45309; border-color: #b45309; }
+.deleteConfirmBtn:disabled { opacity: 0.55; cursor: not-allowed; }
+
 /* ── Save button ────────────────────────────────────────────── */
 .saveBtn {
   padding: 6px 16px;
@@ -379,7 +478,7 @@
 .colIdx  { display: flex; align-items: center; }
 .colNum  { display: flex; align-items: center; }
 .colName { display: flex; align-items: center; min-width: 0; }
-.colAtt  { display: flex; align-items: center; }
+.colAtt  { display: flex; align-items: center; justify-content: center; }
 
 .idxBadge {
   width: 22px;

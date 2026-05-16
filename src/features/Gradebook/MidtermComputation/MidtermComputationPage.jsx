@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { lookupEquivalent } from '../utils/gradeCompute'
 import { fetchActiveStudents, fetchMidtermBreakdown } from './services/midtermComputationService'
+import { exportGradesheet } from '../FinalGradeView/services/exportService'
 import styles from './MidtermComputationPage.module.css'
 
 function fullName(s) {
@@ -33,6 +34,7 @@ export default function MidtermComputationPage({ classOfferingId, settings }) {
   const [error, setError]             = useState(null)
   const [selectedIdx, setSelectedIdx] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [exporting, setExporting]     = useState(false)
 
   const gridRef     = useRef(null)
   const rowRefs     = useRef([])
@@ -96,6 +98,18 @@ export default function MidtermComputationPage({ classOfferingId, settings }) {
       <div className={styles.controls}>
         <span className={styles.pageLabel}>Midterm Grade Breakdown</span>
         <span className={styles.controlSpacer} />
+        <button
+          className={styles.exportBtn}
+          disabled={exporting || loading || students.length === 0}
+          onClick={async () => {
+            setExporting(true)
+            try { await exportGradesheet(classOfferingId, 'midterm') }
+            catch (e) { setError(`Export failed: ${e.message}`) }
+            finally { setExporting(false) }
+          }}
+        >
+          {exporting ? 'Exporting…' : 'Export Excel'}
+        </button>
         <div className={styles.searchWrap}>
           <input
             type="text"

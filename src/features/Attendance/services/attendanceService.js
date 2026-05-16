@@ -100,6 +100,16 @@ export async function fetchDistinctMeetingCount(classOfferingId, period) {
   return dates.length
 }
 
+export async function deleteAttendanceForMeeting(classOfferingId, meetingDate, period) {
+  const { error } = await supabase
+    .from('grade_attendance_entries')
+    .delete()
+    .eq('class_offering_id', classOfferingId)
+    .eq('meeting_date', meetingDate)
+    .eq('period', period)
+  if (error) throw error
+}
+
 export async function fetchAttendanceSummaryEntries(classOfferingId, period) {
   const { data, error } = await supabase
     .from('grade_attendance_entries')

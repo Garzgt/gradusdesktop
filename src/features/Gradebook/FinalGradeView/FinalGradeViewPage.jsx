@@ -46,7 +46,7 @@ function computeStudentFinalGrade(midRow, finRow) {
   }
 
   const finalPoints = midGrade * 0.5 + finGrade * 0.5
-  const equivalent  = lookupEquivalent(finalPoints)
+  const equivalent  = lookupEquivalent(Math.round(finalPoints))
   const remarks     = equivalent >= 5.00 ? 'FAILED' : 'PASSED'
 
   return { midGrade, finGrade, finalPoints, equivalent, remarks }

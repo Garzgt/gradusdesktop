@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import * as XLSX from 'xlsx'
 import { useAuthSession } from '@/hooks/useAuthSession'
+import { supabase } from '@/config/supabase'
 import { fetchSectionsForProgram, ensureClassOffering, importClasslist } from './services/classRosterService'
 import styles from './ClasslistImportModal.module.css'
 
@@ -119,6 +120,20 @@ export default function ClasslistImportModal({ selectedAssignment, existingOffer
         programId:  selectedAssignment.program_id,
         sectionId,
       })
+
+      // Save original .xlsx as template for grade export
+      try {
+        const arrayBuffer = await file.arrayBuffer()
+        await supabase.storage
+          .from('class-templates')
+          .upload(`${offeringId}/template.xlsx`, arrayBuffer, {
+            contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            upsert: true,
+          })
+      } catch (uploadErr) {
+        console.warn('Template upload failed (export may not work):', uploadErr)
+      }
+
       const res = await importClasslist({
         classOfferingId:   offeringId,
         students:          parsed.students,

@@ -144,7 +144,7 @@ function buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period) {
     major_exam_transmuted: eEquiv,
     major_exam_weighted:   eWt,
     term_grade_numeric:    termGrade,
-    term_grade_label:      att <= 40 ? 'FA' : 'NORMAL',
+    term_grade_label:      att <= 40 ? (period === 'midterm' ? 'DRP' : 'FA') : 'NORMAL',
     status: 'draft',
   }
 }
@@ -455,11 +455,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
             <div className={styles.maxRow} style={{ gridTemplateColumns: gridCols }}>
               {/* Label spans # + Student No + Full Name columns */}
               <span className={styles.maxRowLabel} style={{ gridColumn: '1 / 4' }}>
-                <span className={styles.maxRowTag}>Max Score</span>
                 {maxSaved && <span className={styles.maxSavedChip}>✓ Saved</span>}
-                {!maxSaved && settings && !settings.isLocked && (
-                  <span className={styles.maxRowHint}>type & press Enter to save</span>
-                )}
               </span>
 
               {QUIZ_KEYS.map((_, i) => (
@@ -473,6 +469,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     disabled={!settings}
                     readOnly={settings?.isLocked}
                     onChange={e => setLocalMaxes(prev => ({ ...prev, [`q${i+1}`]: e.target.value === '' ? 0 : Number(e.target.value) }))}
+                    onBlur={handleMaxSave}
                     onClick={e => e.stopPropagation()}
                     onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
                   />
@@ -490,6 +487,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     disabled={!settings}
                     readOnly={settings?.isLocked}
                     onChange={e => setLocalMaxes(prev => ({ ...prev, [`a${i+1}`]: e.target.value === '' ? 0 : Number(e.target.value) }))}
+                    onBlur={handleMaxSave}
                     onClick={e => e.stopPropagation()}
                     onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
                   />
@@ -510,6 +508,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   disabled={!settings}
                   readOnly={settings?.isLocked}
                   onChange={e => setLocalMaxes(prev => ({ ...prev, recitation: e.target.value === '' ? 100 : Number(e.target.value) }))}
+                  onBlur={handleMaxSave}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
                 />
               </div>
@@ -526,6 +525,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     disabled={!settings}
                     readOnly={settings?.isLocked}
                     onChange={e => setLocalMaxes(prev => ({ ...prev, lab: e.target.value === '' ? 30 : Number(e.target.value) }))}
+                    onBlur={handleMaxSave}
                     onClick={e => e.stopPropagation()}
                     onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
                   />
@@ -543,6 +543,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   disabled={!settings}
                   readOnly={settings?.isLocked}
                   onChange={e => setLocalMaxes(prev => ({ ...prev, exam: e.target.value === '' ? 100 : Number(e.target.value) }))}
+                  onBlur={handleMaxSave}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
                 />
               </div>
