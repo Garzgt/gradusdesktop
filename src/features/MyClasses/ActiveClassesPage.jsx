@@ -57,6 +57,7 @@ export default function ActiveClassesPage({ onClassSelect }) {
   const [sectionsMap, setSectionsMap]   = useState({}) // assignmentId → sections[]
   const [loadingMap, setLoadingMap]     = useState({}) // assignmentId → bool
   const [enteringSection, setEnteringSection] = useState(null) // section.id being entered
+  const [enterError, setEnterError]     = useState(null)
 
   const load = useCallback(async () => {
     if (!userId) return
@@ -82,6 +83,18 @@ export default function ActiveClassesPage({ onClassSelect }) {
 
   useEffect(() => { load() }, [load])
 
+  // Pre-cache sections for every assignment so they load offline
+  useEffect(() => {
+    if (!assignments.length) return
+    assignments.forEach(a => {
+      fetchSectionsForProgram(
+        a.term_id,
+        a.program_id,
+        a.subjects?.year_level ?? null,
+      ).catch(() => {})
+    })
+  }, [assignments])
+
   function handleRowClick(assignment) {
     const id = assignment.id
     if (expandedId === id) { setExpandedId(null); return }
@@ -103,6 +116,7 @@ export default function ActiveClassesPage({ onClassSelect }) {
     e.stopPropagation()
     if (enteringSection) return
     setEnteringSection(section.id)
+    setEnterError(null)
     try {
       const offeringId = await ensureClassOffering({
         teacherId: assignment.teacher_id,
@@ -113,7 +127,8 @@ export default function ActiveClassesPage({ onClassSelect }) {
       })
       onClassSelect?.(assignment, offeringId, section)
     } catch (err) {
-      console.error('Failed to enter workspace:', err)
+      setEnterError(err.message ?? 'Failed to open class.')
+      setTimeout(() => setEnterError(null), 4000)
     } finally {
       setEnteringSection(null)
     }
@@ -143,6 +158,12 @@ export default function ActiveClassesPage({ onClassSelect }) {
           Active
         </div>
       </div>
+
+      {enterError && (
+        <div style={{ margin: '0 0 8px', padding: '8px 16px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 6, color: '#b91c1c', fontSize: '0.8rem' }}>
+          {enterError}
+        </div>
+      )}
 
       {/* ── Classes card ── */}
       <div className={styles.card}>

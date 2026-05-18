@@ -1,27 +1,31 @@
 import { supabase } from '@/config/supabase'
+import { readOrCache } from '@/services/readOrCache'
 
 export async function fetchActiveTerm() {
-  const { data, error } = await supabase
-    .from('academic_terms')
-    .select('id, school_year, semester, start_date, end_date, is_locked')
-    .eq('is_active', true)
-    .maybeSingle()
-  if (error) throw error
-  return data
+  return readOrCache('active_term', async () => {
+    const { data, error } = await supabase
+      .from('academic_terms')
+      .select('id, school_year, semester, start_date, end_date, is_locked')
+      .eq('is_active', true)
+      .maybeSingle()
+    if (error) throw error
+    return data
+  })
 }
 
 export async function fetchTeacherRecord(userId) {
-  const { data, error } = await supabase
-    .from('teachers')
-    .select('id, first_name, last_name, employee_no')
-    .eq('user_id', userId)
-    .maybeSingle()
-  if (error) throw error
-  return data
+  return readOrCache(`teacher_${userId}`, async () => {
+    const { data, error } = await supabase
+      .from('teachers')
+      .select('id, first_name, last_name, employee_no')
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (error) throw error
+    return data
+  })
 }
 
 export async function fetchArchivedTerms(teacherId) {
-  // Get all term_ids this teacher has assignments in
   const { data: rows, error: e1 } = await supabase
     .from('teacher_subject_assignments')
     .select('term_id')
@@ -42,20 +46,22 @@ export async function fetchArchivedTerms(teacherId) {
 }
 
 export async function fetchActiveAssignments(teacherId, termId) {
-  const { data, error } = await supabase
-    .from('teacher_subject_assignments')
-    .select(`
-      id,
-      teacher_id,
-      subject_id,
-      program_id,
-      term_id,
-      subjects ( subject_code, title, credit_units, year_level, semester ),
-      programs ( code, name )
-    `)
-    .eq('teacher_id', teacherId)
-    .eq('term_id', termId)
-    .order('id')
-  if (error) throw error
-  return data ?? []
+  return readOrCache(`assignments_${teacherId}_${termId}`, async () => {
+    const { data, error } = await supabase
+      .from('teacher_subject_assignments')
+      .select(`
+        id,
+        teacher_id,
+        subject_id,
+        program_id,
+        term_id,
+        subjects ( subject_code, title, credit_units, year_level, semester ),
+        programs ( code, name )
+      `)
+      .eq('teacher_id', teacherId)
+      .eq('term_id', termId)
+      .order('id')
+    if (error) throw error
+    return data ?? []
+  })
 }

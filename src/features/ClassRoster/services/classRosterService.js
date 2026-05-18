@@ -1,38 +1,56 @@
 import { supabase } from '@/config/supabase'
+import { readOrCache } from '@/services/readOrCache'
 
 export async function fetchSectionsForProgram(termId, programId, yearLevel) {
-  let query = supabase
-    .from('sections')
-    .select('id, section_code, year_level, semester')
-    .eq('term_id', termId)
-    .eq('program_id', programId)
-    .eq('is_active', true)
-    .order('section_code')
-  if (yearLevel != null) query = query.eq('year_level', yearLevel)
-  const { data, error } = await query
-  if (error) throw error
-  return data ?? []
+  const key = `sections_${termId}_${programId}_${yearLevel ?? 'all'}`
+  return readOrCache(key, async () => {
+    let query = supabase
+      .from('sections')
+      .select('id, section_code, year_level, semester')
+      .eq('term_id', termId)
+      .eq('program_id', programId)
+      .eq('is_active', true)
+      .order('section_code')
+    if (yearLevel != null) query = query.eq('year_level', yearLevel)
+    const { data, error } = await query
+    if (error) throw error
+    return data ?? []
+  })
 }
 
 export async function ensureClassOffering({ teacherId, subjectId, termId, programId, sectionId }) {
-  const { data: existing, error: fetchErr } = await supabase
-    .from('class_offerings')
-    .select('id')
-    .eq('teacher_id', teacherId)
-    .eq('subject_id', subjectId)
-    .eq('term_id', termId)
-    .eq('section_id', sectionId)
-    .maybeSingle()
-  if (fetchErr) throw fetchErr
-  if (existing) return existing.id
+  const cacheKey = `gradus_cache_offering_${teacherId}_${subjectId}_${termId}_${sectionId}`
 
-  const { data: created, error: createErr } = await supabase
-    .from('class_offerings')
-    .insert({ teacher_id: teacherId, subject_id: subjectId, term_id: termId, program_id: programId, section_id: sectionId })
-    .select('id')
-    .single()
-  if (createErr) throw createErr
-  return created.id
+  try {
+    const { data: existing, error: fetchErr } = await supabase
+      .from('class_offerings')
+      .select('id')
+      .eq('teacher_id', teacherId)
+      .eq('subject_id', subjectId)
+      .eq('term_id', termId)
+      .eq('section_id', sectionId)
+      .maybeSingle()
+    if (fetchErr) throw fetchErr
+
+    if (existing) {
+      localStorage.setItem(cacheKey, existing.id)
+      return existing.id
+    }
+
+    const { data: created, error: createErr } = await supabase
+      .from('class_offerings')
+      .insert({ teacher_id: teacherId, subject_id: subjectId, term_id: termId, program_id: programId, section_id: sectionId })
+      .select('id')
+      .single()
+    if (createErr) throw createErr
+    localStorage.setItem(cacheKey, created.id)
+    return created.id
+  } catch {
+    // Offline fallback — return cached offering id if teacher entered this class before
+    const cached = localStorage.getItem(cacheKey)
+    if (cached) return cached
+    throw new Error('Cannot open this class while offline. Please connect to the internet first.')
+  }
 }
 
 export async function importClasslist({ classOfferingId, students, teacherUserId, fileName, portalClassId, portalSubjectCode, programId, yearLevel }) {
@@ -147,29 +165,32 @@ export async function fetchClassOffering(teacherId, subjectId, termId) {
 
 export async function fetchRosterStudents(classOfferingIds) {
   if (classOfferingIds.length === 0) return []
-  const { data, error } = await supabase
-    .from('class_students')
-    .select(`
-      id,
-      class_offering_id,
-      source,
-      is_active,
-      added_at,
-      students (
+  const key = classOfferingIds.sort().join('_')
+  return readOrCache(`roster_${key}`, async () => {
+    const { data, error } = await supabase
+      .from('class_students')
+      .select(`
         id,
-        student_number,
-        first_name,
-        middle_name,
-        last_name,
-        sex,
-        current_year_level,
-        programs ( code )
-      )
-    `)
-    .in('class_offering_id', classOfferingIds)
-    .order('added_at', { ascending: true })
-  if (error) throw error
-  return data ?? []
+        class_offering_id,
+        source,
+        is_active,
+        added_at,
+        students (
+          id,
+          student_number,
+          first_name,
+          middle_name,
+          last_name,
+          sex,
+          current_year_level,
+          programs ( code )
+        )
+      `)
+      .in('class_offering_id', classOfferingIds)
+      .order('added_at', { ascending: true })
+    if (error) throw error
+    return data ?? []
+  })
 }
 
 export async function removeStudentFromRoster(classStudentId, reason) {

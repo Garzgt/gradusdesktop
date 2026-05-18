@@ -1,5 +1,7 @@
 import { supabase } from '@/config/supabase'
 import { fetchActiveStudents } from '@/features/Attendance/services/attendanceService'
+import { writeOrQueue } from '@/services/offlineQueue'
+import { QUEUE_OP } from '@/constants/syncStatus'
 
 export { fetchActiveStudents }
 
@@ -32,19 +34,7 @@ export async function fetchGradePostingData(classOfferingId) {
 export async function postGrades(classOfferingId, userId, gradeRows) {
   const now = new Date().toISOString()
 
-  const [r1, r2] = await Promise.all([
-    supabase.from('grade_components')
-      .update({ status: 'posted', posted_at: now, posted_by: userId })
-      .eq('class_offering_id', classOfferingId)
-      .eq('period', 'midterm'),
-    supabase.from('grade_components')
-      .update({ status: 'posted', posted_at: now, posted_by: userId })
-      .eq('class_offering_id', classOfferingId)
-      .eq('period', 'final'),
-  ])
-  if (r1.error) throw r1.error
-  if (r2.error) throw r2.error
-
+  // Build insert/update split by fetching current grades state first (read always online)
   const { data: existing, error: fetchErr } = await supabase
     .from('grades')
     .select('id, student_id')
@@ -68,17 +58,17 @@ export async function postGrades(classOfferingId, userId, gradeRows) {
 
     const record = {
       class_offering_id: classOfferingId,
-      student_id: row.studentId,
-      midterm_grade: midGradeText,
-      final_term_grade: finGradeText,
-      midterm_points: isDropped ? null : row.midtermGrade,
+      student_id:        row.studentId,
+      midterm_grade:     midGradeText,
+      final_term_grade:  finGradeText,
+      midterm_points:    isDropped ? null : row.midtermGrade,
       final_term_points: isDropped ? null : row.finalTermGrade,
-      final_points: row.finalPoints,
-      equivalent_grade: row.equivalentGrade,
-      remarks: row.remarks,
-      status: 'posted',
-      posted_at: now,
-      posted_by: userId,
+      final_points:      row.finalPoints,
+      equivalent_grade:  row.equivalentGrade,
+      remarks:           row.remarks,
+      status:            'posted',
+      posted_at:         now,
+      posted_by:         userId,
     }
 
     const existingId = existingMap[row.studentId]
@@ -89,12 +79,30 @@ export async function postGrades(classOfferingId, userId, gradeRows) {
     }
   }
 
-  if (toInsert.length > 0) {
-    const { error } = await supabase.from('grades').insert(toInsert)
-    if (error) throw error
-  }
-  if (toUpdate.length > 0) {
-    const { error } = await supabase.from('grades').upsert(toUpdate, { onConflict: 'id' })
-    if (error) throw error
-  }
+  return writeOrQueue(
+    QUEUE_OP.POST_GRADES,
+    { classOfferingId, userId, now, toInsert, toUpdate },
+    async () => {
+      const [r1, r2] = await Promise.all([
+        supabase.from('grade_components')
+          .update({ status: 'posted', posted_at: now, posted_by: userId })
+          .eq('class_offering_id', classOfferingId)
+          .eq('period', 'midterm'),
+        supabase.from('grade_components')
+          .update({ status: 'posted', posted_at: now, posted_by: userId })
+          .eq('class_offering_id', classOfferingId)
+          .eq('period', 'final'),
+      ])
+      if (r1.error) throw r1.error
+      if (r2.error) throw r2.error
+      if (toInsert.length > 0) {
+        const { error } = await supabase.from('grades').insert(toInsert)
+        if (error) throw error
+      }
+      if (toUpdate.length > 0) {
+        const { error } = await supabase.from('grades').upsert(toUpdate, { onConflict: 'id' })
+        if (error) throw error
+      }
+    }
+  )
 }

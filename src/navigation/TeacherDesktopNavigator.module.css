@@ -68,6 +68,28 @@
 }
 .signOutBtn:hover { background: rgba(255, 255, 255, 0.22); }
 
+/* ── Sync status indicator ────────────────────────────────── */
+.syncStatus {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  margin-right: 4px;
+}
+.onlineDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dotOnline  { background: #22c55e; }
+.dotOffline { background: #ef4444; }
+.syncIdle    { color: rgba(255,255,255,0.5); font-weight: 400; }
+.syncDone    { color: #86efac; }
+.syncOffline { color: #fca5a5; }
+.syncPending { color: #fcd34d; }
+
 /* ── App Tab Bar ──────────────────────────────────────────── */
 .appTabBar {
   display: flex;

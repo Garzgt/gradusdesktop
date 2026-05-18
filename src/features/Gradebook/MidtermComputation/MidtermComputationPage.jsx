@@ -45,19 +45,21 @@ export default function MidtermComputationPage({ classOfferingId, settings }) {
     let cancelled = false
     setLoading(true)
     setError(null)
-    Promise.all([
+    Promise.allSettled([
       fetchActiveStudents(classOfferingId),
       fetchMidtermBreakdown(classOfferingId),
     ])
-      .then(([studs, rows]) => {
+      .then(([studsResult, rowsResult]) => {
         if (cancelled) return
+        const studs = studsResult.status === 'fulfilled' ? studsResult.value : []
+        const rows  = rowsResult.status  === 'fulfilled' ? rowsResult.value  : []
         setStudents(studs)
         const map = {}
         rows.forEach(r => { map[r.student_id] = r })
         setBreakdown(map)
         setSelectedIdx(null)
+        setError(null)
       })
-      .catch(() => { if (!cancelled) setError('Failed to load data.') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [classOfferingId])

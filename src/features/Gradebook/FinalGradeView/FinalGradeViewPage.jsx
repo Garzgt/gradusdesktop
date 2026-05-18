@@ -81,12 +81,14 @@ export default function FinalGradeViewPage({ classOfferingId }) {
     let cancelled = false
     setLoading(true)
     setError(null)
-    Promise.all([
+    Promise.allSettled([
       fetchActiveStudents(classOfferingId),
       fetchFinalGradeData(classOfferingId),
     ])
-      .then(([studs, { midterm, final: fin }]) => {
+      .then(([studsResult, gradeResult]) => {
         if (cancelled) return
+        const studs = studsResult.status === 'fulfilled' ? studsResult.value : []
+        const { midterm = [], final: fin = [] } = gradeResult.status === 'fulfilled' ? gradeResult.value : {}
         setStudents(studs)
         const mm = {}
         midterm.forEach(r => { mm[r.student_id] = r })
@@ -95,8 +97,8 @@ export default function FinalGradeViewPage({ classOfferingId }) {
         setMidMap(mm)
         setFinMap(fm)
         setSelectedIdx(null)
+        setError(null)
       })
-      .catch(() => { if (!cancelled) setError('Failed to load grade data.') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [classOfferingId])

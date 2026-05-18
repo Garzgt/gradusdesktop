@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
+import { useSyncStatus } from '@/hooks/useSyncStatus'
 import LogoutPage from '@/AuthSession/LogoutPage'
 import gradusLogo from '@/assets/images/logo/gradus-logo-new.png'
 import DashboardPage from '@/features/Dashboard/DashboardPage'
@@ -155,6 +156,7 @@ function AppPlaceholder({ tab }) {
 // ── Main navigator ────────────────────────────────────────────────────────────
 export default function TeacherDesktopNavigator() {
   const { profile } = useAuthSession()
+  const { isOnline, pendingCount, isSyncing, syncResult } = useSyncStatus()
 
   const [zone, setZone]               = useState('app')
   const [appTab, setAppTab]           = useState('dashboard')
@@ -194,6 +196,28 @@ export default function TeacherDesktopNavigator() {
           <span className={styles.headerTitle}>Teacher Platform</span>
         </div>
         <div className={styles.headerRight}>
+          <div className={styles.syncStatus}>
+            <span className={`${styles.onlineDot} ${isOnline ? styles.dotOnline : styles.dotOffline}`} />
+            {isSyncing ? (
+              <span className={styles.syncIdle}>Syncing…</span>
+            ) : syncResult ? (
+              <span className={syncResult.failed > 0 && syncResult.synced === 0 ? styles.syncOffline : styles.syncDone}>
+                {syncResult.synced > 0 && syncResult.failed === 0
+                  ? `Synced ${syncResult.synced} item${syncResult.synced !== 1 ? 's' : ''}`
+                  : syncResult.synced > 0
+                  ? `Synced ${syncResult.synced} · ${syncResult.failed} retrying`
+                  : `Sync failed — retrying`}
+              </span>
+            ) : isOnline ? (
+              pendingCount > 0
+                ? <span className={styles.syncPending}>Syncing {pendingCount} item{pendingCount !== 1 ? 's' : ''}…</span>
+                : <span className={styles.syncIdle}>Online</span>
+            ) : (
+              <span className={styles.syncOffline}>
+                Offline{pendingCount > 0 ? ` · ${pendingCount} queued` : ''}
+              </span>
+            )}
+          </div>
           <span className={styles.userName}>{profile?.full_name ?? 'Teacher'}</span>
           <button className={styles.signOutBtn} onClick={() => setShowLogout(true)}>
             Sign out

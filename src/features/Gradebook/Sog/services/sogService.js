@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { supabase } from '@/config/supabase'
+import { readOrCache } from '@/services/readOrCache'
 import {
   fetchActiveStudents,
   fetchAttendanceSummaryEntries,
@@ -10,22 +11,28 @@ import { lookupEquivalent } from '../../utils/gradeCompute'
 export { fetchActiveStudents }
 
 async function fetchTermGrades(classOfferingId, period) {
-  const { data, error } = await supabase
-    .from('grade_components')
-    .select('student_id, term_grade_numeric, term_grade_label')
-    .eq('class_offering_id', classOfferingId)
-    .eq('period', period)
-  if (error) throw error
-  return data ?? []
+  return readOrCache(`term_grades_${classOfferingId}_${period}`, async () => {
+    const { data, error } = await supabase
+      .from('grade_components')
+      .select('student_id, term_grade_numeric, term_grade_label')
+      .eq('class_offering_id', classOfferingId)
+      .eq('period', period)
+    if (error) throw error
+    return data ?? []
+  })
 }
 
 export async function fetchSogData(classOfferingId, period) {
-  const [students, totalMeetings, entries, gradeRows] = await Promise.all([
+  const [studsRes, meetingsRes, entriesRes, gradesRes] = await Promise.allSettled([
     fetchActiveStudents(classOfferingId),
     fetchDistinctMeetingCount(classOfferingId, period),
     fetchAttendanceSummaryEntries(classOfferingId, period),
     fetchTermGrades(classOfferingId, period),
   ])
+  const students     = studsRes.status    === 'fulfilled' ? studsRes.value    : []
+  const totalMeetings = meetingsRes.status === 'fulfilled' ? meetingsRes.value : 0
+  const entries      = entriesRes.status  === 'fulfilled' ? entriesRes.value  : []
+  const gradeRows    = gradesRes.status   === 'fulfilled' ? gradesRes.value   : []
 
   const attMap = {}
   for (const e of entries) {
@@ -46,15 +53,25 @@ export async function fetchSogData(classOfferingId, period) {
 }
 
 export async function exportSog(classOfferingId, period, students, totalMeetings, attMap, gradeMap) {
-  const { data } = await supabase
-    .from('class_offerings')
-    .select('sections(section_code), subjects(subject_code, title)')
-    .eq('id', classOfferingId)
-    .single()
-
-  const sectionCode  = data?.sections?.section_code ?? ''
-  const subjectCode  = data?.subjects?.subject_code ?? ''
-  const subjectTitle = data?.subjects?.title ?? ''
+  let sectionCode = '', subjectCode = '', subjectTitle = ''
+  try {
+    const cached = localStorage.getItem(`gradus_cache_class_info_${classOfferingId}`)
+    if (cached) {
+      const c = JSON.parse(cached)
+      sectionCode = c.sectionCode; subjectCode = c.subjectCode; subjectTitle = c.subjectTitle
+    }
+    const { data } = await supabase
+      .from('class_offerings')
+      .select('sections(section_code), subjects(subject_code, title)')
+      .eq('id', classOfferingId)
+      .single()
+    if (data) {
+      sectionCode  = data.sections?.section_code ?? ''
+      subjectCode  = data.subjects?.subject_code ?? ''
+      subjectTitle = data.subjects?.title ?? ''
+      localStorage.setItem(`gradus_cache_class_info_${classOfferingId}`, JSON.stringify({ sectionCode, subjectCode, subjectTitle }))
+    }
+  } catch { /* offline — use cached values set above */ }
   const periodLabel  = period === 'midterm' ? 'Midterm' : 'Final Term'
 
   // Build computed rows

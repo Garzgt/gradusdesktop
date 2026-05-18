@@ -71,9 +71,12 @@ contextBridge.exposeInMainWorld('gradusApi', {
 
   // Sync
   sync: {
-    trigger:   () => invoke('sync:trigger'),
-    getQueue:  () => invoke('sync:get-queue'),
-    getStatus: () => invoke('sync:get-status'),
+    enqueue:    (opType, payload) => invoke('sync:enqueue',     { opType, payload }),
+    getQueue:   ()                => invoke('sync:get-queue'),
+    getStatus:  ()                => invoke('sync:get-status'),
+    markSynced: (id)              => invoke('sync:mark-synced', { id }),
+    markFailed: (id)              => invoke('sync:mark-failed', { id }),
+    setSyncing: (value)           => invoke('sync:set-syncing', { value }),
   },
 
   // Storage

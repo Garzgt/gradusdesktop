@@ -195,12 +195,17 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   useEffect(() => {
     if (!classOfferingId || students.length === 0) return
     let cancelled = false
-    Promise.all([
+    Promise.allSettled([
       fetchAttendancePcts(classOfferingId, period),
       fetchComponentScores(classOfferingId, period),
     ])
-      .then(([{ pcts }, rows]) => {
+      .then(([attResult, scoresResult]) => {
         if (cancelled) return
+
+        // Graceful fallback: use empty data when a piece isn't cached offline
+        const { pcts } = attResult.status === 'fulfilled' ? attResult.value : { pcts: {} }
+        const rows     = scoresResult.status === 'fulfilled' ? scoresResult.value : []
+
         setAttPcts(pcts)
         const map = {}
         students.forEach(s => {
@@ -218,8 +223,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
         setScoreMap(map)
         setSaved(false)
         setSelectedIdx(null)
+        setError(null)
       })
-      .catch(() => { if (!cancelled) setError('Failed to load scores.') })
     return () => { cancelled = true }
   }, [classOfferingId, period, students])
 

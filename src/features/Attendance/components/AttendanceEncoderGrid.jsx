@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   fetchActiveStudents,
   fetchAttendanceForMeeting,
-  fetchDistinctMeetingCount,
   fetchSavedMeetingDates,
   saveAttendanceForMeeting,
   deleteAttendanceForMeeting,
@@ -60,6 +59,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
   const latestAttendanceMap  = useRef({})
   const latestStudents       = useRef([])
   const latestMeetingNumber  = useRef(null)
+  const savedDatesRef        = useRef([])
 
   // Load students on offering change
   useEffect(() => {
@@ -114,14 +114,24 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
         // Date already saved — reuse its meeting number
         setMeetingNumber(entries[0].meeting_number)
       } else {
-        // New date — next meeting number = count of recorded dates + 1
-        const count = await fetchDistinctMeetingCount(classOfferingId, period)
-        if (!cancelled) setMeetingNumber(count + 1)
+        // New date — derive meeting number from savedDates ref (avoids re-render loop)
+        const dates = savedDatesRef.current
+        const savedEntry = dates.find(d => d.date === meetingDate)
+        if (!cancelled) setMeetingNumber(savedEntry ? savedEntry.meetingNumber : dates.length + 1)
       }
     }
 
     load()
-      .catch(() => { if (!cancelled) setError('Failed to load attendance entries.') })
+      .catch(() => {
+        if (cancelled) return
+        // Offline: entries can't be loaded — reset map to all-P defaults
+        const map = {}
+        students.forEach(s => { map[s.studentId] = ATT_VALUES.P })
+        setAttendanceMap(map)
+        const dates = savedDatesRef.current
+        const savedEntry = dates.find(d => d.date === meetingDate)
+        setMeetingNumber(savedEntry ? savedEntry.meetingNumber : dates.length + 1)
+      })
       .finally(() => { if (!cancelled) setLoadingEntries(false) })
 
     return () => { cancelled = true }
@@ -131,6 +141,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
   useEffect(() => { latestAttendanceMap.current = attendanceMap }, [attendanceMap])
   useEffect(() => { latestStudents.current = students }, [students])
   useEffect(() => { latestMeetingNumber.current = meetingNumber }, [meetingNumber])
+  useEffect(() => { savedDatesRef.current = savedDates }, [savedDates])
 
   // Clear pending auto-save and confirms when date or period changes
   useEffect(() => {
@@ -245,10 +256,9 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
       return
     }
     try {
-      const count = await fetchDistinctMeetingCount(classOfferingId, period)
-      const newMeetingNumber = count + 1
+      const newMeetingNumber = savedDates.length + 1
       const entries = latestStudents.current.map(s => ({
-        studentId: s.studentId,
+        studentId:       s.studentId,
         attendanceValue: ATT_VALUES.P,
       }))
       await saveAttendanceForMeeting({
