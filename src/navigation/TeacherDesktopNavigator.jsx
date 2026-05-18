@@ -12,6 +12,7 @@ import GradebookPage from '@/features/Gradebook/GradebookPage'
 import GradePostingPage from '@/features/GradePosting/GradePostingPage'
 import SubmissionCenterPage from '@/features/SubmissionCenter/SubmissionCenterPage'
 import ProfilePage from '@/features/Profile/ProfilePage'
+import NotificationsPage from '@/features/Notifications/NotificationsPage'
 import styles from './TeacherDesktopNavigator.module.css'
 
 // ── SVG Icons ─────────────────────────────────────────────────────────────────
@@ -293,7 +294,7 @@ export default function TeacherDesktopNavigator() {
             onClassSelect={enterWorkspace}
           />
         )}
-        {zone === 'app' && appTab === 'notifications' && <AppPlaceholder tab="notifications" />}
+        {zone === 'app' && appTab === 'notifications' && <NotificationsPage />}
         {zone === 'app' && appTab === 'profile'       && <ProfilePage />}
 
         {zone === 'workspace' && workspaceTab === 'roster' && (

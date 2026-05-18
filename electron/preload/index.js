@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { validateChannel } from './validators/channelGuard'
 import { validatePayload }  from './validators/payloadValidator'
 
+// Resolved synchronously so networkStatus.js has the accurate value before any component mounts
+const _initialOnlineStatus = ipcRenderer.sendSync('app-state:get-online-sync')
+
 function invoke(channel, payload) {
   validateChannel(channel)
   validatePayload(payload)
@@ -9,6 +12,7 @@ function invoke(channel, payload) {
 }
 
 contextBridge.exposeInMainWorld('gradusApi', {
+  initialOnlineStatus: _initialOnlineStatus,
   // Auth
   auth: {
     getSession:     ()                          => invoke('auth:get-session'),

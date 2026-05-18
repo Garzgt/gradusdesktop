@@ -16,8 +16,8 @@
   min-height: 0;
 }
 
-/* ── Term card ────────────────────────────────────────────── */
-.termBanner {
+/* ── Header ────────────────────────────────────────────────── */
+.header {
   background: #ffffff;
   border: 1px solid #e5e9ef;
   border-radius: 10px;
@@ -28,32 +28,33 @@
   flex-shrink: 0;
 }
 
-.termInfo {
+.headerLeft {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
-.termLabel {
-  font-size: 0.65rem;
+.headerGreeting {
+  font-size: 0.95rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  color: #9ca3af;
-  text-transform: uppercase;
-}
-
-.termName {
-  font-size: 0.9rem;
-  font-weight: 600;
   color: #111827;
 }
 
-.termDates {
+.headerSub {
   font-size: 0.75rem;
   color: #6b7280;
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.termBadge {
+.headerCalIcon {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.5;
+}
+
+.activeBadge {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -64,9 +65,10 @@
   color: #15803d;
   font-size: 0.72rem;
   font-weight: 600;
+  flex-shrink: 0;
 }
 
-.termDot {
+.activeDot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -92,12 +94,17 @@
   gap: 14px;
 }
 
+.statCardHighlight {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
 .statIconWrap {
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  background: #f3f4f6;
-  color: #6b7280;
+  background: #eff6ff;
+  color: #2563eb;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -168,6 +175,9 @@
   color: #111827;
   letter-spacing: 0.01em;
   text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .sectionCount {
@@ -216,6 +226,12 @@
   min-width: 0;
 }
 
+.classTopRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .classCode {
   font-size: 0.7rem;
   font-weight: 700;
@@ -240,13 +256,7 @@
   margin-top: 2px;
 }
 
-.classTopRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.classLocked {
+.tagLocked {
   font-size: 0.62rem;
   font-weight: 700;
   color: #92400e;
@@ -256,7 +266,7 @@
   padding: 1px 7px;
 }
 
-.classWarn {
+.tagWarn {
   font-size: 0.62rem;
   font-weight: 700;
   color: #6b7280;
@@ -265,28 +275,6 @@
   border-radius: 20px;
   padding: 1px 7px;
 }
-
-.classStatus {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-/* ── Grade pills ──────────────────────────────────────────── */
-.pill {
-  font-size: 0.65rem;
-  font-weight: 700;
-  border-radius: 20px;
-  padding: 2px 9px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.pillEmpty    { color: #9ca3af; background: #f3f4f6; border: 1px solid #e5e7eb; }
-.pillProgress { color: #92400e; background: #fef3c7; border: 1px solid #fde68a; }
-.pillDone     { color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; }
 
 /* ── Notification rows ────────────────────────────────────── */
 .notifItem {
@@ -332,12 +320,6 @@
   overflow: hidden;
 }
 
-.notifTime {
-  font-size: 0.65rem;
-  color: #9ca3af;
-  margin-top: 3px;
-}
-
 /* ── Empty state ──────────────────────────────────────────── */
 .emptyState {
   display: flex;
@@ -354,6 +336,13 @@
   font-size: 0.78rem;
   color: #9ca3af;
   text-align: center;
+}
+
+.emptyHint {
+  font-size: 0.72rem;
+  color: #9ca3af;
+  text-align: center;
+  opacity: 0.75;
 }
 
 /* ── Skeleton ─────────────────────────────────────────────── */

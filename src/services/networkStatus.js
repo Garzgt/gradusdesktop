@@ -1,6 +1,6 @@
 // Tracks real internet connectivity using Electron's net.isOnline() result.
-// Falls back to navigator.onLine before the first IPC status poll.
-let _online = navigator.onLine
+// Initialized synchronously from the preload so it's accurate before any component mounts.
+let _online = window.gradusApi?.initialOnlineStatus ?? navigator.onLine
 
 window.addEventListener('online',  () => { _online = true  })
 window.addEventListener('offline', () => { _online = false })

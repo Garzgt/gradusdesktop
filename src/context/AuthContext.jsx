@@ -5,6 +5,7 @@ import {
   getProfile,
   onAuthStateChange,
 } from '@/AuthSession/services/authSessionService'
+import { getIsOnline } from '@/services/networkStatus'
 
 const AuthContext = createContext(null)
 
@@ -46,14 +47,17 @@ export function AuthProvider({ children }) {
 
         const cached = readProfileCache()
         if (cached) {
-          // Show app instantly from cache, refresh profile in background
+          // Show app instantly from cache
           dispatch({ type: 'AUTHENTICATED', session, profile: cached })
-          getProfile(session.user.id, session.user.email)
-            .then(fresh => {
-              localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(fresh))
-              dispatch({ type: 'AUTHENTICATED', session, profile: fresh })
-            })
-            .catch(() => {})
+          // Refresh profile in background only when online — avoids ERR_INTERNET_DISCONNECTED spam
+          if (getIsOnline()) {
+            getProfile(session.user.id, session.user.email)
+              .then(fresh => {
+                localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(fresh))
+                dispatch({ type: 'AUTHENTICATED', session, profile: fresh })
+              })
+              .catch(() => {})
+          }
           return
         }
 
