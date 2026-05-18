@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import * as XLSX from 'xlsx'
 import { useAuthSession } from '@/hooks/useAuthSession'
 import { supabase } from '@/config/supabase'
-import { fetchSectionsForProgram, ensureClassOffering, importClasslist } from './services/classRosterService'
+import { ensureClassOffering, importClasslist } from './services/classRosterService'
 import styles from './ClasslistImportModal.module.css'
 
 // ── XLSX parser ───────────────────────────────────────────────────────────────
@@ -64,13 +64,11 @@ const IconCheck = () => (
 )
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
-export default function ClasslistImportModal({ selectedAssignment, existingOffering, onImported, onClose }) {
+export default function ClasslistImportModal({ selectedAssignment, selectedSection, existingOffering, onImported, onClose }) {
   const { session } = useAuthSession()
   const fileInputRef = useRef(null)
 
-  const [sections, setSections]             = useState([])
-  const [sectionsLoading, setSectionsLoading] = useState(false)
-  const [sectionId, setSectionId]           = useState(existingOffering?.section_id ?? '')
+  const [sectionId] = useState(selectedSection?.id ?? existingOffering?.section_id ?? '')
 
   const [file, setFile]       = useState(null)
   const [parsed, setParsed]   = useState(null)
@@ -80,16 +78,6 @@ export default function ClasslistImportModal({ selectedAssignment, existingOffer
   const [importing, setImporting] = useState(false)
   const [result, setResult]       = useState(null)
   const [importErr, setImportErr] = useState(null)
-
-  const subjectYearLevel = selectedAssignment.subjects?.year_level ?? null
-
-  useEffect(() => {
-    setSectionsLoading(true)
-    fetchSectionsForProgram(selectedAssignment.term_id, selectedAssignment.program_id, subjectYearLevel)
-      .then(setSections)
-      .catch(e => console.error('Sections error:', e))
-      .finally(() => setSectionsLoading(false))
-  }, [selectedAssignment.term_id, selectedAssignment.program_id, subjectYearLevel])
 
   async function handleFileChange(e) {
     const f = e.target.files?.[0]
@@ -173,41 +161,8 @@ export default function ClasslistImportModal({ selectedAssignment, existingOffer
           <div className={styles.classLabel}>
             <span className={styles.classCode}>{sub.subject_code}</span>
             <span className={styles.classTitle}>{sub.title}</span>
-          </div>
-
-          {/* Section */}
-          <div className={styles.field}>
-            <label className={styles.fieldLabel}>
-              Class Section <span className={styles.req}>*</span>
-            </label>
-            {sectionsLoading ? (
-              <span className={styles.hint}>Loading sections…</span>
-            ) : (
-              <>
-                <select
-                  className={styles.select}
-                  value={sectionId}
-                  onChange={e => setSectionId(e.target.value)}
-                  disabled={importing || !!result}
-                >
-                  <option value="">— Select section —</option>
-                  {sections.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.section_code}
-                    </option>
-                  ))}
-                </select>
-                {subjectYearLevel != null && sections.length > 0 && (
-                  <span className={styles.sectionHint}>
-                    Showing Year {subjectYearLevel} sections only — matches subject year level
-                  </span>
-                )}
-                {sections.length === 0 && (
-                  <span className={styles.sectionWarn}>
-                    No Year {subjectYearLevel} sections found for this term.
-                  </span>
-                )}
-              </>
+            {selectedSection?.section_code && (
+              <span className={styles.sectionBadge}>{selectedSection.section_code}</span>
             )}
           </div>
 

@@ -6,7 +6,7 @@ import {
   fetchAttendancePcts,
   saveComponentScores,
 } from './services/componentScoresService'
-import { saveMaxScoresOnly } from '../GradingSettings/services/gradingSettingsService'
+import { fetchPeriodSettings, savePeriodSettings } from '../GradingSettings/services/gradingSettingsService'
 import styles from './ComponentScoresPage.module.css'
 
 const QUIZ_KEYS = ['q1','q2','q3','q4','q5']
@@ -228,21 +228,27 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     return () => { cancelled = true }
   }, [classOfferingId, period, students])
 
-  // Sync localMaxes when settings prop changes
+  // Load period-specific max scores whenever period or class changes
   useEffect(() => {
-    if (!settings) return
-    setLocalMaxes({
-      q1: settings.q1Max ?? 0,   q2: settings.q2Max ?? 0,
-      q3: settings.q3Max ?? 0,   q4: settings.q4Max ?? 0,
-      q5: settings.q5Max ?? 0,
-      a1: settings.a1Max ?? 0,   a2: settings.a2Max ?? 0,
-      a3: settings.a3Max ?? 0,   a4: settings.a4Max ?? 0,
-      a5: settings.a5Max ?? 0,
-      recitation: settings.recitationMax ?? 100,
-      lab:        settings.labMax        ?? 30,
-      exam:       settings.examMax       ?? 100,
-    })
-  }, [settings])
+    if (!classOfferingId) return
+    fetchPeriodSettings(classOfferingId, period)
+      .then(data => {
+        if (data) {
+          setLocalMaxes({
+            q1: data.q1_max ?? 0, q2: data.q2_max ?? 0,
+            q3: data.q3_max ?? 0, q4: data.q4_max ?? 0, q5: data.q5_max ?? 0,
+            a1: data.a1_max ?? 0, a2: data.a2_max ?? 0,
+            a3: data.a3_max ?? 0, a4: data.a4_max ?? 0, a5: data.a5_max ?? 0,
+            recitation: data.recitation_max ?? 100,
+            lab:        data.lab_max        ?? 30,
+            exam:       data.exam_max       ?? 100,
+          })
+        } else {
+          setLocalMaxes({ q1:0,q2:0,q3:0,q4:0,q5:0, a1:0,a2:0,a3:0,a4:0,a5:0, recitation:100, lab:30, exam:100 })
+        }
+      })
+      .catch(() => { /* offline with no cache — keep current values */ })
+  }, [classOfferingId, period])
 
   // Keep refs in sync with latest state for use inside setTimeout
   useEffect(() => { latestScoreMap.current = scoreMap }, [scoreMap])
@@ -315,7 +321,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     if (maxSaving || !classOfferingId) return
     setMaxSaving(true)
     try {
-      await saveMaxScoresOnly(classOfferingId, localMaxes)
+      await savePeriodSettings(classOfferingId, period, localMaxes)
       setMaxSaved(true)
       setTimeout(() => setMaxSaved(false), 2000)
       onMaxesSaved?.()

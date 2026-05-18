@@ -218,6 +218,26 @@ CREATE TABLE public.grade_export_logs (
   CONSTRAINT grade_export_logs_class_offering_id_fkey FOREIGN KEY (class_offering_id) REFERENCES public.class_offerings(id),
   CONSTRAINT grade_export_logs_exported_by_fkey FOREIGN KEY (exported_by) REFERENCES public.profiles(user_id)
 );
+CREATE TABLE public.grade_period_settings (
+  class_offering_id uuid NOT NULL,
+  period text NOT NULL CHECK (period = ANY (ARRAY['midterm'::text, 'final'::text])),
+  q1_max numeric NOT NULL DEFAULT 0,
+  q2_max numeric NOT NULL DEFAULT 0,
+  q3_max numeric NOT NULL DEFAULT 0,
+  q4_max numeric NOT NULL DEFAULT 0,
+  q5_max numeric NOT NULL DEFAULT 0,
+  a1_max numeric NOT NULL DEFAULT 0,
+  a2_max numeric NOT NULL DEFAULT 0,
+  a3_max numeric NOT NULL DEFAULT 0,
+  a4_max numeric NOT NULL DEFAULT 0,
+  a5_max numeric NOT NULL DEFAULT 0,
+  recitation_max numeric NOT NULL DEFAULT 100,
+  lab_max numeric NOT NULL DEFAULT 30,
+  exam_max numeric NOT NULL DEFAULT 100,
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT grade_period_settings_pkey PRIMARY KEY (class_offering_id, period),
+  CONSTRAINT grade_period_settings_class_offering_id_fkey FOREIGN KEY (class_offering_id) REFERENCES public.class_offerings(id)
+);
 CREATE TABLE public.grade_sheet_settings (
   class_offering_id uuid NOT NULL,
   semester smallint CHECK (semester = ANY (ARRAY[1, 2])),

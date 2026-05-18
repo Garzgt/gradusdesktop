@@ -102,6 +102,51 @@ export async function saveLockState(classOfferingId, locked) {
   )
 }
 
+export async function fetchPeriodSettings(classOfferingId, period) {
+  return readOrCache(`period_settings_${classOfferingId}_${period}`, async () => {
+    const { data, error } = await supabase
+      .from('grade_period_settings')
+      .select('q1_max, q2_max, q3_max, q4_max, q5_max, a1_max, a2_max, a3_max, a4_max, a5_max, recitation_max, lab_max, exam_max')
+      .eq('class_offering_id', classOfferingId)
+      .eq('period', period)
+      .maybeSingle()
+    if (error) throw error
+    return data ?? null
+  })
+}
+
+export async function savePeriodSettings(classOfferingId, period, maxScores) {
+  const record = {
+    class_offering_id: classOfferingId,
+    period,
+    q1_max: maxScores.q1, q2_max: maxScores.q2, q3_max: maxScores.q3,
+    q4_max: maxScores.q4, q5_max: maxScores.q5,
+    a1_max: maxScores.a1, a2_max: maxScores.a2, a3_max: maxScores.a3,
+    a4_max: maxScores.a4, a5_max: maxScores.a5,
+    recitation_max: maxScores.recitation,
+    lab_max:        maxScores.lab,
+    exam_max:       maxScores.exam,
+    updated_at:     new Date().toISOString(),
+  }
+
+  // Optimistic cache update
+  try {
+    const cacheKey = `gradus_cache_period_settings_${classOfferingId}_${period}`
+    localStorage.setItem(cacheKey, JSON.stringify(record))
+  } catch { /* ignore */ }
+
+  return writeOrQueue(
+    QUEUE_OP.SAVE_PERIOD_SETTINGS,
+    { record },
+    async () => {
+      const { error } = await supabase
+        .from('grade_period_settings')
+        .upsert(record, { onConflict: 'class_offering_id,period' })
+      if (error) throw error
+    }
+  )
+}
+
 export async function saveMaxScoresOnly(classOfferingId, maxScores) {
   const fields = {
     q1_max: maxScores.q1, q2_max: maxScores.q2, q3_max: maxScores.q3,

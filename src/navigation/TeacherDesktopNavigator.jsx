@@ -298,7 +298,7 @@ export default function TeacherDesktopNavigator() {
         {zone === 'app' && appTab === 'profile'       && <ProfilePage />}
 
         {zone === 'workspace' && workspaceTab === 'roster' && (
-          <OfficialRosterPage selectedAssignment={selectedAssignment} classOfferingId={selectedOfferingId} />
+          <OfficialRosterPage selectedAssignment={selectedAssignment} classOfferingId={selectedOfferingId} selectedSection={selectedSection} />
         )}
         {zone === 'workspace' && workspaceTab === 'attendance' && (
           <AttendancePage classOfferingId={selectedOfferingId} />

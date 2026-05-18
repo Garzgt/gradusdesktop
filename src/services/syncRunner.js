@@ -61,6 +61,13 @@ export async function processQueueItem({ op_type, payload }) {
       .eq('class_offering_id', classOfferingId)
     if (error) throw error
   }
+  else if (op_type === QUEUE_OP.SAVE_PERIOD_SETTINGS) {
+    const { record } = payload
+    const { error } = await supabase
+      .from('grade_period_settings')
+      .upsert(record, { onConflict: 'class_offering_id,period' })
+    if (error) throw error
+  }
   else if (op_type === QUEUE_OP.SAVE_LOCK_STATE) {
     const { classOfferingId, locked } = payload
     const { error } = await supabase

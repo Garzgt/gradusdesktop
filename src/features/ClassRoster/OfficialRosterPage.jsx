@@ -122,7 +122,7 @@ function SkeletonRows({ count = 6 }) {
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
-export default function OfficialRosterPage({ selectedAssignment, classOfferingId }) {
+export default function OfficialRosterPage({ selectedAssignment, classOfferingId, selectedSection }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
@@ -550,6 +550,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
       {showImport && (
         <ClasslistImportModal
           selectedAssignment={selectedAssignment}
+          selectedSection={selectedSection}
           existingOffering={effectiveId ? { id: effectiveId } : null}
           onImported={(newId) => {
             if (newId && !effectiveId) setEffectiveId(newId)
@@ -579,7 +580,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
       {showClear && effectiveId && (
         <ClearRosterModal
           classOfferingId={effectiveId}
-          sectionCode="—"
+          sectionCode={selectedSection?.section_code ?? 'CONFIRM'}
           studentCount={students.length}
           onCleared={() => setRefreshKey(k => k + 1)}
           onClose={() => setShowClear(false)}

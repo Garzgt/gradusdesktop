@@ -54,11 +54,10 @@ export async function ensureClassOffering({ teacherId, subjectId, termId, progra
 }
 
 export async function importClasslist({ classOfferingId, students, teacherUserId, fileName, portalClassId, portalSubjectCode, programId, yearLevel }) {
-  const batchId = crypto.randomUUID()
-  let added = 0, skipped = 0
+  const batchId  = crypto.randomUUID()
   const warnings = []
 
-  // Compute majority batch year from this import to set correct year per student
+  // ── Majority-batch year calculation ───────────────────────
   const batchCounts = {}
   for (const row of students) {
     const b = String(row.studentNumber).slice(0, 4)
@@ -75,72 +74,106 @@ export async function importClasslist({ classOfferingId, students, teacherUserId
     return Math.min(Math.max(yearLevel + (parseInt(majorBatch) - parseInt(b)), 1), 4)
   }
 
-  for (const row of students) {
-    const commaIdx   = row.name.indexOf(', ')
-    const lastName   = commaIdx >= 0 ? row.name.slice(0, commaIdx).trim() : row.name.trim()
-    const rest       = commaIdx >= 0 ? row.name.slice(commaIdx + 2).trim() : ''
-    const parts      = rest.split(' ')
-    const firstName  = parts[0] ?? ''
-    const middleName = parts.slice(1).join(' ').replace(/\.$/, '') || null
-
-    const { data: existing } = await supabase
-      .from('students')
-      .select('id')
-      .eq('student_number', row.studentNumber)
-      .maybeSingle()
-
-    let studentId
-    if (existing) {
-      await supabase
-        .from('students')
-        .update({ first_name: firstName, middle_name: middleName, last_name: lastName, sex: row.sex })
-        .eq('id', existing.id)
-      studentId = existing.id
-    } else {
-      const { data: created, error: createErr } = await supabase
-        .from('students')
-        .insert({ student_number: row.studentNumber, first_name: firstName, middle_name: middleName, last_name: lastName, sex: row.sex, program_id: programId, import_source: 'classlist_import', current_year_level: studentYear(row.studentNumber) })
-        .select('id')
-        .single()
-      if (createErr) { warnings.push(`${row.studentNumber}: ${createErr.message}`); skipped++; continue }
-      studentId = created.id
+  // ── Parse all names up front ───────────────────────────────
+  const parsed = students.map(row => {
+    const commaIdx  = row.name.indexOf(', ')
+    const lastName  = commaIdx >= 0 ? row.name.slice(0, commaIdx).trim() : row.name.trim()
+    const rest      = commaIdx >= 0 ? row.name.slice(commaIdx + 2).trim() : ''
+    const parts     = rest.split(' ')
+    return {
+      studentNumber: row.studentNumber,
+      firstName:     parts[0] ?? '',
+      middleName:    parts.slice(1).join(' ').replace(/\.$/, '') || null,
+      lastName,
+      sex:           row.sex,
     }
+  })
 
-    const { data: enrolled } = await supabase
-      .from('class_students')
-      .select('id, is_active')
-      .eq('class_offering_id', classOfferingId)
-      .eq('student_id', studentId)
-      .maybeSingle()
+  // ── 1. Upsert all students in one query ───────────────────
+  const { data: upserted, error: upsertErr } = await supabase
+    .from('students')
+    .upsert(
+      parsed.map(s => ({
+        student_number:     s.studentNumber,
+        first_name:         s.firstName,
+        middle_name:        s.middleName,
+        last_name:          s.lastName,
+        sex:                s.sex,
+        program_id:         programId,
+        import_source:      'classlist_import',
+        current_year_level: studentYear(s.studentNumber),
+      })),
+      { onConflict: 'student_number', ignoreDuplicates: false }
+    )
+    .select('id, student_number')
+  if (upsertErr) throw new Error('Failed to upsert students: ' + upsertErr.message)
 
-    if (enrolled) {
-      if (!enrolled.is_active) {
-        await supabase.from('class_students').update({ is_active: true, removed_at: null, remove_reason: null }).eq('id', enrolled.id)
-        added++
-      } else {
-        skipped++
-      }
-    } else {
-      const { error: enrollErr } = await supabase
-        .from('class_students')
-        .insert({ class_offering_id: classOfferingId, student_id: studentId, source: 'classlist_import', import_batch_id: batchId })
-      if (enrollErr) { warnings.push(`${row.studentNumber}: ${enrollErr.message}`); skipped++ }
-      else added++
-    }
+  const idMap = {}
+  for (const s of (upserted ?? [])) idMap[s.student_number] = s.id
+
+  const studentIds = []
+  for (const s of parsed) {
+    if (idMap[s.studentNumber]) studentIds.push(idMap[s.studentNumber])
+    else warnings.push(`${s.studentNumber}: could not resolve after upsert`)
   }
 
+  if (studentIds.length === 0) {
+    return { added: 0, skipped: 0, warnings, total: students.length }
+  }
+
+  // ── 2. Fetch existing enrollments in one query ────────────
+  const { data: existing, error: existErr } = await supabase
+    .from('class_students')
+    .select('id, student_id, is_active')
+    .eq('class_offering_id', classOfferingId)
+    .in('student_id', studentIds)
+  if (existErr) throw new Error('Failed to check enrollments: ' + existErr.message)
+
+  const enrolledMap = {}
+  for (const e of (existing ?? [])) enrolledMap[e.student_id] = e
+
+  // ── 3. Categorize ─────────────────────────────────────────
+  const toInsert     = []
+  const toReactivate = []
+  let   skipped      = 0
+
+  for (const sid of studentIds) {
+    const e = enrolledMap[sid]
+    if (!e)           toInsert.push({ class_offering_id: classOfferingId, student_id: sid, source: 'classlist_import', import_batch_id: batchId })
+    else if (!e.is_active) toReactivate.push(e.id)
+    else              skipped++
+  }
+
+  // ── 4. Bulk insert new enrollments ────────────────────────
+  if (toInsert.length > 0) {
+    const { error: insertErr } = await supabase.from('class_students').insert(toInsert)
+    if (insertErr) throw new Error('Failed to enroll students: ' + insertErr.message)
+  }
+
+  // ── 5. Bulk reactivate previously removed students ────────
+  if (toReactivate.length > 0) {
+    const { error: reactErr } = await supabase
+      .from('class_students')
+      .update({ is_active: true, removed_at: null, remove_reason: null })
+      .in('id', toReactivate)
+    if (reactErr) warnings.push(`Could not reactivate ${toReactivate.length} student(s): ${reactErr.message}`)
+  }
+
+  const added = toInsert.length + toReactivate.length
+
+  // ── 6. Log import ─────────────────────────────────────────
   try {
     await supabase.from('classlist_import_logs').insert({
-      class_offering_id: classOfferingId,
-      imported_by: teacherUserId,
-      portal_class_id: portalClassId ?? null,
+      class_offering_id:   classOfferingId,
+      imported_by:         teacherUserId,
+      portal_class_id:     portalClassId ?? null,
       portal_subject_code: portalSubjectCode ?? null,
-      file_name: fileName,
-      student_count: students.length,
-      new_count: added,
-      updated_count: 0,
-      skipped_count: skipped,
-      import_batch_id: batchId,
+      file_name:           fileName,
+      student_count:       students.length,
+      new_count:           added,
+      updated_count:       0,
+      skipped_count:       skipped,
+      import_batch_id:     batchId,
     })
   } catch (_) { /* log failure is non-fatal */ }
 
