@@ -301,6 +301,7 @@ export async function hardDeleteRoster(classOfferingId) {
   const tables = [
     'grade_attendance_entries',
     'grade_components',
+    'grade_period_settings',
     'grades',
     'grade_audit_logs',
     'grade_export_logs',
@@ -342,6 +343,14 @@ export async function hardDeleteRoster(classOfferingId) {
     .eq('class_offering_id', classOfferingId)
   if (error) throw error
   if (count === 0) throw new Error('No records were deleted. Run the DELETE RLS policy in Supabase first — see the danger zone SQL migration.')
+
+  // Bust all localStorage caches tied to this class offering so stale
+  // max scores, attendance, and component data don't survive a re-import
+  try {
+    const keysToRemove = Object.keys(localStorage).filter(k => k.includes(classOfferingId))
+    keysToRemove.forEach(k => localStorage.removeItem(k))
+  } catch { /* ignore */ }
+
   return count
 }
 

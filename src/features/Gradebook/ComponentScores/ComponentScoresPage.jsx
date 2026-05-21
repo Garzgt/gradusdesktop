@@ -164,7 +164,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [localMaxes, setLocalMaxes] = useState({
     q1:0, q2:0, q3:0, q4:0, q5:0,
     a1:0, a2:0, a3:0, a4:0, a5:0,
-    recitation:100, lab:30, exam:100,
+    recitation:0, lab:0, exam:0,
   })
   const [maxSaved, setMaxSaved]   = useState(false)
   const [maxSaving, setMaxSaving] = useState(false)
@@ -239,12 +239,12 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
             q3: data.q3_max ?? 0, q4: data.q4_max ?? 0, q5: data.q5_max ?? 0,
             a1: data.a1_max ?? 0, a2: data.a2_max ?? 0,
             a3: data.a3_max ?? 0, a4: data.a4_max ?? 0, a5: data.a5_max ?? 0,
-            recitation: data.recitation_max ?? 100,
-            lab:        data.lab_max        ?? 30,
-            exam:       data.exam_max       ?? 100,
+            recitation: data.recitation_max ?? 0,
+            lab:        data.lab_max        ?? 0,
+            exam:       data.exam_max       ?? 0,
           })
         } else {
-          setLocalMaxes({ q1:0,q2:0,q3:0,q4:0,q5:0, a1:0,a2:0,a3:0,a4:0,a5:0, recitation:100, lab:30, exam:100 })
+          setLocalMaxes({ q1:0,q2:0,q3:0,q4:0,q5:0, a1:0,a2:0,a3:0,a4:0,a5:0, recitation:0, lab:0, exam:0 })
         }
       })
       .catch(() => { /* offline with no cache — keep current values */ })
@@ -341,9 +341,9 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     q4Max: localMaxes.q4, q5Max: localMaxes.q5,
     a1Max: localMaxes.a1, a2Max: localMaxes.a2, a3Max: localMaxes.a3,
     a4Max: localMaxes.a4, a5Max: localMaxes.a5,
-    recitationMax: localMaxes.recitation,
-    labMax:        localMaxes.lab,
-    examMax:       localMaxes.exam,
+    recitationMax: localMaxes.recitation || 100,
+    labMax:        localMaxes.lab        || 30,
+    examMax:       localMaxes.exam       || 100,
   } : null
   latestEffectiveSettings.current = effectiveSettings
 
@@ -451,15 +451,15 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                 Att.<small>({settings?.weightAttendance ?? 0}%)</small>
               </span>
               <span className={styles.centerHead}>
-                Rec.<small>/{localMaxes.recitation}</small>
+                Rec.<small>/{localMaxes.recitation || 100}</small>
               </span>
               {isLab && (
                 <span className={styles.centerHead}>
-                  Lab<small>/{localMaxes.lab}</small>
+                  Lab<small>/{localMaxes.lab || 30}</small>
                 </span>
               )}
               <span className={styles.centerHead}>
-                Exam<small>/{localMaxes.exam}</small>
+                Exam<small>/{localMaxes.exam || 100}</small>
               </span>
               <span className={styles.centerHead}>Grade</span>
             </div>
@@ -520,9 +520,10 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   placeholder="100"
                   disabled={!settings}
                   readOnly={settings?.isLocked}
-                  onChange={e => setLocalMaxes(prev => ({ ...prev, recitation: e.target.value === '' ? 100 : Number(e.target.value) }))}
+                  onChange={e => setLocalMaxes(prev => ({ ...prev, recitation: e.target.value === '' ? 0 : Number(e.target.value) }))}
                   onBlur={handleMaxSave}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
+                  onClick={e => e.stopPropagation()}
+                  onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
                 />
               </div>
 
@@ -537,7 +538,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     placeholder="30"
                     disabled={!settings}
                     readOnly={settings?.isLocked}
-                    onChange={e => setLocalMaxes(prev => ({ ...prev, lab: e.target.value === '' ? 30 : Number(e.target.value) }))}
+                    onChange={e => setLocalMaxes(prev => ({ ...prev, lab: e.target.value === '' ? 0 : Number(e.target.value) }))}
                     onBlur={handleMaxSave}
                     onClick={e => e.stopPropagation()}
                     onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
@@ -555,9 +556,10 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   placeholder="100"
                   disabled={!settings}
                   readOnly={settings?.isLocked}
-                  onChange={e => setLocalMaxes(prev => ({ ...prev, exam: e.target.value === '' ? 100 : Number(e.target.value) }))}
+                  onChange={e => setLocalMaxes(prev => ({ ...prev, exam: e.target.value === '' ? 0 : Number(e.target.value) }))}
                   onBlur={handleMaxSave}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
+                  onClick={e => e.stopPropagation()}
+                  onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
                 />
               </div>
 
@@ -630,9 +632,9 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     {attWt !== null && <span className={styles.scoreWt}>{attWt.toFixed(1)}</span>}
                   </div>
 
-                  {itemInput('recitation', localMaxes.recitation)}
-                  {isLab && itemInput('laboratory', localMaxes.lab)}
-                  {itemInput('majorExam', localMaxes.exam)}
+                  {itemInput('recitation', localMaxes.recitation || 100)}
+                  {isLab && itemInput('laboratory', localMaxes.lab || 30)}
+                  {itemInput('majorExam', localMaxes.exam || 100)}
 
                   <div
                     className={styles.gradeCell}
