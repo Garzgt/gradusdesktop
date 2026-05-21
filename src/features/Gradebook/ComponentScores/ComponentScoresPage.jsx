@@ -290,9 +290,10 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   }
 
   function blurScore(studentId, field, raw, max) {
-    if (raw === '' || raw === null) return
-    const clamped = Math.min(Number(max) || 100, Math.max(0, parseFloat(raw) || 0))
-    setScoreMap(prev => ({ ...prev, [studentId]: { ...(prev[studentId] ?? {}), [field]: clamped } }))
+    if (raw !== '' && raw !== null) {
+      const clamped = Math.min(Number(max) || 100, Math.max(0, parseFloat(raw) || 0))
+      setScoreMap(prev => ({ ...prev, [studentId]: { ...(prev[studentId] ?? {}), [field]: clamped } }))
+    }
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     autoSaveTimer.current = setTimeout(doAutoSave, 600)
   }
