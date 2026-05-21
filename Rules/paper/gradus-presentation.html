@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>GRADUS – System Presentation</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --maroon:      #7B1E0D;
+  --maroon-dark: #4E1308;
+  --maroon-mid:  #A02A14;
+  --navy:        #1B2B4A;
+  --navy-mid:    #253C62;
+  --gold:        #C8930A;
+  --gold-light:  #FFF4DC;
+  --warm:        #FAF6F1;
+  --sand:        #EDE5DA;
+  --white:       #FFFFFF;
+  --text:        #1A1818;
+}
+
+body { font-family: 'Inter', sans-serif; background: #0F0F0F; }
+
+.slide {
+  width: 1280px; height: 720px;
+  margin: 20px auto; position: relative; overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+  display: flex; flex-direction: column;
+  page-break-after: always; break-after: page;
+}
+
+/* ── HEADER ── */
+.hdr {
+  background: var(--maroon);
+  padding: 18px 56px;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0; border-bottom: 3px solid var(--gold);
+}
+.logo-stamp { display: flex; align-items: center; gap: 0; }
+.logo-stamp img { width: 34px; height: 34px; object-fit: contain; }
+.logo-stamp span { font-size: 22px; font-weight: 900; color: #fff; letter-spacing: -1px; margin-left: -3px; }
+.hdr-title { font-size: 25px; font-weight: 800; color: #fff; letter-spacing: -0.5px; }
+.hdr-num   { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.4); }
+
+/* ── FULL-BLEED CELL ── */
+.cell {
+  padding: 38px 46px;
+  display: flex; flex-direction: column; justify-content: center; gap: 14px;
+}
+.c-maroon     { background: var(--maroon); }
+.c-maroon-mid { background: var(--maroon-mid); }
+.c-navy       { background: var(--navy); }
+.c-navy-mid   { background: var(--navy-mid); }
+.c-warm       { background: var(--warm); }
+.c-sand       { background: var(--sand); }
+.c-white      { background: var(--white); }
+.c-gold       { background: var(--gold-light); }
+.c-dark       { background: var(--maroon-dark); }
+
+.cell-icon  { font-size: 42px; line-height: 1; }
+.cell-title { font-size: 22px; font-weight: 800; line-height: 1.2; }
+.cell-text  { font-size: 15px; line-height: 1.65; }
+.cell-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; opacity: 0.5; }
+
+.c-maroon .cell-title, .c-maroon-mid .cell-title,
+.c-navy .cell-title, .c-navy-mid .cell-title, .c-dark .cell-title { color: #fff; }
+.c-maroon .cell-text, .c-maroon-mid .cell-text { color: rgba(255,255,255,0.82); }
+.c-navy .cell-text, .c-navy-mid .cell-text, .c-dark .cell-text { color: rgba(255,255,255,0.75); }
+.c-warm .cell-title, .c-sand .cell-title { color: var(--navy); }
+.c-warm .cell-text, .c-sand .cell-text { color: #4A4440; }
+
+/* ── GRIDS ── */
+.g2x2 { display: grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; height:100%; }
+.g3x1 { display: grid; grid-template-columns:1fr 1fr 1fr; height:100%; }
+.g2x1 { display: grid; grid-template-columns:1fr 1fr; height:100%; }
+
+/* ── STEP ROW ── */
+.step-item { display: flex; align-items: flex-start; gap: 16px; }
+.step-badge {
+  min-width: 36px; height: 36px; border-radius: 10px;
+  background: var(--maroon); color: #fff;
+  font-size: 15px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.step-badge.navy { background: var(--navy); }
+.step-badge.gold { background: var(--gold); color: var(--navy); }
+.step-title { font-size: 16px; font-weight: 800; margin-bottom: 2px; }
+.step-desc  { font-size: 14px; line-height: 1.55; color: #555; }
+
+/* dark panel step */
+.step-title-w { font-size: 16px; font-weight: 800; color: #fff; margin-bottom: 2px; }
+.step-desc-w  { font-size: 14px; line-height: 1.55; color: rgba(255,255,255,0.65); }
+
+/* ── FEATURE PILL ── */
+.pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
+  color: rgba(255,255,255,0.9); font-size: 14px; font-weight: 600;
+  padding: 7px 16px; border-radius: 30px;
+}
+.pill.dark {
+  background: rgba(27,43,74,0.08); border-color: rgba(27,43,74,0.2);
+  color: var(--navy);
+}
+.pill.maroon {
+  background: rgba(123,30,13,0.08); border-color: rgba(123,30,13,0.2);
+  color: var(--maroon);
+}
+
+/* ── ROLE CARD ── */
+.role-card {
+  flex: 1; display: flex; flex-direction: column; gap: 16px;
+  padding: 36px 40px;
+}
+.role-title { font-size: 20px; font-weight: 800; }
+.role-feat { display: flex; flex-direction: column; gap: 10px; }
+.role-feat-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  font-size: 15px; line-height: 1.5;
+}
+.role-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 6px; }
+
+/* ── HONOR ── */
+.honor-card { border-radius: 14px; padding: 24px 28px; color: #fff; display: flex; flex-direction: column; gap: 8px; }
+.honor-card.pres { background: linear-gradient(135deg, #B07C08, #D4A012); }
+.honor-card.dean { background: linear-gradient(135deg, var(--maroon), var(--maroon-mid)); }
+
+/* ── TAG ── */
+.tag { font-size: 13px; font-weight: 700; padding: 5px 13px; border-radius: 7px; display: inline-block; }
+.tag-m { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.2); }
+.tag-n { background: rgba(255,255,255,0.10); color: #fff; border: 1px solid rgba(255,255,255,0.18); }
+.tag-s { background: rgba(27,43,74,0.09); color: var(--navy); border: 1px solid rgba(27,43,74,0.18); }
+
+/* ── NOTE BOX ── */
+.note-box {
+  background: var(--gold-light); border: 1px solid rgba(200,147,10,0.3);
+  border-radius: 14px; padding: 18px 24px;
+  display: flex; align-items: center; gap: 14px;
+  font-size: 16px; color: var(--text); line-height: 1.6;
+}
+
+/* ── FLOW ── */
+.flow-row { display: flex; align-items: stretch; border-radius: 14px; overflow: hidden; flex: 1; }
+.flow-step {
+  flex: 1; background: var(--warm); padding: 26px 18px;
+  text-align: center; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px;
+}
+.flow-step.act { background: var(--maroon); }
+.flow-div { width: 1px; background: var(--sand); flex-shrink: 0; }
+.fs-icon { font-size: 32px; }
+.fs-title { font-size: 15px; font-weight: 800; color: var(--navy); }
+.flow-step.act .fs-title { color: #fff; }
+.fs-desc { font-size: 13px; color: #777; line-height: 1.4; }
+.flow-step.act .fs-desc { color: rgba(255,255,255,0.72); }
+
+/* ── ARCHITECTURE DIAGRAM ── */
+.arch-box {
+  border-radius: 14px; padding: 22px 26px;
+  display: flex; flex-direction: column; gap: 10px;
+  align-items: center; text-align: center;
+}
+.arch-box-icon { font-size: 36px; }
+.arch-box-title { font-size: 17px; font-weight: 800; }
+.arch-box-sub   { font-size: 13px; opacity: 0.7; line-height: 1.4; }
+.arch-arrow { font-size: 20px; color: var(--maroon); display: flex; align-items: center; flex-shrink: 0; }
+
+@media print {
+  body { background: white; }
+  .slide { margin: 0 !important; display: flex !important; width: 100% !important; height: 100vh !important; box-shadow: none !important; }
+}
+
+/* ── SLIDESHOW MODE ── */
+body.slideshow { background: #000; overflow: hidden; }
+body.slideshow .slide {
+  display: flex !important;
+  position: fixed; top: 0; left: 0;
+  width: 100vw; height: 100vh;
+  margin: 0; box-shadow: none; border-radius: 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(60px) scale(0.97);
+  transition: none;
+  z-index: 0;
+}
+body.slideshow .slide.active {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: all;
+  z-index: 2;
+  transition: opacity 0.45s cubic-bezier(.4,0,.2,1),
+              transform 0.45s cubic-bezier(.4,0,.2,1);
+}
+body.slideshow .slide.exit-left {
+  opacity: 0;
+  transform: translateX(-60px) scale(0.97);
+  z-index: 1;
+  transition: opacity 0.35s cubic-bezier(.4,0,.2,1),
+              transform 0.35s cubic-bezier(.4,0,.2,1);
+}
+body.slideshow .slide.exit-right {
+  opacity: 0;
+  transform: translateX(60px) scale(0.97);
+  z-index: 1;
+  transition: opacity 0.35s cubic-bezier(.4,0,.2,1),
+              transform 0.35s cubic-bezier(.4,0,.2,1);
+}
+body.slideshow .slide.enter-left {
+  transform: translateX(-60px) scale(0.97);
+}
+body.slideshow .slide.enter-right {
+  transform: translateX(60px) scale(0.97);
+}
+
+/* ── CARD / CONTENT ANIMATIONS ── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(28px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0)    scale(1);    }
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes popIn {
+  0%   { opacity: 0; transform: scale(0.85) translateY(16px); }
+  70%  { transform: scale(1.04) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+body.slideshow .slide.active [data-a] {
+  animation: fadeUp 0.5s cubic-bezier(.22,1,.36,1) both;
+}
+body.slideshow .slide.active [data-a="pop"] {
+  animation: popIn 0.5s cubic-bezier(.22,1,.36,1) both;
+}
+body.slideshow .slide.active [data-a="fade"] {
+  animation: fadeIn 0.45s ease both;
+}
+
+/* stagger via inline style animation-delay set by JS */
+[data-animated] { animation: fadeUp 0.52s cubic-bezier(.22,1,.36,1) both; }
+[data-animated="pop"] { animation: popIn 0.52s cubic-bezier(.22,1,.36,1) both; }
+[data-animated="fade"] { animation: fadeIn 0.45s ease both; }
+
+/* nav hint */
+#slide-nav {
+  position: fixed; bottom: 18px; right: 24px; z-index: 9999;
+  display: flex; align-items: center; gap: 14px;
+  background: rgba(0,0,0,0.55); border-radius: 30px; padding: 8px 18px;
+  font-family: 'Inter', sans-serif; font-size: 13px; color: rgba(255,255,255,0.55);
+  backdrop-filter: blur(6px); transition: opacity 0.4s;
+}
+#slide-nav.hidden { opacity: 0; pointer-events: none; }
+#slide-counter { font-weight: 700; color: #C8930A; }
+</style>
+</head>
+<body>
+
+<div id="slide-nav">
+  <span>← → navigate</span>
+  <span style="opacity:0.3;">|</span>
+  <span id="slide-counter">1 / 10</span>
+  <span style="opacity:0.3;">|</span>
+  <span>F to fullscreen</span>
+</div>
+
+
+<!-- ════════════════════════════════════════
+  SLIDE 1 – TITLE
+════════════════════════════════════════ -->
+<div class="slide" style="background:linear-gradient(150deg,#2E0A03 0%,#5C1508 45%,#7A1E0C 100%);display:flex;flex-direction:column;">
+
+  <!-- decorative glows -->
+  <div style="position:absolute;width:700px;height:700px;top:-200px;right:-150px;border-radius:50%;background:radial-gradient(circle,rgba(200,147,10,0.09) 0%,transparent 65%);pointer-events:none;"></div>
+  <div style="position:absolute;width:400px;height:400px;bottom:-100px;left:-80px;border-radius:50%;background:radial-gradient(circle,rgba(200,147,10,0.06) 0%,transparent 70%);pointer-events:none;"></div>
+  <!-- top gold accent line -->
+  <div style="position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#C8930A 0%,rgba(200,147,10,0.3) 60%,transparent 100%);"></div>
+
+  <!-- MAIN HERO AREA -->
+  <div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:40px 80px 20px;">
+
+    <!-- [logo]RADUS -->
+    <div style="display:flex;align-items:center;line-height:1;margin-top:32px;">
+      <img src="../../src/assets/images/logo/gradus-logo-new.png" style="width:108px;height:108px;object-fit:contain;filter:drop-shadow(0 6px 24px rgba(0,0,0,0.7));flex-shrink:0;"/>
+      <span style="font-size:108px;font-weight:900;color:#fff;letter-spacing:-6px;line-height:1;margin-left:-4px;">RADUS</span>
+    </div>
+
+    <!-- subtitle -->
+    <div style="text-align:center;font-size:18px;color:rgba(255,255,255,0.72);line-height:1.75;max-width:640px;">
+      An Academic Governance Platform for Advising, Scheduling,<br>
+      Grading, Progress Tracking and Recognition at<br>
+      <strong style="color:#C8930A;font-size:19px;">Pampanga State University – Sto. Tomas Campus</strong>
+    </div>
+
+    <!-- module tags -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+      <span style="background:rgba(200,147,10,0.15);border:1px solid rgba(200,147,10,0.35);color:#C8930A;font-size:14px;font-weight:700;padding:8px 20px;border-radius:30px;">📅 Scheduling</span>
+      <span style="background:rgba(200,147,10,0.15);border:1px solid rgba(200,147,10,0.35);color:#C8930A;font-size:14px;font-weight:700;padding:8px 20px;border-radius:30px;">📝 Advising</span>
+      <span style="background:rgba(200,147,10,0.15);border:1px solid rgba(200,147,10,0.35);color:#C8930A;font-size:14px;font-weight:700;padding:8px 20px;border-radius:30px;">📊 Grading</span>
+      <span style="background:rgba(200,147,10,0.15);border:1px solid rgba(200,147,10,0.35);color:#C8930A;font-size:14px;font-weight:700;padding:8px 20px;border-radius:30px;">🏆 Recognition</span>
+    </div>
+
+    <!-- caption -->
+    <div style="font-size:12px;color:rgba(255,255,255,0.25);text-transform:uppercase;letter-spacing:2px;">BSIT Capstone &nbsp;·&nbsp; College of Computing Studies &nbsp;·&nbsp; 2026</div>
+
+  </div>
+
+  <!-- PROPONENTS LABEL above bar -->
+  <div style="position:relative;z-index:2;text-align:center;padding:0 56px 8px;flex-shrink:0;">
+    <span style="font-size:10px;font-weight:700;color:#C8930A;text-transform:uppercase;letter-spacing:2.5px;">Proponents</span>
+  </div>
+
+  <!-- BOTTOM PROPONENTS BAR -->
+  <div style="position:relative;z-index:2;background:rgba(0,0,0,0.35);border-top:1px solid rgba(255,255,255,0.07);padding:14px 56px;display:flex;flex-direction:column;gap:0;flex-shrink:0;">
+    <div style="display:flex;justify-content:center;align-items:center;gap:0;">
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Maniacup, Renz M.</div>
+      <div style="width:1px;height:18px;background:rgba(255,255,255,0.1);flex-shrink:0;"></div>
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Caro, Gemia T.</div>
+      <div style="width:1px;height:18px;background:rgba(255,255,255,0.1);flex-shrink:0;"></div>
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Noche, Gary D.</div>
+      <div style="width:1px;height:18px;background:rgba(255,255,255,0.1);flex-shrink:0;"></div>
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Cousart, Angelica P.</div>
+      <div style="width:1px;height:18px;background:rgba(255,255,255,0.1);flex-shrink:0;"></div>
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Salonga, Ejsziekiel A.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 2 – THE PROBLEM
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">The Problem</div>
+    <div class="hdr-num">02 / 11</div>
+  </div>
+  <div style="flex:1;padding:0;">
+    <div class="g2x2">
+      <div class="cell c-maroon">
+        <div class="cell-icon">📅</div>
+        <div class="cell-title">Scheduling Conflicts</div>
+        <div class="cell-text">Admins check teacher loads, rooms, and time slots one by one. Conflicts only appear after everything is done — causing repeated revisions and late schedule releases that disrupt class operations.</div>
+      </div>
+      <div class="cell c-warm" style="border-left:1px solid var(--sand);">
+        <div class="cell-icon">📝</div>
+        <div class="cell-title">Manual Advising</div>
+        <div class="cell-text">Irregular students go through a repetitive, heavily manual advising process with no system controlling prerequisite checks, conflict detection, or consistent decision-making.</div>
+      </div>
+      <div class="cell c-sand" style="border-top:1px solid #D9CEBF;">
+        <div class="cell-icon">📊</div>
+        <div class="cell-title">Ungoverned Grading</div>
+        <div class="cell-text">Teachers compute grades in spreadsheets with no system controlling visibility or status transitions. Students cannot check their grades without personally asking their teacher.</div>
+      </div>
+      <div class="cell c-navy" style="border-top:1px solid rgba(255,255,255,0.06);border-left:1px solid rgba(255,255,255,0.06);">
+        <div class="cell-icon">🏆</div>
+        <div class="cell-title">Inconsistent Recognition</div>
+        <div class="cell-text">Dean's and President's List checks require manual validation of GWA, full load, and back subjects. Without a governed system, results can be inconsistent across students and terms.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 3 – SYSTEM OVERVIEW
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">System Overview</div>
+    <div class="hdr-num">03 / 11</div>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;background:var(--warm);padding:36px 56px;gap:28px;">
+
+    <!-- Three platform cards -->
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;flex:1;">
+
+      <div style="background:var(--maroon);border-radius:16px;padding:28px 28px;display:flex;flex-direction:column;gap:14px;">
+        <div style="font-size:38px;">🌐</div>
+        <div style="font-size:20px;font-weight:800;color:#fff;">Web System</div>
+        <div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.45);text-transform:uppercase;letter-spacing:1.5px;">Super Admin Portal</div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+          <div style="font-size:15px;color:rgba(255,255,255,0.82);display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--gold);font-weight:700;flex-shrink:0;">→</span>Manage schedules, teachers, sections, and rooms</div>
+          <div style="font-size:15px;color:rgba(255,255,255,0.82);display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--gold);font-weight:700;flex-shrink:0;">→</span>Publish schedules and control lifecycle states</div>
+          <div style="font-size:15px;color:rgba(255,255,255,0.82);display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--gold);font-weight:700;flex-shrink:0;">→</span>View recognition results and academic records</div>
+        </div>
+        <div style="margin-top:auto;display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="tag tag-m">Next.js 16</span><span class="tag tag-m">React 19</span><span class="tag tag-m">TypeScript</span>
+        </div>
+      </div>
+
+      <div style="background:var(--navy);border-radius:16px;padding:28px 28px;display:flex;flex-direction:column;gap:14px;">
+        <div style="font-size:38px;">🖥️</div>
+        <div style="font-size:20px;font-weight:800;color:#fff;">Desktop System</div>
+        <div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1.5px;">Teacher Grading Workflow</div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+          <div style="font-size:15px;color:rgba(255,255,255,0.78);display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--gold);font-weight:700;flex-shrink:0;">→</span>Import classlist from PSU portal via Excel</div>
+          <div style="font-size:15px;color:rgba(255,255,255,0.78);display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--gold);font-weight:700;flex-shrink:0;">→</span>Encode grade components offline, sync when online</div>
+          <div style="font-size:15px;color:rgba(255,255,255,0.78);display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--gold);font-weight:700;flex-shrink:0;">→</span>Export computed grade sheet back to Excel</div>
+        </div>
+        <div style="margin-top:auto;display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="tag tag-n">Electron</span><span class="tag tag-n">React + JSX</span><span class="tag tag-n">Offline-First</span>
+        </div>
+      </div>
+
+      <div style="background:var(--white);border:1px solid var(--sand);border-radius:16px;padding:28px 28px;display:flex;flex-direction:column;gap:14px;">
+        <div style="font-size:38px;">📱</div>
+        <div style="font-size:20px;font-weight:800;color:var(--navy);">Mobile System</div>
+        <div style="font-size:13px;font-weight:700;color:rgba(27,43,74,0.4);text-transform:uppercase;letter-spacing:1.5px;">Student App</div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+          <div style="font-size:15px;color:#555;display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--maroon);font-weight:700;flex-shrink:0;">→</span>Advising flow via PSU portal WebView scan</div>
+          <div style="font-size:15px;color:#555;display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--maroon);font-weight:700;flex-shrink:0;">→</span>Generate and print advising form</div>
+          <div style="font-size:15px;color:#555;display:flex;gap:8px;align-items:flex-start;"><span style="color:var(--maroon);font-weight:700;flex-shrink:0;">→</span>View posted grades and recognition awards</div>
+        </div>
+        <div style="margin-top:auto;display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="tag tag-s">React Native</span><span class="tag tag-s">Expo</span><span class="tag tag-s">WebView</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Backend bar -->
+    <div style="background:var(--maroon-dark);border-radius:12px;padding:16px 28px;display:flex;align-items:center;justify-content:center;gap:48px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:22px;">🗄️</span>
+        <div style="font-size:15px;font-weight:800;color:#fff;">Supabase + PostgreSQL</div>
+        <div style="font-size:13px;color:rgba(255,255,255,0.45);margin-left:4px;">Shared backend for all three platforms</div>
+      </div>
+      <div style="width:1px;height:28px;background:rgba(255,255,255,0.1);"></div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:22px;">🔐</span>
+        <div style="font-size:15px;font-weight:800;color:#fff;">Google Auth</div>
+        <div style="font-size:13px;color:rgba(255,255,255,0.45);margin-left:4px;">Restricted to @pampangastateu.edu.ph</div>
+      </div>
+      <div style="width:1px;height:28px;background:rgba(255,255,255,0.1);"></div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="font-size:22px;">⚡</span>
+        <div style="font-size:15px;font-weight:800;color:#fff;">Realtime Sync</div>
+        <div style="font-size:13px;color:rgba(255,255,255,0.45);margin-left:4px;">Live updates across all platforms</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 4 – USER ROLES
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">User Roles</div>
+    <div class="hdr-num">04 / 11</div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:1fr 1fr 1fr;">
+
+    <!-- Super Admin -->
+    <div class="cell c-maroon" style="justify-content:flex-start;gap:20px;padding:40px 44px;">
+      <div>
+        <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:2px;margin-bottom:8px;">Role 01</div>
+        <div style="font-size:36px;">👨‍💼</div>
+        <div style="font-size:26px;font-weight:900;color:#fff;margin-top:8px;">Super Admin</div>
+        <div style="font-size:14px;color:rgba(255,255,255,0.55);margin-top:4px;">Web System · Highest Access</div>
+      </div>
+      <div style="width:40px;height:3px;background:var(--gold);border-radius:2px;"></div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:15px;color:rgba(255,255,255,0.85);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Create and publish class schedules</div>
+        <div style="font-size:15px;color:rgba(255,255,255,0.85);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Manage teachers, sections, and rooms</div>
+        <div style="font-size:15px;color:rgba(255,255,255,0.85);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Approve schedule lifecycle transitions</div>
+        <div style="font-size:15px;color:rgba(255,255,255,0.85);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>View academic recognition results</div>
+        <div style="font-size:15px;color:rgba(255,255,255,0.85);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Cross-department system governance</div>
+      </div>
+    </div>
+
+    <!-- Teacher -->
+    <div class="cell c-navy" style="justify-content:flex-start;gap:20px;padding:40px 44px;border-left:1px solid rgba(255,255,255,0.06);">
+      <div>
+        <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:2px;margin-bottom:8px;">Role 02</div>
+        <div style="font-size:36px;">👨‍🏫</div>
+        <div style="font-size:26px;font-weight:900;color:#fff;margin-top:8px;">Teacher</div>
+        <div style="font-size:14px;color:rgba(255,255,255,0.5);margin-top:4px;">Desktop App · Grading Workflow</div>
+      </div>
+      <div style="width:40px;height:3px;background:var(--gold);border-radius:2px;"></div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:15px;color:rgba(255,255,255,0.82);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Import classlist from PSU portal (Excel)</div>
+        <div style="font-size:15px;color:rgba(255,255,255,0.82);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Encode attendance and grade components</div>
+        <div style="font-size:15px;color:rgba(255,255,255,0.82);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Review computed final grades</div>
+        <div style="font-size:15px;color:rgba(255,255,255,0.82);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Export grade sheet with computed finals</div>
+        <div style="font-size:15px;color:rgba(255,255,255,0.82);display:flex;gap:10px;"><span style="color:var(--gold);font-weight:800;">✓</span>Post grades to make them visible to students</div>
+      </div>
+    </div>
+
+    <!-- Student -->
+    <div class="cell c-sand" style="justify-content:flex-start;gap:20px;padding:40px 44px;border-left:1px solid #D9CEBF;">
+      <div>
+        <div style="font-size:11px;font-weight:700;color:rgba(27,43,74,0.35);text-transform:uppercase;letter-spacing:2px;margin-bottom:8px;">Role 03</div>
+        <div style="font-size:36px;">👨‍🎓</div>
+        <div style="font-size:26px;font-weight:900;color:var(--navy);margin-top:8px;">Student</div>
+        <div style="font-size:14px;color:rgba(27,43,74,0.5);margin-top:4px;">Mobile App · Advising &amp; Grades</div>
+      </div>
+      <div style="width:40px;height:3px;background:var(--maroon);border-radius:2px;"></div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:15px;color:#444;display:flex;gap:10px;"><span style="color:var(--maroon);font-weight:800;">✓</span>Sign in with PSU Google account</div>
+        <div style="font-size:15px;color:#444;display:flex;gap:10px;"><span style="color:var(--maroon);font-weight:800;">✓</span>Use advising feature to plan subjects</div>
+        <div style="font-size:15px;color:#444;display:flex;gap:10px;"><span style="color:var(--maroon);font-weight:800;">✓</span>Generate and print advising form</div>
+        <div style="font-size:15px;color:#444;display:flex;gap:10px;"><span style="color:var(--maroon);font-weight:800;">✓</span>View posted grades only (not draft)</div>
+        <div style="font-size:15px;color:#444;display:flex;gap:10px;"><span style="color:var(--maroon);font-weight:800;">✓</span>View recognition awards and digital certificate</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 5 – MODULES OVERVIEW
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">System Modules</div>
+    <div class="hdr-num">05 / 11</div>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:36px 56px;background:var(--warm);">
+
+    <div style="font-size:13px;font-weight:700;color:rgba(27,43,74,0.4);text-transform:uppercase;letter-spacing:2px;">GRADUS is built around 4 governed modules</div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;flex:1;max-height:440px;">
+
+      <!-- Module 1 -->
+      <div style="background:var(--maroon);border-radius:16px;padding:28px 24px;display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:36px;">📅</div>
+        <div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1.5px;">Module 1</div>
+        <div style="font-size:20px;font-weight:900;color:#fff;line-height:1.2;">Scheduling Governance</div>
+        <div style="width:32px;height:3px;background:#C8930A;border-radius:2px;"></div>
+        <div style="font-size:14px;color:rgba(255,255,255,0.72);line-height:1.6;">Rule-based schedule generation with conflict prevention before publication.</div>
+      </div>
+
+      <!-- Module 2 -->
+      <div style="background:var(--navy);border-radius:16px;padding:28px 24px;display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:36px;">📝</div>
+        <div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1.5px;">Module 2</div>
+        <div style="font-size:20px;font-weight:900;color:#fff;line-height:1.2;">Advising &amp; Enrollment</div>
+        <div style="width:32px;height:3px;background:#C8930A;border-radius:2px;"></div>
+        <div style="font-size:14px;color:rgba(255,255,255,0.72);line-height:1.6;">Prerequisite checks, conflict detection, and printable advising form generation.</div>
+      </div>
+
+      <!-- Module 3 -->
+      <div style="background:var(--maroon-mid);border-radius:16px;padding:28px 24px;display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:36px;">📊</div>
+        <div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1.5px;">Module 3</div>
+        <div style="font-size:20px;font-weight:900;color:#fff;line-height:1.2;">Grading Workflow</div>
+        <div style="width:32px;height:3px;background:#C8930A;border-radius:2px;"></div>
+        <div style="font-size:14px;color:rgba(255,255,255,0.72);line-height:1.6;">Teacher encodes grades, system computes finals, posted-only student visibility.</div>
+      </div>
+
+      <!-- Module 4 -->
+      <div style="background:var(--navy-mid);border-radius:16px;padding:28px 24px;display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:36px;">🏆</div>
+        <div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1.5px;">Module 4</div>
+        <div style="font-size:20px;font-weight:900;color:#fff;line-height:1.2;">Academic Recognition</div>
+        <div style="width:32px;height:3px;background:#C8930A;border-radius:2px;"></div>
+        <div style="font-size:14px;color:rgba(255,255,255,0.72);line-height:1.6;">Automated Dean's &amp; President's List checking after all grades are posted.</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 6 – SCHEDULING MODULE
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">Module 1 — Scheduling Governance</div>
+    <div class="hdr-num">06 / 11</div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;">
+
+    <!-- Left: features -->
+    <div class="cell c-maroon" style="justify-content:flex-start;gap:18px;">
+      <div style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:2px;">Used by: Super Admin · Web System</div>
+      <div style="font-size:28px;font-weight:900;color:#fff;line-height:1.2;">What the Scheduling<br>Module Does</div>
+      <div style="width:40px;height:3px;background:var(--gold);border-radius:2px;"></div>
+      <div style="display:flex;flex-direction:column;gap:14px;margin-top:4px;">
+        <div style="font-size:16px;color:rgba(255,255,255,0.85);display:flex;gap:12px;align-items:flex-start;"><span style="color:var(--gold);font-size:18px;font-weight:800;flex-shrink:0;">✓</span>Rule-based schedule generation with automatic conflict detection</div>
+        <div style="font-size:16px;color:rgba(255,255,255,0.85);display:flex;gap:12px;align-items:flex-start;"><span style="color:var(--gold);font-size:18px;font-weight:800;flex-shrink:0;">✓</span>Prevents teacher overlap, room double-booking, and section time collisions</div>
+        <div style="font-size:16px;color:rgba(255,255,255,0.85);display:flex;gap:12px;align-items:flex-start;"><span style="color:var(--gold);font-size:18px;font-weight:800;flex-shrink:0;">✓</span>Controlled lifecycle: Draft → Reviewed → Published</div>
+        <div style="font-size:16px;color:rgba(255,255,255,0.85);display:flex;gap:12px;align-items:flex-start;"><span style="color:var(--gold);font-size:18px;font-weight:800;flex-shrink:0;">✓</span>Student advising is locked until schedule is published</div>
+      </div>
+    </div>
+
+    <!-- Right: lifecycle flow -->
+    <div style="background:var(--warm);padding:40px 44px;display:flex;flex-direction:column;gap:20px;justify-content:center;">
+      <div style="font-size:16px;font-weight:800;color:var(--navy);margin-bottom:4px;">Schedule Lifecycle</div>
+      <div class="flow-row" style="flex-direction:column;border-radius:14px;overflow:visible;gap:0;">
+        <div style="background:var(--white);border:1px solid var(--sand);border-radius:12px;padding:18px 22px;display:flex;align-items:center;gap:16px;">
+          <div style="width:36px;height:36px;border-radius:10px;background:rgba(123,30,13,0.1);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">📋</div>
+          <div><div style="font-size:15px;font-weight:800;color:var(--navy);">Draft</div><div style="font-size:13px;color:#777;">Admin inputs teacher loads, rooms, sections, time slots</div></div>
+        </div>
+        <div style="text-align:center;font-size:20px;color:var(--maroon);padding:4px 0;">↓</div>
+        <div style="background:var(--white);border:1px solid var(--sand);border-radius:12px;padding:18px 22px;display:flex;align-items:center;gap:16px;">
+          <div style="width:36px;height:36px;border-radius:10px;background:rgba(123,30,13,0.1);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">⚙️</div>
+          <div><div style="font-size:15px;font-weight:800;color:var(--navy);">Rule Validation</div><div style="font-size:13px;color:#777;">System checks for all conflicts before allowing review</div></div>
+        </div>
+        <div style="text-align:center;font-size:20px;color:var(--maroon);padding:4px 0;">↓</div>
+        <div style="background:var(--white);border:1px solid var(--sand);border-radius:12px;padding:18px 22px;display:flex;align-items:center;gap:16px;">
+          <div style="width:36px;height:36px;border-radius:10px;background:rgba(123,30,13,0.1);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">🔍</div>
+          <div><div style="font-size:15px;font-weight:800;color:var(--navy);">Reviewed</div><div style="font-size:13px;color:#777;">Super Admin reviews the schedule before publishing</div></div>
+        </div>
+        <div style="text-align:center;font-size:20px;color:var(--maroon);padding:4px 0;">↓</div>
+        <div style="background:var(--maroon);border-radius:12px;padding:18px 22px;display:flex;align-items:center;gap:16px;">
+          <div style="width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,0.15);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">✅</div>
+          <div><div style="font-size:15px;font-weight:800;color:#fff;">Published</div><div style="font-size:13px;color:rgba(255,255,255,0.7);">Official release — student advising now unlocked</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 6 – ADVISING MODULE
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">Module 2 — Advising &amp; Enrollment Support</div>
+    <div class="hdr-num">07 / 11</div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;">
+
+    <!-- Left: student steps -->
+    <div style="background:var(--warm);padding:38px 46px;display:flex;flex-direction:column;gap:16px;">
+      <div style="font-size:12px;font-weight:700;color:rgba(27,43,74,0.4);text-transform:uppercase;letter-spacing:2px;">Used by: Student · Mobile App</div>
+      <div style="font-size:22px;font-weight:900;color:var(--navy);">Student Advising Flow</div>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:4px;">
+        <div class="step-item">
+          <div class="step-badge">1</div>
+          <div><div class="step-title" style="color:var(--navy);">Open Advising Feature</div><div class="step-desc">Available to all students from the mobile dashboard. Recommended for irregular students.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge">2</div>
+          <div><div class="step-title" style="color:var(--navy);">PSU Portal WebView Scan</div><div class="step-desc">Student scans their evaluation page to identify back subjects and retakeable courses.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge">3</div>
+          <div><div class="step-title" style="color:var(--navy);">Subject Suggestions</div><div class="step-desc">Back subjects first, then current-year subjects with satisfied prerequisites. No advance subjects allowed.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge">4</div>
+          <div><div class="step-title" style="color:var(--navy);">Conflict Check</div><div class="step-desc">System validates selected subjects against the published schedule for time conflicts.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge">5</div>
+          <div><div class="step-title" style="color:var(--navy);">Generate Advising Form</div><div class="step-desc">System generates a printable advising form for official submission to the program coordinator.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: enrollment + rule -->
+    <div style="background:var(--navy);padding:38px 46px;display:flex;flex-direction:column;gap:16px;border-left:1px solid rgba(255,255,255,0.06);">
+      <div style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:2px;">Enrollment Process</div>
+      <div style="font-size:22px;font-weight:900;color:#fff;">After the Advising Form</div>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:4px;">
+        <div class="step-item">
+          <div class="step-badge gold">A</div>
+          <div><div class="step-title-w">Submit Letter of Intent (LOI)</div><div class="step-desc-w">Student submits LOI via PSU Google Drive link provided by the institution.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge gold">B</div>
+          <div><div class="step-title-w">Submit to Coordinator</div><div class="step-desc-w">Student submits the printed advising form as a hard copy to the program coordinator for processing.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge gold">C</div>
+          <div><div class="step-title-w">Official Enrollment</div><div class="step-desc-w">Enrollment finalization is processed outside GRADUS after form submission.</div></div>
+        </div>
+      </div>
+      <div style="background:rgba(255,255,255,0.07);border-radius:12px;padding:16px 18px;font-size:14px;color:rgba(255,255,255,0.6);line-height:1.6;margin-top:auto;">
+        ⚠️ The WebView reads the PSU portal evaluation page but does <strong style="color:#fff;">not</strong> import or store historical academic data into GRADUS.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 7 – GRADING MODULE
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">Module 3 — Grading Workflow</div>
+    <div class="hdr-num">08 / 11</div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;">
+
+    <!-- Left: 5 steps -->
+    <div style="background:var(--warm);padding:38px 46px;display:flex;flex-direction:column;gap:14px;">
+      <div style="font-size:12px;font-weight:700;color:rgba(27,43,74,0.4);text-transform:uppercase;letter-spacing:2px;">Used by: Teacher · Desktop App (Electron)</div>
+      <div style="font-size:22px;font-weight:900;color:var(--navy);margin-bottom:4px;">Teacher Grading Steps</div>
+      <div class="step-item">
+        <div class="step-badge">1</div>
+        <div><div class="step-title" style="color:var(--navy);">Import Classlist</div><div class="step-desc">Download Excel from PSU portal (enrolled students, no grades) and import into GRADUS Desktop.</div></div>
+      </div>
+      <div class="step-item">
+        <div class="step-badge">2</div>
+        <div><div class="step-title" style="color:var(--navy);">Encode Grade Components</div><div class="step-desc">Attendance, quizzes, exams per student. Grades stay in <strong>Draft</strong> — invisible to students.</div></div>
+      </div>
+      <div class="step-item">
+        <div class="step-badge">3</div>
+        <div><div class="step-title" style="color:var(--navy);">System Computes Finals</div><div class="step-desc">GRADUS auto-applies transmutation, weights, DRP/FA rules, and grade equivalents.</div></div>
+      </div>
+      <div class="step-item">
+        <div class="step-badge">4</div>
+        <div><div class="step-title" style="color:var(--navy);">Export Grade Sheet</div><div class="step-desc">Teacher exports Excel file — now containing computed final grades for submission.</div></div>
+      </div>
+      <div class="step-item">
+        <div class="step-badge">5</div>
+        <div><div class="step-title" style="color:var(--navy);">Post Grades</div><div class="step-desc">After posting, grades sync to Supabase and become visible to students via web and mobile.</div></div>
+      </div>
+    </div>
+
+    <!-- Right: formula -->
+    <div style="background:var(--navy);padding:38px 46px;display:flex;flex-direction:column;justify-content:center;gap:16px;border-left:1px solid rgba(255,255,255,0.06);">
+      <div style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:2px;">Grade Formula</div>
+      <div style="font-size:22px;font-weight:900;color:#fff;margin-bottom:4px;">How Grades Are Computed</div>
+      <div style="background:rgba(255,255,255,0.06);border-radius:12px;padding:18px 22px;">
+        <div style="font-size:11px;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">Transmutation</div>
+        <code style="font-family:'Courier New',monospace;font-size:16px;color:var(--gold);">(totalScore / totalMax) × (100 - base) + base</code>
+      </div>
+      <div style="background:rgba(255,255,255,0.06);border-radius:12px;padding:18px 22px;">
+        <div style="font-size:11px;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">Midterm / Final Rule</div>
+        <code style="font-family:'Courier New',monospace;font-size:16px;color:var(--gold);display:block;line-height:1.8;">Attendance ≤ 40%  →  DRP or FA<br>Else  →  Weighted sum of components</code>
+      </div>
+      <div style="background:rgba(255,255,255,0.06);border-radius:12px;padding:18px 22px;">
+        <div style="font-size:11px;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">Final Points</div>
+        <code style="font-family:'Courier New',monospace;font-size:15px;color:var(--gold);">Mid × 0.5 + Final × 0.5</code>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 8 – RECOGNITION MODULE
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">Module 4 — Academic Recognition</div>
+    <div class="hdr-num">09 / 11</div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;">
+
+    <!-- Left: 4 conditions -->
+    <div style="background:var(--warm);padding:38px 46px;display:flex;flex-direction:column;gap:16px;">
+      <div style="font-size:12px;font-weight:700;color:rgba(27,43,74,0.4);text-transform:uppercase;letter-spacing:2px;">Automated · Runs after all grades are posted</div>
+      <div style="font-size:22px;font-weight:900;color:var(--navy);">4 Conditions — All Must Be Met</div>
+      <div style="display:flex;flex-direction:column;gap:14px;margin-top:4px;">
+        <div class="step-item">
+          <div class="step-badge gold">✓</div>
+          <div><div class="step-title" style="color:var(--navy);">No Back Subjects</div><div class="step-desc">All enrolled subjects belong to the student's current year level and semester only.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge gold">✓</div>
+          <div><div class="step-title" style="color:var(--navy);">Full Curriculum Load</div><div class="step-desc">Enrolled units must match the exact curriculum load for the current year level and semester.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge gold">✓</div>
+          <div><div class="step-title" style="color:var(--navy);">All Subjects Passed</div><div class="step-desc">No FAILED, DROPPED, or INC remarks in any enrolled subject for the term.</div></div>
+        </div>
+        <div class="step-item">
+          <div class="step-badge gold">✓</div>
+          <div><div class="step-title" style="color:var(--navy);">GWA Threshold Met</div><div class="step-desc">GWA = Σ(equivalent grade × credit units) ÷ total credit units.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: honor cards + auto result -->
+    <div style="background:var(--sand);padding:38px 46px;display:flex;flex-direction:column;gap:16px;border-left:1px solid #D9CEBF;">
+      <div style="font-size:22px;font-weight:900;color:var(--navy);">Honor Awards</div>
+      <div class="honor-card pres">
+        <div style="font-size:16px;font-weight:800;">🥇 President's List</div>
+        <div style="font-size:32px;font-weight:900;">GWA 1.00 – 1.25</div>
+        <div style="font-size:14px;opacity:0.85;">Highest academic distinction. All four conditions must be perfectly satisfied.</div>
+      </div>
+      <div class="honor-card dean">
+        <div style="font-size:16px;font-weight:800;">🎓 Dean's List</div>
+        <div style="font-size:32px;font-weight:900;">GWA 1.26 – 1.70</div>
+        <div style="font-size:14px;opacity:0.85;">High academic achievement. Same four-condition requirement applies.</div>
+      </div>
+      <div style="background:#fff;border-radius:12px;padding:16px 20px;font-size:15px;color:#444;line-height:1.65;border:1px solid #D9CEBF;">
+        ✅ System <strong>automatically</strong> records the honor, generates a downloadable digital certificate, and publishes the result — <strong>no manual application</strong> needed.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 9 – TECH STACK
+════════════════════════════════════════ -->
+<div class="slide">
+  <div class="hdr">
+    <div class="logo-stamp"><img src="../../src/assets/images/logo/gradus-logo-new.png" alt=""/><span>RADUS</span></div>
+    <div class="hdr-title">Technology Stack</div>
+    <div class="hdr-num">10 / 11</div>
+  </div>
+  <div style="flex:1;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:2fr 1fr;">
+    <div class="cell c-maroon" style="justify-content:flex-start;gap:14px;">
+      <div style="font-size:34px;">🌐</div>
+      <div class="cell-title">Web System</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.5);font-weight:600;text-transform:uppercase;letter-spacing:1px;">Super Admin Portal</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
+        <span class="tag tag-m">Next.js 16.2</span><span class="tag tag-m">React 19</span>
+        <span class="tag tag-m">TypeScript</span><span class="tag tag-m">CSS Modules</span>
+        <span class="tag tag-m">Tailwind 4</span><span class="tag tag-m">ESLint 9</span>
+      </div>
+    </div>
+    <div class="cell c-navy" style="justify-content:flex-start;gap:14px;border-left:1px solid rgba(255,255,255,0.06);">
+      <div style="font-size:34px;">🖥️</div>
+      <div class="cell-title">Desktop System</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.45);font-weight:600;text-transform:uppercase;letter-spacing:1px;">Teacher Grading</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
+        <span class="tag tag-n">Electron</span><span class="tag tag-n">React + JSX</span>
+        <span class="tag tag-n">Vite</span><span class="tag tag-n">xlsx</span>
+        <span class="tag tag-n">CSS Modules</span><span class="tag tag-n">Offline-First</span>
+      </div>
+    </div>
+    <div class="cell c-sand" style="justify-content:flex-start;gap:14px;border-left:1px solid #D9CEBF;">
+      <div style="font-size:34px;">📱</div>
+      <div class="cell-title">Mobile System</div>
+      <div style="font-size:13px;color:rgba(27,43,74,0.45);font-weight:600;text-transform:uppercase;letter-spacing:1px;">Student Advising App</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
+        <span class="tag tag-s">React Native</span><span class="tag tag-s">Expo</span>
+        <span class="tag tag-s">WebView</span><span class="tag tag-s">JavaScript</span>
+      </div>
+    </div>
+    <div style="background:var(--maroon-dark);padding:22px 36px;display:flex;align-items:center;gap:16px;border-top:1px solid rgba(255,255,255,0.08);">
+      <span style="font-size:26px;">🗄️</span>
+      <div><div style="font-size:15px;font-weight:800;color:#fff;">Backend</div><div style="font-size:13px;color:rgba(255,255,255,0.5);">Supabase · PostgreSQL · Realtime · RLS</div></div>
+    </div>
+    <div style="background:var(--navy);padding:22px 36px;display:flex;align-items:center;gap:16px;border-top:1px solid rgba(255,255,255,0.06);border-left:1px solid rgba(255,255,255,0.06);">
+      <span style="font-size:26px;">🔐</span>
+      <div><div style="font-size:15px;font-weight:800;color:#fff;">Authentication</div><div style="font-size:13px;color:rgba(255,255,255,0.5);">Google Sign-In · @pampangastateu.edu.ph · 3 Roles</div></div>
+    </div>
+    <div style="background:var(--gold-light);padding:22px 36px;display:flex;align-items:center;gap:16px;border-top:1px solid #D9CEBF;border-left:1px solid #D9CEBF;">
+      <span style="font-size:26px;">⚙️</span>
+      <div><div style="font-size:15px;font-weight:800;color:var(--navy);">Dev Tools</div><div style="font-size:13px;color:#666;">Node.js · npm · ESLint 9 · Git</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+  SLIDE 10 – THANK YOU
+════════════════════════════════════════ -->
+<div class="slide" style="background:linear-gradient(150deg,#2E0A03 0%,#5C1508 45%,#7A1E0C 100%);display:flex;flex-direction:column;">
+
+  <!-- decorative glows -->
+  <div style="position:absolute;width:700px;height:700px;top:-200px;right:-150px;border-radius:50%;background:radial-gradient(circle,rgba(200,147,10,0.09) 0%,transparent 65%);pointer-events:none;"></div>
+  <div style="position:absolute;width:400px;height:400px;bottom:-100px;left:-80px;border-radius:50%;background:radial-gradient(circle,rgba(200,147,10,0.06) 0%,transparent 70%);pointer-events:none;"></div>
+  <!-- top gold accent line -->
+  <div style="position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#C8930A 0%,rgba(200,147,10,0.3) 60%,transparent 100%);"></div>
+
+  <!-- MAIN HERO AREA -->
+  <div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:40px 80px 20px;">
+
+    <!-- [logo]RADUS -->
+    <div style="display:flex;align-items:center;line-height:1;margin-top:32px;">
+      <img src="../../src/assets/images/logo/gradus-logo-new.png" style="width:108px;height:108px;object-fit:contain;filter:drop-shadow(0 6px 24px rgba(0,0,0,0.7));flex-shrink:0;"/>
+      <span style="font-size:108px;font-weight:900;color:#fff;letter-spacing:-6px;line-height:1;margin-left:-4px;">RADUS</span>
+    </div>
+
+    <!-- Thank you message -->
+    <div style="text-align:center;font-size:22px;font-weight:700;color:rgba(255,255,255,0.85);line-height:1.6;">
+      Thank you for listening.
+    </div>
+    <div style="text-align:center;font-size:16px;color:rgba(255,255,255,0.45);line-height:1.6;max-width:560px;">
+      A rule-based platform built to govern, not just automate.<br>
+      <span style="color:#C8930A;font-weight:600;">Pampanga State University – Sto. Tomas Campus</span>
+    </div>
+
+    <!-- Q&A -->
+    <div style="margin-top:4px;background:rgba(200,147,10,0.12);border:1px solid rgba(200,147,10,0.3);border-radius:30px;padding:10px 32px;font-size:15px;font-weight:700;color:#C8930A;letter-spacing:1px;">
+      Questions &amp; Answers
+    </div>
+
+    <!-- caption -->
+    <div style="font-size:12px;color:rgba(255,255,255,0.25);text-transform:uppercase;letter-spacing:2px;">BSIT Capstone &nbsp;·&nbsp; College of Computing Studies &nbsp;·&nbsp; 2026</div>
+
+  </div>
+
+  <!-- BOTTOM PROPONENTS LABEL -->
+  <div style="position:relative;z-index:2;text-align:center;padding:0 56px 8px;flex-shrink:0;">
+    <span style="font-size:10px;font-weight:700;color:#C8930A;text-transform:uppercase;letter-spacing:2.5px;">Proponents</span>
+  </div>
+
+  <!-- BOTTOM PROPONENTS BAR -->
+  <div style="position:relative;z-index:2;background:rgba(0,0,0,0.35);border-top:1px solid rgba(255,255,255,0.07);padding:14px 56px;flex-shrink:0;">
+    <div style="display:flex;justify-content:center;align-items:center;gap:0;">
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Maniacup, Renz M.</div>
+      <div style="width:1px;height:18px;background:rgba(255,255,255,0.1);flex-shrink:0;"></div>
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Caro, Gemia T.</div>
+      <div style="width:1px;height:18px;background:rgba(255,255,255,0.1);flex-shrink:0;"></div>
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Noche, Gary D.</div>
+      <div style="width:1px;height:18px;background:rgba(255,255,255,0.1);flex-shrink:0;"></div>
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Cousart, Angelica P.</div>
+      <div style="width:1px;height:18px;background:rgba(255,255,255,0.1);flex-shrink:0;"></div>
+      <div style="font-size:14px;font-weight:700;color:rgba(255,255,255,0.85);flex:1;text-align:center;">Salonga, Ejsziekiel A.</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counter = document.getElementById('slide-counter');
+  const nav = document.getElementById('slide-nav');
+  let current = 0;
+  let animating = false;
+  let navTimer;
+
+  function clearClasses(el) {
+    el.classList.remove('active','exit-left','exit-right','enter-left','enter-right');
+  }
+
+  function show(n, dir) {
+    if (animating) return;
+    const next = (n + slides.length) % slides.length;
+    if (next === current) return;
+    animating = true;
+
+    const outClass = dir > 0 ? 'exit-left' : 'exit-right';
+    const inClass  = dir > 0 ? 'enter-right' : 'enter-left';
+
+    const outSlide = slides[current];
+    const inSlide  = slides[next];
+
+    // prep incoming slide (invisible, offset)
+    clearClasses(inSlide);
+    inSlide.classList.add(inClass);
+
+    // force reflow so transition triggers
+    inSlide.getBoundingClientRect();
+
+    // exit current
+    clearClasses(outSlide);
+    outSlide.classList.add(outClass);
+
+    // enter next
+    clearClasses(inSlide);
+    inSlide.classList.add('active');
+
+    current = next;
+    counter.textContent = (current + 1) + ' / ' + slides.length;
+    animateSlide(inSlide);
+
+    // show nav hint
+    nav.classList.remove('hidden');
+    clearTimeout(navTimer);
+    navTimer = setTimeout(() => nav.classList.add('hidden'), 2500);
+
+    setTimeout(() => {
+      clearClasses(outSlide);
+      animating = false;
+    }, 450);
+  }
+
+  // selectors to animate inside each slide
+  const CARD_SEL = [
+    '.cell',
+    '.step-item',
+    '.role-card',
+    '.honor-card',
+    '.arch-box',
+    '.flow-step',
+    '[data-card]'
+  ].join(',');
+
+  function animateSlide(slide) {
+    // reset all animated children
+    slide.querySelectorAll('[data-animated]').forEach(el => {
+      el.removeAttribute('data-animated');
+      el.style.animationDelay = '';
+    });
+
+    // title slide: animate hero children
+    const heroChildren = slide.querySelectorAll(
+      '.slide > div > div:not([style*="position:absolute"]) > *,' +
+      '[data-hero-child]'
+    );
+
+    // find animatable cards / steps
+    const cards = Array.from(slide.querySelectorAll(CARD_SEL));
+
+    // also animate direct big blocks (module cards, tech stack rows, etc.)
+    const bigBlocks = Array.from(slide.querySelectorAll(
+      '[style*="border-radius:16px"],[style*="border-radius:14px"]'
+    )).filter(el => !el.closest('[data-animated]'));
+
+    const targets = cards.length > 0 ? cards : bigBlocks;
+
+    targets.forEach((el, i) => {
+      const type = el.classList.contains('honor-card') ? 'pop' : 'true';
+      el.setAttribute('data-animated', type);
+      el.style.animationDelay = (0.1 + i * 0.1) + 's';
+    });
+
+    // always animate the slide header title
+    const hdrTitle = slide.querySelector('.hdr-title');
+    if (hdrTitle) {
+      hdrTitle.setAttribute('data-animated', 'fade');
+      hdrTitle.style.animationDelay = '0.05s';
+    }
+
+    // title slide special: animate each direct flex child of hero
+    const heroArea = slide.querySelector('[style*="align-items:center"][style*="justify-content:center"]');
+    if (heroArea && targets.length === 0) {
+      Array.from(heroArea.children).forEach((el, i) => {
+        el.setAttribute('data-animated', 'true');
+        el.style.animationDelay = (0.05 + i * 0.12) + 's';
+      });
+    }
+  }
+
+  // init
+  document.body.classList.add('slideshow');
+  slides[0].classList.add('active');
+  animateSlide(slides[0]);
+  counter.textContent = '1 / ' + slides.length;
+  setTimeout(() => nav.classList.add('hidden'), 2500);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') {
+      e.preventDefault(); show(current + 1, 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault(); show(current - 1, -1);
+    } else if (e.key === 'f' || e.key === 'F') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('#slide-nav')) return;
+    show(current + 1, 1);
+  });
+})();
+</script>
+</body>
+</html>
