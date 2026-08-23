@@ -18,13 +18,42 @@ export async function fetchSectionsForProgram(termId, programId, yearLevel) {
   })
 }
 
+// Sections a specific teacher is actually scheduled to teach for a subject, read straight
+// off schedule_entries. A subject can have multiple entries per section (e.g. lecture + lab
+// blocks), so results are deduped by section_id, and other teachers' sections for the same
+// subject are excluded — that's what keeps co-taught subjects from leaking sections.
+//
+// NOTE: schedule_entries.schedule_status is always "draft" in practice — the super-admin
+// publish flow (app/(super-admin)/super-admin/scheduling/publish) only flips
+// academic_terms.is_locked and never touches this column or schedule_publications, so it is
+// NOT a usable publish signal. Callers must gate on the active term's is_locked flag
+// themselves before calling this (see ActiveClassesPage).
+export async function fetchTeacherScheduledSections(termId, subjectId, teacherId) {
+  const key = `sched_sections_${termId}_${subjectId}_${teacherId}`
+  return readOrCache(key, async () => {
+    const { data, error } = await supabase
+      .from('schedule_entries')
+      .select('section_id, sections ( id, section_code, year_level, semester )')
+      .eq('term_id', termId)
+      .eq('subject_id', subjectId)
+      .eq('teacher_id', teacherId)
+    if (error) throw error
+
+    const bySection = new Map()
+    for (const row of data ?? []) {
+      if (row.sections && !bySection.has(row.section_id)) bySection.set(row.section_id, row.sections)
+    }
+    return [...bySection.values()].sort((a, b) => a.section_code.localeCompare(b.section_code))
+  })
+}
+
 export async function ensureClassOffering({ teacherId, subjectId, termId, programId, sectionId }) {
   const cacheKey = `gradus_cache_offering_${teacherId}_${subjectId}_${termId}_${sectionId}`
 
   try {
     const { data: existing, error: fetchErr } = await supabase
       .from('class_offerings')
-      .select('id')
+      .select('id, is_active')
       .eq('teacher_id', teacherId)
       .eq('subject_id', subjectId)
       .eq('term_id', termId)
@@ -33,6 +62,17 @@ export async function ensureClassOffering({ teacherId, subjectId, termId, progra
     if (fetchErr) throw fetchErr
 
     if (existing) {
+      // A prior deactivated offering for this exact teacher+subject+term+section (e.g. from a
+      // schedule reassignment that later got reverted) must be reactivated here — otherwise it
+      // stays invisible to every is_active=true query (Dashboard, MyClasses) even though the
+      // teacher just clicked "Enter" on it.
+      if (!existing.is_active) {
+        const { error: reactivateErr } = await supabase
+          .from('class_offerings')
+          .update({ is_active: true })
+          .eq('id', existing.id)
+        if (reactivateErr) throw reactivateErr
+      }
       localStorage.setItem(cacheKey, existing.id)
       return existing.id
     }

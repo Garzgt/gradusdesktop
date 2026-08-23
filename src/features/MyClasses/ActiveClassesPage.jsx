@@ -6,7 +6,7 @@ import {
   fetchActiveAssignments,
 } from './services/classesService'
 import {
-  fetchSectionsForProgram,
+  fetchTeacherScheduledSections,
   ensureClassOffering,
 } from '@/features/ClassRoster/services/classRosterService'
 import styles from './ActiveClassesPage.module.css'
@@ -83,29 +83,27 @@ export default function ActiveClassesPage({ onClassSelect }) {
 
   useEffect(() => { load() }, [load])
 
-  // Pre-cache sections for every assignment so they load offline
+  // The active term's is_locked flag IS the publish signal in this app — the super-admin
+  // publish action only flips that flag (see fetchTeacherScheduledSections for why
+  // schedule_entries.schedule_status can't be used instead). Sections stay hidden until then.
+  const isPublished = !!term?.is_locked
+
+  // Pre-cache scheduled sections for every assignment so they load offline
   useEffect(() => {
-    if (!assignments.length) return
+    if (!assignments.length || !isPublished) return
     assignments.forEach(a => {
-      fetchSectionsForProgram(
-        a.term_id,
-        a.program_id,
-        a.subjects?.year_level ?? null,
-      ).catch(() => {})
+      fetchTeacherScheduledSections(a.term_id, a.subject_id, a.teacher_id).catch(() => {})
     })
-  }, [assignments])
+  }, [assignments, isPublished])
 
   function handleRowClick(assignment) {
     const id = assignment.id
     if (expandedId === id) { setExpandedId(null); return }
     setExpandedId(id)
+    if (!isPublished) return
     if (!sectionsMap[id]) {
       setLoadingMap(m => ({ ...m, [id]: true }))
-      fetchSectionsForProgram(
-        assignment.term_id,
-        assignment.program_id,
-        assignment.subjects?.year_level ?? null,
-      )
+      fetchTeacherScheduledSections(assignment.term_id, assignment.subject_id, assignment.teacher_id)
         .then(data => setSectionsMap(m => ({ ...m, [id]: data })))
         .catch(() => setSectionsMap(m => ({ ...m, [id]: [] })))
         .finally(() => setLoadingMap(m => ({ ...m, [id]: false })))
@@ -254,10 +252,12 @@ export default function ActiveClassesPage({ onClassSelect }) {
                     {isExpanded && (
                       <div className={styles.sectionPanel}>
                         <span className={styles.sectionPanelLabel}>Select section:</span>
-                        {isLoading ? (
+                        {!isPublished ? (
+                          <span className={styles.sectionMsg}>Schedule not yet published for this term.</span>
+                        ) : isLoading ? (
                           <span className={styles.sectionMsg}>Loading…</span>
                         ) : sections.length === 0 ? (
-                          <span className={styles.sectionMsg}>No sections configured for this subject.</span>
+                          <span className={styles.sectionMsg}>You are not scheduled for any section of this subject yet.</span>
                         ) : (
                           <div className={styles.sectionChips}>
                             {sections.map(sec => {

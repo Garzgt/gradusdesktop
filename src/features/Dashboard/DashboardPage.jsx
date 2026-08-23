@@ -3,7 +3,7 @@ import { useAuthSession } from '@/hooks/useAuthSession'
 import {
   fetchActiveTerm,
   fetchTeacherRecord,
-  fetchClassOfferingsWithStatus,
+  fetchDashboardClasses,
   fetchRecentNotifications,
 } from './services/dashboardService'
 import styles from './DashboardPage.module.css'
@@ -62,6 +62,24 @@ function greeting() {
   return 'Good evening'
 }
 
+// scheduledSectionCount comes from schedule_entries (what the teacher is actually scheduled to
+// teach) while sectionCount comes from class_offerings (what they've clicked "enter" on). These
+// can diverge — a subject can be scheduled but never opened, or (rarely, from stale test data)
+// opened for sections no longer on the current schedule — so the total shown always trusts
+// whichever number is higher rather than silently going blank for unopened subjects.
+function classMetaText(o, isPublished) {
+  const sectionWord = n => `${n} ${n === 1 ? 'section' : 'sections'}`
+  const studentWord = n => `${n} ${n === 1 ? 'student' : 'students'}`
+
+  if (!isPublished) return o.sectionCount === 0 ? 'Schedule not yet published' : `${sectionWord(o.sectionCount)} · ${studentWord(o.studentCount)}`
+
+  const total = Math.max(o.scheduledSectionCount, o.sectionCount)
+  if (total === 0) return 'Not opened yet'
+  if (o.sectionCount === 0) return `${sectionWord(total)} scheduled · Not opened yet`
+  if (o.sectionCount < total) return `${o.sectionCount} of ${total} sections opened · ${studentWord(o.studentCount)}`
+  return `${sectionWord(o.sectionCount)} · ${studentWord(o.studentCount)}`
+}
+
 function SkeletonRows({ count = 3 }) {
   return (
     <div className={styles.loadingRow}>
@@ -96,7 +114,7 @@ export default function DashboardPage() {
 
       if (activeTerm && teacherRec) {
         const [offsR, nsR] = await Promise.allSettled([
-          fetchClassOfferingsWithStatus(teacherRec.id, activeTerm.id),
+          fetchDashboardClasses(teacherRec.id, activeTerm.id),
           fetchRecentNotifications(userId),
         ])
         if (offsR.status === 'fulfilled') setOfferings(offsR.value)
@@ -110,9 +128,10 @@ export default function DashboardPage() {
   useEffect(() => { load() }, [load])
 
   const totalStudents      = offerings.reduce((s, o) => s + o.studentCount, 0)
-  const settingsConfigured = offerings.filter(o => o.settingsConfigured).length
-  const lockedClasses      = offerings.filter(o => o.isLocked).length
+  const settingsConfigured = offerings.filter(o => o.opened && !o.needsSettings).length
+  const lockedClasses      = offerings.filter(o => o.allLocked).length
   const firstName          = profile?.first_name ?? 'Teacher'
+  const isPublished        = !!term?.is_locked
 
   return (
     <div className={styles.page}>
@@ -161,11 +180,15 @@ export default function DashboardPage() {
             <div className={styles.sectionBody}>
               {loading ? (
                 <SkeletonRows count={4} />
+              ) : !term ? (
+                <div className={styles.emptyState}>
+                  <span className={styles.emptyIcon}><IconClasses /></span>
+                  <span className={styles.emptyMsg}>No active term configured.</span>
+                </div>
               ) : offerings.length === 0 ? (
                 <div className={styles.emptyState}>
                   <span className={styles.emptyIcon}><IconClasses /></span>
-                  <span className={styles.emptyMsg}>No class offerings found.</span>
-                  <span className={styles.emptyHint}>Import a classlist to get started.</span>
+                  <span className={styles.emptyMsg}>No subjects assigned for this term.</span>
                 </div>
               ) : (
                 offerings.map((o, i) => (
@@ -174,14 +197,18 @@ export default function DashboardPage() {
                     <div className={styles.classInfo}>
                       <div className={styles.classTopRow}>
                         <span className={styles.classCode}>{o.subjectCode}</span>
-                        {o.isLocked && <span className={styles.tagLocked}>Locked</span>}
-                        {!o.settingsConfigured && o.studentCount > 0 && (
+                        {o.allLocked && <span className={styles.tagLocked}>Locked</span>}
+                        {o.someLocked && (
+                          <span className={styles.tagLocked}>{o.lockedCount}/{o.sectionCount} Locked</span>
+                        )}
+                        {o.opened && o.needsSettings && o.studentCount > 0 && (
                           <span className={styles.tagWarn}>No settings</span>
                         )}
+                        {!o.opened && <span className={styles.tagWarn}>Not opened</span>}
                       </div>
                       <div className={styles.classDesc}>{o.subjectTitle}</div>
                       <div className={styles.classMeta}>
-                        {o.sectionCount > 1 ? `${o.sectionCount} sections` : '1 section'} · {o.studentCount} {o.studentCount === 1 ? 'student' : 'students'}
+                        {classMetaText(o, isPublished)}
                         {o.creditUnits != null && ` · ${o.creditUnits} units`}
                       </div>
                     </div>
