@@ -32,7 +32,7 @@ async function fetchStudentNumberMap(classOfferingId) {
 async function fetchMidtermGradesForExport(classOfferingId) {
   const { data, error } = await supabase
     .from('grade_components')
-    .select('student_id, term_grade_numeric, term_grade_label')
+    .select('student_id, term_grade_numeric, term_grade_label, incentive_points')
     .eq('class_offering_id', classOfferingId)
     .eq('period', 'midterm')
   if (error) throw error
@@ -42,25 +42,45 @@ async function fetchMidtermGradesForExport(classOfferingId) {
 }
 
 async function fetchFinalGradesForExport(classOfferingId) {
-  // Fetch both periods to compute final grade = ROUND(midterm*0.5 + finalTerm*0.5)
-  const [{ data: midData, error: midErr }, { data: finData, error: finErr }] = await Promise.all([
-    supabase.from('grade_components').select('student_id, term_grade_numeric, term_grade_label').eq('class_offering_id', classOfferingId).eq('period', 'midterm'),
-    supabase.from('grade_components').select('student_id, term_grade_numeric, term_grade_label').eq('class_offering_id', classOfferingId).eq('period', 'final'),
+  // Fetch both periods (fallback for not-yet-posted classes) plus the posted grades record,
+  // which is authoritative once it exists — it's the only place incentive points are baked in.
+  // Without preferring it here, an exported sheet would silently disagree with what was posted.
+  const [{ data: midData, error: midErr }, { data: finData, error: finErr }, { data: postedData, error: postedErr }] = await Promise.all([
+    supabase.from('grade_components').select('student_id, term_grade_numeric, term_grade_label, incentive_points').eq('class_offering_id', classOfferingId).eq('period', 'midterm'),
+    supabase.from('grade_components').select('student_id, term_grade_numeric, term_grade_label, incentive_points').eq('class_offering_id', classOfferingId).eq('period', 'final'),
+    supabase.from('grades').select('student_id, final_points, remarks').eq('class_offering_id', classOfferingId).eq('status', 'posted'),
   ])
   if (midErr) throw midErr
   if (finErr) throw finErr
+  if (postedErr) throw postedErr
 
   const midMap = {}
   for (const r of (midData ?? [])) midMap[r.student_id] = r
   const finMap = {}
   for (const r of (finData ?? [])) finMap[r.student_id] = r
+  const postedMap = {}
+  for (const r of (postedData ?? [])) postedMap[r.student_id] = r
 
   // Build a combined map: student_id → { grade, label }
-  const allIds = new Set([...Object.keys(midMap), ...Object.keys(finMap)])
+  const allIds = new Set([...Object.keys(midMap), ...Object.keys(finMap), ...Object.keys(postedMap)])
   const map = {}
   for (const id of allIds) {
     const mid = midMap[id]
     const fin = finMap[id]
+    const posted = postedMap[id]
+
+    if (posted) {
+      if (posted.remarks === 'DROPPED') {
+        const label = mid?.term_grade_label === 'DRP' || fin?.term_grade_label === 'DRP' ? 'DRP' : 'FA'
+        map[id] = { grade: null, label }
+      } else if (posted.final_points != null) {
+        map[id] = { grade: Math.round(Number(posted.final_points)), label: 'NORMAL' }
+      } else {
+        map[id] = { grade: null, label: 'INC' }
+      }
+      continue
+    }
+
     const isDropped = mid?.term_grade_label === 'FA' || mid?.term_grade_label === 'DRP'
                    || fin?.term_grade_label === 'FA' || fin?.term_grade_label === 'DRP'
     if (isDropped) {
@@ -70,7 +90,9 @@ async function fetchFinalGradesForExport(classOfferingId) {
       const midGrade = mid?.term_grade_numeric != null ? Number(mid.term_grade_numeric) : null
       const finGrade = fin?.term_grade_numeric != null ? Number(fin.term_grade_numeric) : null
       if (midGrade !== null && finGrade !== null) {
-        map[id] = { grade: Math.round(midGrade * 0.5 + finGrade * 0.5), label: 'NORMAL' }
+        const midIncentive = Number(mid?.incentive_points) || 0
+        const finIncentive = Number(fin?.incentive_points) || 0
+        map[id] = { grade: Math.round((midGrade + midIncentive) * 0.5 + (finGrade + finIncentive) * 0.5), label: 'NORMAL' }
       } else {
         map[id] = { grade: null, label: 'INC' }
       }
@@ -139,12 +161,13 @@ export async function exportGradesheet(classOfferingId, period) {
     const cell = row.getCell(5) // Column E
 
     if (period === 'midterm') {
-      // Midterm export: write midterm term grade
+      // Midterm export: write midterm term grade + incentive (matches the xlsx AVERAGE!F
+      // column, AG7+I14 — the incentive is already part of the official midterm submission)
       const gradeRow = gradeMap[studentId]
       const label = gradeRow?.term_grade_label
       const isDropped = label === 'DRP' || label === 'FA'
       const grade = !isDropped && gradeRow?.term_grade_numeric != null
-        ? Number(gradeRow.term_grade_numeric) : null
+        ? Number(gradeRow.term_grade_numeric) + (Number(gradeRow.incentive_points) || 0) : null
       if (grade !== null) cell.value = Number(grade.toFixed(2))
       else if (isDropped) cell.value = label
     } else {

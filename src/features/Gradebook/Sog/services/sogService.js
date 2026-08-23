@@ -1,6 +1,8 @@
 import ExcelJS from 'exceljs'
 import { supabase } from '@/config/supabase'
 import { readOrCache } from '@/services/readOrCache'
+import { writeOrQueue } from '@/services/offlineQueue'
+import { QUEUE_OP } from '@/constants/syncStatus'
 import {
   fetchActiveStudents,
   fetchAttendanceSummaryEntries,
@@ -14,12 +16,57 @@ async function fetchTermGrades(classOfferingId, period) {
   return readOrCache(`term_grades_${classOfferingId}_${period}`, async () => {
     const { data, error } = await supabase
       .from('grade_components')
-      .select('student_id, term_grade_numeric, term_grade_label')
+      .select('student_id, term_grade_numeric, term_grade_label, incentive_points')
       .eq('class_offering_id', classOfferingId)
       .eq('period', period)
     if (error) throw error
     return data ?? []
   })
+}
+
+// Matches the Blank_GradeSheet.xlsx MIDTERM SOG sheet, which pulls AVERAGE!F (= raw midterm
+// grade + I-column incentive) for its equivalent/remarks lookup — so the incentive has to be
+// recorded here, at submission time for THIS period, not held back for final posting (a
+// teacher submits Midterm and Final SOG to the university portal separately, each term).
+export async function saveIncentive(classOfferingId, period, studentId, value) {
+  try {
+    const cacheKey = `gradus_cache_term_grades_${classOfferingId}_${period}`
+    const existing = localStorage.getItem(cacheKey)
+    if (existing) {
+      const rows = JSON.parse(existing)
+      const idx = rows.findIndex(r => r.student_id === studentId)
+      if (idx >= 0) rows[idx] = { ...rows[idx], incentive_points: value }
+      localStorage.setItem(cacheKey, JSON.stringify(rows))
+    }
+  } catch { /* ignore */ }
+
+  return writeOrQueue(
+    QUEUE_OP.SAVE_INCENTIVE,
+    { classOfferingId, period, studentId, value },
+    async () => {
+      await applyIncentiveUpdate(classOfferingId, period, studentId, value)
+    }
+  )
+}
+
+// UPDATE alone silently matches zero rows (no error) if this student has no grade_components
+// row yet for the period — e.g. added to the roster before any score was ever saved there.
+// grade_components has no unique constraint to upsert against, so fall back to an insert.
+export async function applyIncentiveUpdate(classOfferingId, period, studentId, value) {
+  const { data, error } = await supabase
+    .from('grade_components')
+    .update({ incentive_points: value })
+    .eq('class_offering_id', classOfferingId)
+    .eq('period', period)
+    .eq('student_id', studentId)
+    .select('student_id')
+  if (error) throw error
+  if (data.length > 0) return
+
+  const { error: insErr } = await supabase
+    .from('grade_components')
+    .insert({ class_offering_id: classOfferingId, student_id: studentId, period, incentive_points: value })
+  if (insErr) throw insErr
 }
 
 export async function fetchSogData(classOfferingId, period) {
@@ -81,7 +128,9 @@ export async function exportSog(classOfferingId, period, students, totalMeetings
     const label = gRow?.term_grade_label
     const isDropped = label === 'DRP' || label === 'FA'
     const attPct = Math.max(0, 100 - att.a * 10 - att.l * 5)
-    const grade = !isDropped && gRow?.term_grade_numeric != null ? Number(gRow.term_grade_numeric) : null
+    const rawGrade = gRow?.term_grade_numeric != null ? Number(gRow.term_grade_numeric) : null
+    const incentive = Number(gRow?.incentive_points) || 0
+    const grade = !isDropped && rawGrade !== null ? rawGrade + incentive : null
     let equiv = null, remarks = 'INC'
     if (isDropped) {
       remarks = label

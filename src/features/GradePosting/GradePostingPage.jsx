@@ -11,7 +11,12 @@ function fullName(s) {
   return `${s.lastName}, ${s.firstName}${mid}`.toUpperCase()
 }
 
-function computeFinalGrade(midRow, finRow) {
+// Matches the Blank_GradeSheet.xlsx AVERAGE sheet's three INCENTIVES columns exactly:
+// P = ROUND(G+L+V, 0) where G=(AG+I)*0.5, L=(BI+N)*0.5. None of the three are editable on this
+// page — I/N (mid/fin) are entered in Midterm/Final SOG, and V (gradeIncentive) is entered on
+// the Final Grade tab. This page just displays whatever's already been decided and locks it in
+// when posted, so there's exactly one place to edit each value, not several that could disagree.
+function computeFinalGrade(midRow, finRow, gradeIncentive = 0) {
   const midLabel = midRow?.term_grade_label
   const finLabel = finRow?.term_grade_label
   const isDropped = midLabel === 'FA' || midLabel === 'DRP'
@@ -33,12 +38,15 @@ function computeFinalGrade(midRow, finRow) {
     return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'INC', midLabel: null, finLabel: null }
   }
 
-  const finalPoints = midGrade * 0.5 + finGrade * 0.5
+  const midIncentive = Number(midRow?.incentive_points) || 0
+  const finIncentive = Number(finRow?.incentive_points) || 0
+  const finalPoints = (midGrade + midIncentive) * 0.5 + (finGrade + finIncentive) * 0.5 + (Number(gradeIncentive) || 0)
   const equivalent  = lookupEquivalent(Math.round(finalPoints))
   return {
     midGrade, finGrade, finalPoints, equivalent,
     remarks: equivalent >= 5.00 ? 'FAILED' : 'PASSED',
     midLabel: null, finLabel: null,
+    midIncentive, finIncentive,
   }
 }
 
@@ -75,7 +83,7 @@ function RemarksBadge({ remarks }) {
   return <span className={styles.remarksInc}>INC</span>
 }
 
-const GRID_COLS = '32px 108px 1fr 88px 88px 96px 72px 90px'
+const GRID_COLS = '32px 108px 1fr 88px 88px 66px 66px 66px 96px 72px 90px'
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function GradePostingPage({ classOfferingId }) {
@@ -85,6 +93,7 @@ export default function GradePostingPage({ classOfferingId }) {
   const [students, setStudents] = useState([])
   const [midMap, setMidMap]     = useState({})
   const [finMap, setFinMap]     = useState({})
+  const [gradeIncentiveMap, setGradeIncentiveMap] = useState({}) // studentId -> number
   const [isPosted, setIsPosted] = useState(false)
   const [postedAt, setPostedAt] = useState(null)
   const [loading, setLoading]   = useState(false)
@@ -96,7 +105,7 @@ export default function GradePostingPage({ classOfferingId }) {
   // Load grade posting data
   useEffect(() => {
     if (!classOfferingId) {
-      setStudents([]); setMidMap({}); setFinMap({})
+      setStudents([]); setMidMap({}); setFinMap({}); setGradeIncentiveMap({})
       setIsPosted(false); setPostedAt(null)
       return
     }
@@ -111,6 +120,8 @@ export default function GradePostingPage({ classOfferingId }) {
         const fm = {}; fin.forEach(r => { fm[r.student_id] = r })
         setMidMap(mm)
         setFinMap(fm)
+        const im = {}; grades.forEach(g => { im[g.student_id] = Number(g.incentive_points) || 0 })
+        setGradeIncentiveMap(im)
         const posted = grades.filter(g => g.status === 'posted')
         setIsPosted(posted.length > 0)
         const first = posted.find(g => g.posted_at)
@@ -123,16 +134,20 @@ export default function GradePostingPage({ classOfferingId }) {
 
   // Build rows for posting
   const gradeRowsForPosting = students.map(s => {
-    const g = computeFinalGrade(midMap[s.studentId], finMap[s.studentId])
+    const gradeIncentive = gradeIncentiveMap[s.studentId] ?? 0
+    const g = computeFinalGrade(midMap[s.studentId], finMap[s.studentId], gradeIncentive)
     return {
-      studentId:        s.studentId,
-      midtermGrade:     g.midGrade,
-      finalTermGrade:   g.finGrade,
-      finalPoints:      g.finalPoints,
-      equivalentGrade:  g.equivalent,
-      remarks:          g.remarks,
-      midLabel:         g.midLabel ?? midMap[s.studentId]?.term_grade_label ?? null,
-      finLabel:         g.finLabel ?? finMap[s.studentId]?.term_grade_label ?? null,
+      studentId:               s.studentId,
+      midtermGrade:            g.midGrade,
+      finalTermGrade:          g.finGrade,
+      midtermIncentivePoints:  g.midIncentive ?? 0,
+      finalIncentivePoints:    g.finIncentive ?? 0,
+      incentivePoints:         gradeIncentive,
+      finalPoints:             g.finalPoints,
+      equivalentGrade:         g.equivalent,
+      remarks:                 g.remarks,
+      midLabel:                g.midLabel ?? midMap[s.studentId]?.term_grade_label ?? null,
+      finLabel:                g.finLabel ?? finMap[s.studentId]?.term_grade_label ?? null,
     }
   })
 
@@ -154,7 +169,7 @@ export default function GradePostingPage({ classOfferingId }) {
   }
 
   // Stats
-  const allGrades = students.map(s => computeFinalGrade(midMap[s.studentId], finMap[s.studentId]))
+  const allGrades = students.map(s => computeFinalGrade(midMap[s.studentId], finMap[s.studentId], gradeIncentiveMap[s.studentId] ?? 0))
   const counts = allGrades.reduce((acc, g) => {
     acc[g.remarks] = (acc[g.remarks] ?? 0) + 1
     return acc
@@ -222,13 +237,17 @@ export default function GradePostingPage({ classOfferingId }) {
               <span>Full Name</span>
               <span className={styles.centerHead}>Midterm<br />Grade</span>
               <span className={styles.centerHead}>Final Term<br />Grade</span>
+              <span className={styles.centerHead}>Mid.<br />Incentive</span>
+              <span className={styles.centerHead}>Final<br />Incentive</span>
+              <span className={styles.centerHead}>Grade<br />Incentive</span>
               <span className={styles.centerHead}>Final<br />Points</span>
               <span className={styles.centerHead}>Equiv.</span>
               <span className={styles.centerHead}>Remarks</span>
             </div>
 
             {students.map((s, i) => {
-              const g = computeFinalGrade(midMap[s.studentId], finMap[s.studentId])
+              const gradeIncentive = gradeIncentiveMap[s.studentId] ?? 0
+              const g = computeFinalGrade(midMap[s.studentId], finMap[s.studentId], gradeIncentive)
               return (
                 <div key={s.studentId} className={styles.row} style={{ gridTemplateColumns: GRID_COLS }}>
                   <span className={styles.colIdx}>
@@ -256,6 +275,22 @@ export default function GradePostingPage({ classOfferingId }) {
                       ? <span className={styles.gradeValue} style={{ color: gradeColor(g.finGrade) }}>{g.finGrade.toFixed(2)}</span>
                       : g.finLabel
                       ? <span className={styles.drpLabel}>{g.finLabel}</span>
+                      : <span className={styles.dash}>—</span>}
+                  </div>
+
+                  <div className={styles.incentiveCell}>
+                    {g.midIncentive
+                      ? <span className={styles.finalPointsValue}>{g.midIncentive.toFixed(2)}</span>
+                      : <span className={styles.dash}>—</span>}
+                  </div>
+                  <div className={styles.incentiveCell}>
+                    {g.finIncentive
+                      ? <span className={styles.finalPointsValue}>{g.finIncentive.toFixed(2)}</span>
+                      : <span className={styles.dash}>—</span>}
+                  </div>
+                  <div className={styles.incentiveCell}>
+                    {gradeIncentive
+                      ? <span className={styles.finalPointsValue}>{gradeIncentive.toFixed(2)}</span>
                       : <span className={styles.dash}>—</span>}
                   </div>
 

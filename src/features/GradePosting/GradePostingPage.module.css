@@ -218,6 +218,24 @@
   color: #92400e;
 }
 
+/* ── Incentive cell ─────────────────────────────────────────── */
+.incentiveCell {
+  display: flex; align-items: center; justify-content: center;
+}
+
+.incentiveInput {
+  width: 56px;
+  padding: 3px 4px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #fff;
+}
+.incentiveInput:focus { outline: none; border-color: #1e3a8a; }
+.incentiveInput:disabled { background: #f3f4f6; color: #6b7280; border-color: #e5e7eb; }
+
 /* ── Final points / equiv cells ─────────────────────────────── */
 .finalPointsCell {
   display: flex; align-items: center; justify-content: center;

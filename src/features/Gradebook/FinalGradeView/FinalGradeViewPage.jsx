@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { lookupEquivalent } from '../utils/gradeCompute'
-import { fetchActiveStudents, fetchFinalGradeData } from './services/finalGradeViewService'
+import { fetchActiveStudents, fetchFinalGradeData, saveGradeIncentive } from './services/finalGradeViewService'
 import { exportGradesheet } from './services/exportService'
 import styles from './FinalGradeViewPage.module.css'
 
@@ -27,7 +27,12 @@ function SkeletonRows({ count = 5 }) {
   ))
 }
 
-function computeStudentFinalGrade(midRow, finRow) {
+// Once a student's grade is posted, `grades` is the authoritative record — prefer it whenever
+// it exists so this tab agrees with what was posted. Before posting, fall back to a live
+// preview that includes all three incentive slots: midterm/final (entered in SOG, stored per-
+// period on grade_components) and gradeIncentive (entered right on this page, stored as a
+// draft grades row via saveGradeIncentive — see the "Grade Incentive" column below).
+function computeStudentFinalGrade(midRow, finRow, postedRow, draftGradeIncentive = 0) {
   const midGrade = midRow?.term_grade_numeric !== null && midRow?.term_grade_numeric !== undefined
     ? Number(midRow.term_grade_numeric)
     : null
@@ -35,22 +40,36 @@ function computeStudentFinalGrade(midRow, finRow) {
     ? Number(finRow.term_grade_numeric)
     : null
 
+  if (postedRow) {
+    return {
+      midGrade:    postedRow.midterm_points    != null ? Number(postedRow.midterm_points)    : midGrade,
+      finGrade:    postedRow.final_term_points != null ? Number(postedRow.final_term_points) : finGrade,
+      finalPoints: postedRow.final_points      != null ? Number(postedRow.final_points)      : null,
+      equivalent:  postedRow.equivalent_grade  != null ? Number(postedRow.equivalent_grade)  : null,
+      remarks:     postedRow.remarks === 'DROPPED' ? 'DROPPED' : postedRow.remarks ?? 'INC',
+      gradeIncentive: Number(postedRow.incentive_points) || 0,
+    }
+  }
+
   const isDropped = midRow?.term_grade_label === 'FA' || midRow?.term_grade_label === 'DRP'
     || finRow?.term_grade_label === 'FA' || finRow?.term_grade_label === 'DRP'
 
   if (isDropped) {
-    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'DROPPED' }
+    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'DROPPED', gradeIncentive: 0 }
   }
 
   if (midGrade === null || finGrade === null) {
-    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'INC' }
+    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'INC', gradeIncentive: 0 }
   }
 
-  const finalPoints = midGrade * 0.5 + finGrade * 0.5
+  const midIncentive = Number(midRow?.incentive_points) || 0
+  const finIncentive = Number(finRow?.incentive_points) || 0
+  const gradeIncentive = Number(draftGradeIncentive) || 0
+  const finalPoints = (midGrade + midIncentive) * 0.5 + (finGrade + finIncentive) * 0.5 + gradeIncentive
   const equivalent  = lookupEquivalent(Math.round(finalPoints))
   const remarks     = equivalent >= 5.00 ? 'FAILED' : 'PASSED'
 
-  return { midGrade, finGrade, finalPoints, equivalent, remarks }
+  return { midGrade, finGrade, finalPoints, equivalent, remarks, gradeIncentive }
 }
 
 function RemarksBadge({ remarks }) {
@@ -60,14 +79,17 @@ function RemarksBadge({ remarks }) {
   return <span className={styles.remarksInc}>INC</span>
 }
 
-const GRID_COLS = '32px 108px 1fr 88px 88px 96px 72px 90px'
+const GRID_COLS = '32px 108px 1fr 88px 88px 76px 96px 72px 90px'
 
 export default function FinalGradeViewPage({ classOfferingId }) {
   const [students, setStudents]       = useState([])
   const [midMap, setMidMap]           = useState({})
   const [finMap, setFinMap]           = useState({})
+  const [postedMap, setPostedMap]     = useState({})
+  const [gradeIncentiveMap, setGradeIncentiveMap] = useState({}) // studentId -> number (pre-posting draft)
   const [loading, setLoading]         = useState(false)
   const [error, setError]             = useState(null)
+  const [saveError, setSaveError]     = useState(null)
   const [selectedIdx, setSelectedIdx] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [exporting, setExporting]     = useState(false)
@@ -77,10 +99,14 @@ export default function FinalGradeViewPage({ classOfferingId }) {
   const filteredRef = useRef([])
 
   useEffect(() => {
-    if (!classOfferingId) { setStudents([]); setMidMap({}); setFinMap({}); return }
+    if (!classOfferingId) {
+      setStudents([]); setMidMap({}); setFinMap({}); setPostedMap({}); setGradeIncentiveMap({})
+      return
+    }
     let cancelled = false
     setLoading(true)
     setError(null)
+    setSaveError(null)
     Promise.allSettled([
       fetchActiveStudents(classOfferingId),
       fetchFinalGradeData(classOfferingId),
@@ -88,20 +114,34 @@ export default function FinalGradeViewPage({ classOfferingId }) {
       .then(([studsResult, gradeResult]) => {
         if (cancelled) return
         const studs = studsResult.status === 'fulfilled' ? studsResult.value : []
-        const { midterm = [], final: fin = [] } = gradeResult.status === 'fulfilled' ? gradeResult.value : {}
+        const { midterm = [], final: fin = [], posted = [], draftIncentives = {} } = gradeResult.status === 'fulfilled' ? gradeResult.value : {}
         setStudents(studs)
         const mm = {}
         midterm.forEach(r => { mm[r.student_id] = r })
         const fm = {}
         fin.forEach(r => { fm[r.student_id] = r })
+        const pm = {}
+        posted.forEach(r => { pm[r.student_id] = r })
         setMidMap(mm)
         setFinMap(fm)
+        setPostedMap(pm)
+        setGradeIncentiveMap(draftIncentives)
         setSelectedIdx(null)
         setError(null)
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [classOfferingId])
+
+  async function handleIncentiveChange(studentId, raw) {
+    const val = raw === '' ? 0 : Number(raw) || 0
+    setGradeIncentiveMap(prev => ({ ...prev, [studentId]: val }))
+    try {
+      await saveGradeIncentive(classOfferingId, studentId, val)
+    } catch (e) {
+      setSaveError(`Failed to save incentive: ${e.message}`)
+    }
+  }
 
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
@@ -125,7 +165,7 @@ export default function FinalGradeViewPage({ classOfferingId }) {
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(prev => prev === null ? 0 : Math.max(prev - 1, 0)) }
   }, [])
 
-  const allGrades = students.map(s => computeStudentFinalGrade(midMap[s.studentId], finMap[s.studentId]))
+  const allGrades = students.map(s => computeStudentFinalGrade(midMap[s.studentId], finMap[s.studentId], postedMap[s.studentId], gradeIncentiveMap[s.studentId] ?? 0))
   const counts = allGrades.reduce((acc, g) => {
     acc[g.remarks] = (acc[g.remarks] ?? 0) + 1
     return acc
@@ -146,7 +186,7 @@ export default function FinalGradeViewPage({ classOfferingId }) {
           onClick={async () => {
             setExporting(true)
             try { await exportGradesheet(classOfferingId, 'final') }
-            catch (e) { setError(`Export failed: ${e.message}`) }
+            catch (e) { setSaveError(`Export failed: ${e.message}`) }
             finally { setExporting(false) }
           }}
         >
@@ -165,6 +205,14 @@ export default function FinalGradeViewPage({ classOfferingId }) {
           )}
         </div>
       </div>
+
+      {/* ── Save error banner ── */}
+      {saveError && (
+        <div className={styles.errorBanner}>
+          {saveError}
+          <button className={styles.errorClose} onClick={() => setSaveError(null)}>×</button>
+        </div>
+      )}
 
       {/* ── Grid ── */}
       <div
@@ -195,6 +243,7 @@ export default function FinalGradeViewPage({ classOfferingId }) {
               <span>Full Name</span>
               <span className={styles.centerHead}>Midterm<br />Grade</span>
               <span className={styles.centerHead}>Final Term<br />Grade</span>
+              <span className={styles.centerHead}>Grade<br />Incentive</span>
               <span className={styles.centerHead}>Final<br />Points</span>
               <span className={styles.centerHead}>Equiv.</span>
               <span className={styles.centerHead}>Remarks</span>
@@ -202,7 +251,10 @@ export default function FinalGradeViewPage({ classOfferingId }) {
 
             {filteredStudents.map((s, i) => {
               const isSelected = selectedIdx === i
-              const g = computeStudentFinalGrade(midMap[s.studentId], finMap[s.studentId])
+              const isPosted = !!postedMap[s.studentId]
+              const gradeIncentive = gradeIncentiveMap[s.studentId] ?? 0
+              const g = computeStudentFinalGrade(midMap[s.studentId], finMap[s.studentId], postedMap[s.studentId], gradeIncentive)
+              const incentiveEditable = !isPosted && g.remarks !== 'DROPPED' && g.remarks !== 'INC'
 
               return (
                 <div
@@ -228,6 +280,22 @@ export default function FinalGradeViewPage({ classOfferingId }) {
                     {g.finGrade !== null
                       ? <span className={styles.gradeValue} style={{ color: gradeColor(g.finGrade) }}>{g.finGrade.toFixed(2)}</span>
                       : <span className={styles.dash}>—</span>}
+                  </div>
+
+                  <div className={styles.incentiveCell}>
+                    {incentiveEditable ? (
+                      <input
+                        type="number"
+                        className={styles.incentiveInput}
+                        step="0.01"
+                        value={gradeIncentive || ''}
+                        placeholder="0"
+                        onClick={e => e.stopPropagation()}
+                        onChange={e => { e.stopPropagation(); handleIncentiveChange(s.studentId, e.target.value) }}
+                      />
+                    ) : g.gradeIncentive ? (
+                      <span className={styles.gradeValue}>{g.gradeIncentive.toFixed(2)}</span>
+                    ) : <span className={styles.dash}>—</span>}
                   </div>
 
                   <div className={styles.finalPointsCell}>

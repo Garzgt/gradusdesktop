@@ -76,6 +76,25 @@ export async function processQueueItem({ op_type, payload }) {
       .eq('class_offering_id', classOfferingId)
     if (error) throw error
   }
+  else if (op_type === QUEUE_OP.SAVE_INCENTIVE) {
+    // Same fallback as the online path: UPDATE silently no-ops if the student has no
+    // grade_components row yet for this period, so insert one when that happens.
+    const { classOfferingId, period, studentId, value } = payload
+    const { data, error } = await supabase
+      .from('grade_components')
+      .update({ incentive_points: value })
+      .eq('class_offering_id', classOfferingId)
+      .eq('period', period)
+      .eq('student_id', studentId)
+      .select('student_id')
+    if (error) throw error
+    if (data.length === 0) {
+      const { error: insErr } = await supabase
+        .from('grade_components')
+        .insert({ class_offering_id: classOfferingId, student_id: studentId, period, incentive_points: value })
+      if (insErr) throw insErr
+    }
+  }
   else if (op_type === QUEUE_OP.POST_GRADES) {
     const { classOfferingId, userId, now, toInsert, toUpdate } = payload
     const [r1, r2] = await Promise.all([

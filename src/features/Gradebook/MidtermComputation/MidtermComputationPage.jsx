@@ -88,8 +88,8 @@ export default function MidtermComputationPage({ classOfferingId, settings }) {
 
   const isLab = settings?.classType === 'lab'
   const gridCols = isLab
-    ? '32px 108px 1fr 68px 68px 68px 68px 68px 68px 88px 68px'
-    : '32px 108px 1fr 68px 68px 68px 68px 68px 88px 68px'
+    ? '32px 108px 1fr 68px 68px 68px 68px 68px 68px 68px 88px 68px'
+    : '32px 108px 1fr 68px 68px 68px 68px 68px 68px 88px 68px'
 
   if (!classOfferingId) return null
 
@@ -159,6 +159,7 @@ export default function MidtermComputationPage({ classOfferingId, settings }) {
               <span className={styles.centerHead}>Rec.Wt.<br /><small>({settings?.weightRecitation ?? 0}%)</small></span>
               {isLab && <span className={styles.centerHead}>Lab.Wt.<br /><small>({settings?.weightLaboratory ?? 0}%)</small></span>}
               <span className={styles.centerHead}>Exam.Wt.<br /><small>({settings?.weightMajorExam ?? 0}%)</small></span>
+              <span className={styles.centerHead}>Incentive</span>
               <span className={styles.centerHead}>Term Grade</span>
               <span className={styles.centerHead}>Equiv.</span>
             </div>
@@ -169,7 +170,10 @@ export default function MidtermComputationPage({ classOfferingId, settings }) {
               const isFA = row?.term_grade_label === 'FA'
               const isDRP = row?.term_grade_label === 'DRP'
               const hasGrade = row?.term_grade_numeric !== null && row?.term_grade_numeric !== undefined
-              const termGrade = hasGrade ? Number(row.term_grade_numeric) : null
+              const incentive = Number(row?.incentive_points) || 0
+              // Incentive is entered in the Midterm SOG tab (portal-submission screen) — shown
+              // here read-only so this breakdown always matches what actually gets exported.
+              const termGrade = hasGrade ? Number(row.term_grade_numeric) + incentive : null
               const equiv = termGrade !== null && !isFA && !isDRP ? lookupEquivalent(termGrade) : null
 
               const wtCell = (col) => {
@@ -203,6 +207,10 @@ export default function MidtermComputationPage({ classOfferingId, settings }) {
                   {wtCell('recitation_weighted')}
                   {isLab && wtCell('laboratory_weighted')}
                   {wtCell('major_exam_weighted')}
+
+                  <div className={styles.wtCell}>
+                    {incentive ? incentive.toFixed(2) : <span className={styles.dash}>—</span>}
+                  </div>
 
                   <div
                     className={styles.gradeCell}

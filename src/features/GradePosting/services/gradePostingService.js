@@ -9,15 +9,18 @@ export async function fetchGradePostingData(classOfferingId) {
   const [studs, midRes, finRes, gradesRes] = await Promise.all([
     fetchActiveStudents(classOfferingId),
     supabase.from('grade_components')
-      .select('student_id, term_grade_numeric, term_grade_label, status, posted_at')
+      .select('student_id, term_grade_numeric, term_grade_label, status, posted_at, incentive_points')
       .eq('class_offering_id', classOfferingId)
       .eq('period', 'midterm'),
     supabase.from('grade_components')
-      .select('student_id, term_grade_numeric, term_grade_label, status, posted_at')
+      .select('student_id, term_grade_numeric, term_grade_label, status, posted_at, incentive_points')
       .eq('class_offering_id', classOfferingId)
       .eq('period', 'final'),
+    // midterm_incentive_points/final_incentive_points aren't read here — those are sourced
+    // live from grade_components (set during Midterm/Final SOG submission) instead, so
+    // Grade Posting always reflects the latest value rather than a stale posted snapshot.
     supabase.from('grades')
-      .select('id, student_id, status, posted_at')
+      .select('id, student_id, status, posted_at, incentive_points')
       .eq('class_offering_id', classOfferingId),
   ])
   if (midRes.error) throw midRes.error
@@ -63,6 +66,9 @@ export async function postGrades(classOfferingId, userId, gradeRows) {
       final_term_grade:  finGradeText,
       midterm_points:    isDropped ? null : row.midtermGrade,
       final_term_points: isDropped ? null : row.finalTermGrade,
+      midterm_incentive_points: isDropped ? 0 : (row.midtermIncentivePoints ?? 0),
+      final_incentive_points:   isDropped ? 0 : (row.finalIncentivePoints ?? 0),
+      incentive_points:  isDropped ? 0 : (row.incentivePoints ?? 0),
       final_points:      row.finalPoints,
       equivalent_grade:  row.equivalentGrade,
       remarks:           row.remarks,

@@ -6,4 +6,5 @@ export const QUEUE_OP = {
   SAVE_MAX_SCORES:      'save_max_scores',
   SAVE_LOCK_STATE:      'save_lock_state',
   SAVE_PERIOD_SETTINGS: 'save_period_settings',
+  SAVE_INCENTIVE:       'save_incentive',
 }

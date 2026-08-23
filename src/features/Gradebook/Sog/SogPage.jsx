@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { lookupEquivalent } from '../utils/gradeCompute'
-import { fetchSogData, exportSog } from './services/sogService'
+import { fetchSogData, exportSog, saveIncentive } from './services/sogService'
 import styles from './SogPage.module.css'
 
 function fullName(s) {
@@ -22,7 +22,7 @@ function RemarksBadge({ remarks }) {
   return <span className={styles.remarksInc}>INC</span>
 }
 
-const GRID_COLS = '32px 108px 1fr 48px 48px 48px 90px 68px 76px 68px 100px'
+const GRID_COLS = '32px 108px 1fr 48px 48px 48px 90px 68px 66px 76px 68px 100px'
 
 export default function SogPage({ classOfferingId }) {
   const [period, setPeriod]               = useState('midterm')
@@ -32,6 +32,7 @@ export default function SogPage({ classOfferingId }) {
   const [gradeMap, setGradeMap]           = useState({})
   const [loading, setLoading]             = useState(false)
   const [error, setError]                 = useState(null)
+  const [saveError, setSaveError]         = useState(null)
   const [exporting, setExporting]         = useState(false)
   const [selectedIdx, setSelectedIdx]     = useState(null)
   const [searchQuery, setSearchQuery]     = useState('')
@@ -45,6 +46,7 @@ export default function SogPage({ classOfferingId }) {
     let cancelled = false
     setLoading(true)
     setError(null)
+    setSaveError(null)
     fetchSogData(classOfferingId, period)
       .then(({ students: studs, totalMeetings: tm, attMap: am, gradeMap: gm }) => {
         if (cancelled) return
@@ -92,9 +94,11 @@ export default function SogPage({ classOfferingId }) {
     const label = gRow?.term_grade_label
     const isDropped = label === 'DRP' || label === 'FA'
     const attPct = Math.max(0, 100 - att.a * 10 - att.l * 5)
-    const grade = !isDropped && gRow?.term_grade_numeric !== null && gRow?.term_grade_numeric !== undefined
+    const rawGrade = gRow?.term_grade_numeric !== null && gRow?.term_grade_numeric !== undefined
       ? Number(gRow.term_grade_numeric)
       : null
+    const incentive = Number(gRow?.incentive_points) || 0
+    const grade = !isDropped && rawGrade !== null ? rawGrade + incentive : null
 
     let equiv = null
     let remarks = 'INC'
@@ -104,7 +108,20 @@ export default function SogPage({ classOfferingId }) {
       equiv = lookupEquivalent(grade)
       remarks = equiv >= 5.00 ? 'FAILED' : 'PASSED'
     }
-    return { att, attPct, grade, equiv, remarks }
+    return { att, attPct, rawGrade, incentive, grade, equiv, remarks }
+  }
+
+  async function handleIncentiveChange(studentId, raw) {
+    const val = raw === '' ? 0 : Number(raw) || 0
+    setGradeMap(prev => ({
+      ...prev,
+      [studentId]: { ...(prev[studentId] ?? { student_id: studentId }), incentive_points: val },
+    }))
+    try {
+      await saveIncentive(classOfferingId, period, studentId, val)
+    } catch (e) {
+      setSaveError(`Failed to save incentive: ${e.message}`)
+    }
   }
 
   const allRows = students.map(s => computeRow(s).remarks)
@@ -139,7 +156,7 @@ export default function SogPage({ classOfferingId }) {
           onClick={async () => {
             setExporting(true)
             try { await exportSog(classOfferingId, period, students, totalMeetings, attMap, gradeMap) }
-            catch (e) { setError(`Export failed: ${e.message}`) }
+            catch (e) { setSaveError(`Export failed: ${e.message}`) }
             finally { setExporting(false) }
           }}
         >
@@ -159,6 +176,14 @@ export default function SogPage({ classOfferingId }) {
           )}
         </div>
       </div>
+
+      {/* ── Save error banner ── */}
+      {saveError && (
+        <div className={styles.errorBanner}>
+          {saveError}
+          <button className={styles.errorClose} onClick={() => setSaveError(null)}>×</button>
+        </div>
+      )}
 
       {/* ── Grid ── */}
       <div
@@ -192,6 +217,7 @@ export default function SogPage({ classOfferingId }) {
               <span className={styles.centerHead}>L</span>
               <span className={styles.centerHead}>Meetings</span>
               <span className={styles.centerHead}>Att%</span>
+              <span className={styles.centerHead}>Incentive</span>
               <span className={styles.centerHead}>Grade</span>
               <span className={styles.centerHead}>Equiv.</span>
               <span className={styles.centerHead}>Remarks</span>
@@ -199,7 +225,8 @@ export default function SogPage({ classOfferingId }) {
 
             {filteredStudents.map((s, i) => {
               const isSelected = selectedIdx === i
-              const { att, attPct, grade, equiv, remarks } = computeRow(s)
+              const { att, attPct, incentive, grade, equiv, remarks } = computeRow(s)
+              const incentiveEditable = remarks !== 'DRP' && remarks !== 'FA' && remarks !== 'INC'
 
               return (
                 <div
@@ -224,6 +251,20 @@ export default function SogPage({ classOfferingId }) {
                     <span className={attPct <= 40 ? styles.attPctDanger : attPct < 70 ? styles.attPctWarn : styles.attPctOk}>
                       {attPct.toFixed(1)}%
                     </span>
+                  </div>
+
+                  <div className={styles.numCell}>
+                    {incentiveEditable ? (
+                      <input
+                        type="number"
+                        className={styles.incentiveInput}
+                        step="0.01"
+                        value={incentive || ''}
+                        placeholder="0"
+                        onClick={e => e.stopPropagation()}
+                        onChange={e => { e.stopPropagation(); handleIncentiveChange(s.studentId, e.target.value) }}
+                      />
+                    ) : <span className={styles.dash}>—</span>}
                   </div>
 
                   <div className={styles.numCell}>

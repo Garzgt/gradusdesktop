@@ -146,6 +146,7 @@ function buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period) {
     term_grade_numeric:    termGrade,
     term_grade_label:      att <= 40 ? (period === 'midterm' ? 'DRP' : 'FA') : 'NORMAL',
     status: 'draft',
+    incentive_points:      sc.incentivePoints ?? 0,
   }
 }
 
@@ -209,7 +210,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
         setAttPcts(pcts)
         const map = {}
         students.forEach(s => {
-          map[s.studentId] = { q1:null,q2:null,q3:null,q4:null,q5:null, a1:null,a2:null,a3:null,a4:null,a5:null, recitation:null, laboratory:null, majorExam:null }
+          map[s.studentId] = { q1:null,q2:null,q3:null,q4:null,q5:null, a1:null,a2:null,a3:null,a4:null,a5:null, recitation:null, laboratory:null, majorExam:null, incentivePoints:0 }
         })
         rows.forEach(r => {
           map[r.student_id] = {
@@ -218,6 +219,9 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
             recitation: r.recitation_raw,
             laboratory: r.laboratory_raw,
             majorExam:  r.major_exam_raw,
+            // Not editable on this page (set via SOG) — carried through so re-saving scores
+            // here doesn't wipe it back to 0 via the delete-then-insert in saveComponentScores.
+            incentivePoints: Number(r.incentive_points) || 0,
           }
         })
         setScoreMap(map)

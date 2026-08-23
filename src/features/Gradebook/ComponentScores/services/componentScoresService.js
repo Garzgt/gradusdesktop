@@ -19,7 +19,7 @@ export async function fetchComponentScores(classOfferingId, period) {
         q1_score, q2_score, q3_score, q4_score, q5_score,
         a1_score, a2_score, a3_score, a4_score, a5_score,
         recitation_raw, laboratory_raw, major_exam_raw,
-        attendance_raw, term_grade_numeric, status
+        attendance_raw, term_grade_numeric, status, incentive_points
       `)
       .eq('class_offering_id', classOfferingId)
       .eq('period', period)
