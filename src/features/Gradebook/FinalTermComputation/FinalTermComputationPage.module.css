@@ -222,6 +222,26 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ── Pinned Term Grade + Equiv. columns ───────────────────────
+   Together they're the whole point of this page — pin both to the right so they stay visible
+   on a narrow window instead of being what scrolls out of view. Equiv is rightmost (right:0);
+   Term Grade sits just left of it, offset by Equiv's own column width (66px). */
+.equivCellSticky, .equivHeadSticky {
+  position: sticky;
+  right: 0;
+}
+.termGradeCellSticky, .termGradeHeadSticky {
+  position: sticky;
+  right: 66px;
+}
+.equivCellSticky, .termGradeCellSticky {
+  background: #ffffff;
+  align-self: stretch;
+}
+.rowSelected .equivCellSticky, .rowSelected .termGradeCellSticky { background: #dbeafe; }
+.equivHeadSticky, .termGradeHeadSticky { background: #f9fafb; }
+.termGradeCellSticky, .termGradeHeadSticky { box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1); }
+
 /* ── Summary footer ─────────────────────────────────────────── */
 .summaryFooter {
   display: flex;

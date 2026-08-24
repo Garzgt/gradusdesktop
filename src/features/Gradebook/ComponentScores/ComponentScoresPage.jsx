@@ -8,6 +8,7 @@ import {
 } from './services/componentScoresService'
 import { fetchPeriodSettings, savePeriodSettings } from '../GradingSettings/services/gradingSettingsService'
 import { getAutoSaveDelay } from '@/services/autoSaveDelay'
+import { useCompactGrid } from '@/hooks/useCompactGrid'
 import styles from './ComponentScoresPage.module.css'
 
 const QUIZ_KEYS = ['q1','q2','q3','q4','q5']
@@ -171,7 +172,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [maxSaved, setMaxSaved]   = useState(false)
   const [maxSaving, setMaxSaving] = useState(false)
 
-  const gridRef    = useRef(null)
+  const [gridRef, compact] = useCompactGrid(1100)
   const rowRefs    = useRef([])
   const filteredRef = useRef([])
   const autoSaveTimer          = useRef(null)
@@ -356,10 +357,10 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const qMaxes = QUIZ_KEYS.map((_, i) => Number(localMaxes[`q${i+1}`]) || 0)
   const aMaxes = ACT_KEYS.map((_, i)  => Number(localMaxes[`a${i+1}`]) || 0)
 
-  // Grid: # | StudentNo | Name | Q1..Q5 | A1..A5 | Att | Rec | [Lab] | Exam | Grade
+  // Grid: # | StudentNo | [Name] | Q1..Q5 | A1..A5 | Att | Rec | [Lab] | Exam | Grade
   // Unconfigured item columns (max=0) only ever show a "—" — narrow them instead of hiding
   // them outright, since the max-score row still needs a cell there to configure one later.
-  const fixedLeft  = '28px 88px 1fr'
+  const fixedLeft  = compact ? '28px 1fr' : '28px 88px 1fr'
   const quizCols   = QUIZ_KEYS.map((_, i) => qMaxes[i] > 0 ? '48px' : '34px').join(' ')
   const actCols    = ACT_KEYS.map((_, i)  => aMaxes[i] > 0 ? '48px' : '34px').join(' ')
   const rightCols  = isLab ? '62px 62px 62px 62px 76px' : '62px 62px 62px 76px'
@@ -443,7 +444,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
             <div className={styles.tableHead} style={{ gridTemplateColumns: gridCols }}>
               <span className={styles.colIdx}>#</span>
               <span>Student No.</span>
-              <span>Full Name</span>
+              {!compact && <span>Full Name</span>}
               {QUIZ_KEYS.map((_, i) => (
                 <span key={i} className={`${styles.centerHead} ${i === 0 ? styles.groupStart : ''}`}>
                   Q{i+1}
@@ -475,8 +476,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
 
             {/* ── Max Score Row ── */}
             <div className={styles.maxRow} style={{ gridTemplateColumns: gridCols }}>
-              {/* Label spans # + Student No + Full Name columns */}
-              <span className={styles.maxRowLabel} style={{ gridColumn: '1 / 4' }}>
+              {/* Label spans # + Student No [+ Full Name] columns */}
+              <span className={styles.maxRowLabel} style={{ gridColumn: compact ? '1 / 3' : '1 / 4' }}>
                 {maxSaved && <span className={styles.maxSavedChip}>✓ Saved</span>}
               </span>
 
@@ -627,8 +628,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   <span className={styles.colIdx}>
                     <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>{i + 1}</span>
                   </span>
-                  <span className={styles.studentNo}>{s.studentNumber}</span>
-                  <span className={styles.studentName}>{fullName(s)}</span>
+                  <span className={styles.studentNo} title={compact ? fullName(s) : undefined}>{s.studentNumber}</span>
+                  {!compact && <span className={styles.studentName}>{fullName(s)}</span>}
 
                   {QUIZ_KEYS.map((k, qi) => <Fragment key={k}>{itemInput(k, qMaxes[qi], qi === 0)}</Fragment>)}
                   {ACT_KEYS.map((k,  ai) => <Fragment key={k}>{itemInput(k, aMaxes[ai], ai === 0)}</Fragment>)}

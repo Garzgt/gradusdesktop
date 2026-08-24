@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { lookupEquivalent } from '../utils/gradeCompute'
 import { fetchSogData, exportSog, saveIncentive } from './services/sogService'
+import { useCompactGrid } from '@/hooks/useCompactGrid'
 import styles from './SogPage.module.css'
 
 function fullName(s) {
@@ -22,8 +23,6 @@ function RemarksBadge({ remarks }) {
   return <span className={styles.remarksInc}>INC</span>
 }
 
-const GRID_COLS = '32px 108px 1fr 48px 48px 48px 90px 68px 66px 76px 68px 100px'
-
 export default function SogPage({ classOfferingId, readOnly = false }) {
   const [period, setPeriod]               = useState('midterm')
   const [students, setStudents]           = useState([])
@@ -38,9 +37,12 @@ export default function SogPage({ classOfferingId, readOnly = false }) {
   const [selectedIdx, setSelectedIdx]     = useState(null)
   const [searchQuery, setSearchQuery]     = useState('')
 
-  const gridRef     = useRef(null)
+  const [gridRef, compact] = useCompactGrid(1000)
   const rowRefs     = useRef([])
   const filteredRef = useRef([])
+  const GRID_COLS = compact
+    ? '28px 1fr 40px 40px 40px 76px 60px 58px 68px 60px 90px'
+    : '32px 108px 1fr 40px 40px 40px 76px 60px 58px 68px 60px 90px'
 
   useEffect(() => {
     if (!classOfferingId) { setStudents([]); setAttMap({}); setGradeMap({}); return }
@@ -216,7 +218,7 @@ export default function SogPage({ classOfferingId, readOnly = false }) {
             <div className={styles.tableHead} style={{ gridTemplateColumns: GRID_COLS }}>
               <span>#</span>
               <span>Student No.</span>
-              <span>Full Name</span>
+              {!compact && <span>Full Name</span>}
               <span className={styles.centerHead}>P</span>
               <span className={styles.centerHead}>A</span>
               <span className={styles.centerHead}>L</span>
@@ -225,7 +227,7 @@ export default function SogPage({ classOfferingId, readOnly = false }) {
               <span className={styles.centerHead}>Incentive</span>
               <span className={styles.centerHead}>Grade</span>
               <span className={styles.centerHead}>Equiv.</span>
-              <span className={styles.centerHead}>Remarks</span>
+              <span className={`${styles.centerHead} ${styles.remarksHeadSticky}`}>Remarks</span>
             </div>
 
             {filteredStudents.map((s, i) => {
@@ -244,8 +246,8 @@ export default function SogPage({ classOfferingId, readOnly = false }) {
                   <span className={styles.colIdx}>
                     <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>{i + 1}</span>
                   </span>
-                  <span className={styles.studentNo}>{s.studentNumber}</span>
-                  <span className={styles.studentName}>{fullName(s)}</span>
+                  <span className={styles.studentNo} title={compact ? fullName(s) : undefined}>{s.studentNumber}</span>
+                  {!compact && <span className={styles.studentName}>{fullName(s)}</span>}
 
                   <div className={styles.attCell}><span className={styles.attP}>{att.p}</span></div>
                   <div className={styles.attCell}><span className={styles.attA}>{att.a}</span></div>
@@ -286,7 +288,7 @@ export default function SogPage({ classOfferingId, readOnly = false }) {
                       : <span className={styles.dash}>—</span>}
                   </div>
 
-                  <div className={styles.remarksCell}>
+                  <div className={`${styles.remarksCell} ${styles.remarksCellSticky}`}>
                     <RemarksBadge remarks={remarks} />
                   </div>
                 </div>

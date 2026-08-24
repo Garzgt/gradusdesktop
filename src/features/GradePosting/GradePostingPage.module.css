@@ -279,6 +279,22 @@
   display: flex; align-items: center; justify-content: center;
 }
 
+/* Pinned to the right so the pass/fail verdict stays visible on a narrow window. */
+.remarksCellSticky {
+  position: sticky;
+  right: 0;
+  background: #ffffff;
+  align-self: stretch;
+  box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1);
+}
+
+.remarksHeadSticky {
+  position: sticky;
+  right: 0;
+  background: #f9fafb;
+  box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1);
+}
+
 .remarksPassed {
   font-size: 0.7rem; font-weight: 700; color: #15803d;
   background: #f0fdf4; border: 1px solid #bbf7d0;

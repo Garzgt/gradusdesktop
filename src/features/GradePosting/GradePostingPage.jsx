@@ -6,6 +6,8 @@ import PostConfirmDialog from './components/PostConfirmDialog'
 import UnpostConfirmDialog from './components/UnpostConfirmDialog'
 import styles from './GradePostingPage.module.css'
 
+const GRID_COLS = '32px 108px 1fr 78px 78px 58px 58px 58px 86px 64px 80px'
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fullName(s) {
   const mid = s.middleName ? ` ${s.middleName[0]}.` : ''
@@ -83,8 +85,6 @@ function RemarksBadge({ remarks }) {
   if (remarks === 'DROPPED') return <span className={styles.remarksDrp}>DRP</span>
   return <span className={styles.remarksInc}>INC</span>
 }
-
-const GRID_COLS = '32px 108px 1fr 88px 88px 66px 66px 66px 96px 72px 90px'
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function GradePostingPage({ classOfferingId, readOnly = false }) {
@@ -273,7 +273,7 @@ export default function GradePostingPage({ classOfferingId, readOnly = false }) 
               <span className={styles.centerHead}>Grade<br />Incentive</span>
               <span className={styles.centerHead}>Final<br />Points</span>
               <span className={styles.centerHead}>Equiv.</span>
-              <span className={styles.centerHead}>Remarks</span>
+              <span className={`${styles.centerHead} ${styles.remarksHeadSticky}`}>Remarks</span>
             </div>
 
             {students.map((s, i) => {
@@ -344,7 +344,7 @@ export default function GradePostingPage({ classOfferingId, readOnly = false }) 
                       : <span className={styles.dash}>—</span>}
                   </div>
 
-                  <div className={styles.remarksCell}>
+                  <div className={`${styles.remarksCell} ${styles.remarksCellSticky}`}>
                     <RemarksBadge remarks={g.remarks} />
                   </div>
                 </div>

@@ -34,9 +34,9 @@ export default function FinalTermComputationPage({ classOfferingId, settings }) 
   const [selectedIdx, setSelectedIdx] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
 
-  const gridRef     = useRef(null)
-  const rowRefs     = useRef([])
-  const filteredRef = useRef([])
+  const gridRef      = useRef(null)
+  const rowRefs      = useRef([])
+  const filteredRef  = useRef([])
 
   useEffect(() => {
     if (!classOfferingId) { setStudents([]); setBreakdown({}); return }
@@ -86,8 +86,8 @@ export default function FinalTermComputationPage({ classOfferingId, settings }) 
 
   const isLab = settings?.classType === 'lab'
   const gridCols = isLab
-    ? '32px 108px 1fr 68px 68px 68px 68px 68px 68px 68px 88px 68px'
-    : '32px 108px 1fr 68px 68px 68px 68px 68px 68px 88px 68px'
+    ? '32px 108px 1fr 60px 60px 60px 60px 60px 60px 60px 80px 66px'
+    : '32px 108px 1fr 60px 60px 60px 60px 60px 60px 80px 66px'
 
   if (!classOfferingId) return null
 
@@ -146,8 +146,8 @@ export default function FinalTermComputationPage({ classOfferingId, settings }) 
               {isLab && <span className={styles.centerHead}>Lab.Wt.<br /><small>({settings?.weightLaboratory ?? 0}%)</small></span>}
               <span className={styles.centerHead}>Exam.Wt.<br /><small>({settings?.weightMajorExam ?? 0}%)</small></span>
               <span className={styles.centerHead}>Incentive</span>
-              <span className={styles.centerHead}>Term Grade</span>
-              <span className={styles.centerHead}>Equiv.</span>
+              <span className={`${styles.centerHead} ${styles.termGradeHeadSticky}`}>Term Grade</span>
+              <span className={`${styles.centerHead} ${styles.equivHeadSticky}`}>Equiv.</span>
             </div>
 
             {filteredStudents.map((s, i) => {
@@ -199,7 +199,7 @@ export default function FinalTermComputationPage({ classOfferingId, settings }) 
                   </div>
 
                   <div
-                    className={styles.gradeCell}
+                    className={`${styles.gradeCell} ${styles.termGradeCellSticky}`}
                     style={termGrade !== null && !isFA && !isDRP ? { background: gradeBg(termGrade) } : undefined}
                   >
                     {isFA || isDRP ? (
@@ -213,7 +213,7 @@ export default function FinalTermComputationPage({ classOfferingId, settings }) 
                     )}
                   </div>
 
-                  <div className={styles.equivCell}>
+                  <div className={`${styles.equivCell} ${styles.equivCellSticky}`}>
                     {equiv !== null ? (
                       <span
                         className={styles.equivValue}
