@@ -31,6 +31,35 @@ export function transmuteWithMax(raw, max, base = 50) {
 // Attendance and Recitation: used directly — no transmutation
 // (matches Excel: Att% = raw, Rec% = raw, both × weight / 100)
 
+// Excel: score = 100 − (absences×10 + lates×5); with stored values P=10,L=5,A=0 this becomes
+// score = SUM(attendance values) − meetings×10 + 100, clamped to [0,100].
+export function computeAttendancePercent(sum, totalMeetings) {
+  return Math.max(0, Math.min(100, sum - totalMeetings * 10 + 100))
+}
+
+// grade_components stores each OTHER component's already-weighted contribution
+// (quizzes_weighted, activities_weighted, ...) — term_grade_numeric is just their sum plus
+// attendance's. Recomputes just the attendance-derived slice of an already-saved row so a term
+// grade stays fresh when attendance changes, without needing the teacher to also touch a score
+// field (which is what used to "accidentally" trigger a full, correct recompute before).
+export function recomputeRowWithAttendance(row, attPct, weightAttendance, isLab, period) {
+  const attWeighted = computeWeighted(attPct, weightAttendance)
+  const otherWeighted =
+    (Number(row.quizzes_weighted) || 0) +
+    (Number(row.activities_weighted) || 0) +
+    (Number(row.recitation_weighted) || 0) +
+    (isLab ? (Number(row.laboratory_weighted) || 0) : 0) +
+    (Number(row.major_exam_weighted) || 0)
+  return {
+    ...row,
+    attendance_raw:      attPct,
+    attendance_computed: attPct,
+    attendance_weighted: attWeighted,
+    term_grade_numeric:  otherWeighted + attWeighted,
+    term_grade_label:    attPct <= 40 ? (period === 'midterm' ? 'DRP' : 'FA') : 'NORMAL',
+  }
+}
+
 export function lookupEquivalent(points) {
   const floored = Math.floor(points)
   if (floored < 74) return 5.00

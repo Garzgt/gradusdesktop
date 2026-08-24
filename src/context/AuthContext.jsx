@@ -6,6 +6,7 @@ import {
   onAuthStateChange,
 } from '@/AuthSession/services/authSessionService'
 import { getIsOnline } from '@/services/networkStatus'
+import { setCurrentUserId } from '@/services/currentUser'
 
 const AuthContext = createContext(null)
 
@@ -45,6 +46,8 @@ export function AuthProvider({ children }) {
           return
         }
 
+        setCurrentUserId(session.user.id)
+
         const cached = readProfileCache()
         if (cached) {
           // Show app instantly from cache
@@ -78,6 +81,7 @@ export function AuthProvider({ children }) {
           dispatch({ type: 'UNAUTHENTICATED' })
         }
       } else {
+        setCurrentUserId(null)
         dispatch({ type: 'UNAUTHENTICATED' })
       }
     })
@@ -103,6 +107,7 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     localStorage.removeItem(PROFILE_CACHE_KEY)
+    setCurrentUserId(null)
     await svcSignOut()
   }, [])
 

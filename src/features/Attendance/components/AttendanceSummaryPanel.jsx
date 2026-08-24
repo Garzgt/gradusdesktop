@@ -98,38 +98,41 @@ export default function AttendanceSummaryPanel({ classOfferingId, defaultPeriod 
     if (!classOfferingId) return
     let cancelled = false
 
-    const fetches = isFinal
-      ? Promise.all([
+    // Settled, not all-or-nothing — a single missing/uncached piece (e.g. this class was never
+    // viewed offline before) shouldn't blank the whole panel when the rest is available.
+    const wanted = isFinal
+      ? [
           fetchAttendanceSummaryEntries(classOfferingId, 'midterm'),
           fetchDistinctMeetingCount(classOfferingId, 'midterm'),
           fetchAttendanceSummaryEntries(classOfferingId, 'final'),
           fetchDistinctMeetingCount(classOfferingId, 'final'),
-        ]).then(([midE, midN, finE, finN]) => ({
-          periodEntries:  finE,
-          periodCount:    finN,
-          allEntries:     [...midE, ...finE],
-          allCount:       midN + finN,
-        }))
-      : Promise.all([
+        ]
+      : [
           fetchAttendanceSummaryEntries(classOfferingId, 'midterm'),
           fetchDistinctMeetingCount(classOfferingId, 'midterm'),
-        ]).then(([midE, midN]) => ({
-          periodEntries: midE,
-          periodCount:   midN,
-          allEntries:    midE,
-          allCount:      midN,
-        }))
+        ]
 
-    fetches
-      .then(({ periodEntries, periodCount, allEntries, allCount }) => {
-        if (cancelled) return
-        setEntries(periodEntries)
-        setPeriodMeetings(periodCount)
-        setScoreEntries(allEntries)
-        setScoreMeetings(allCount)
-        setSelectedIdx(null)
-      })
-      .catch(() => { if (!cancelled) setError('Failed to load attendance entries.') })
+    Promise.allSettled(wanted).then(results => {
+      if (cancelled) return
+      const val = (r, fallback) => r.status === 'fulfilled' ? r.value : fallback
+      const midE = val(results[0], [])
+      const midN = val(results[1], 0)
+      if (isFinal) {
+        const finE = val(results[2], [])
+        const finN = val(results[3], 0)
+        setEntries(finE)
+        setPeriodMeetings(finN)
+        setScoreEntries([...midE, ...finE])
+        setScoreMeetings(midN + finN)
+      } else {
+        setEntries(midE)
+        setPeriodMeetings(midN)
+        setScoreEntries(midE)
+        setScoreMeetings(midN)
+      }
+      setSelectedIdx(null)
+      setError(results.every(r => r.status === 'rejected') ? 'Failed to load attendance entries.' : null)
+    })
     return () => { cancelled = true }
   }, [classOfferingId, period])
 

@@ -1,5 +1,25 @@
 import { supabase } from '@/config/supabase'
 import { readOrCache } from '@/services/readOrCache'
+import { writeOrQueue } from '@/services/offlineQueue'
+import { QUEUE_OP } from '@/constants/syncStatus'
+
+// Best-effort patch of every cached roster array (keyed by class_offering_id list) so an
+// offline remove/restore/edit is reflected immediately if the page reloads before the queue
+// syncs. `match` finds the row to patch; `patch` is merged shallowly onto it.
+function patchRosterCache(match, patch) {
+  try {
+    const prefix = 'gradus_cache_roster_'
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefix)) continue
+      const rows = JSON.parse(localStorage.getItem(key))
+      if (!Array.isArray(rows)) continue
+      const idx = rows.findIndex(match)
+      if (idx === -1) continue
+      rows[idx] = { ...rows[idx], ...patch }
+      localStorage.setItem(key, JSON.stringify(rows))
+    }
+  } catch { /* ignore */ }
+}
 
 export async function fetchSectionsForProgram(termId, programId, yearLevel) {
   const key = `sections_${termId}_${programId}_${yearLevel ?? 'all'}`
@@ -267,19 +287,34 @@ export async function fetchRosterStudents(classOfferingIds) {
 }
 
 export async function removeStudentFromRoster(classStudentId, reason) {
-  const { error } = await supabase
-    .from('class_students')
-    .update({ is_active: false, removed_at: new Date().toISOString(), remove_reason: reason || null })
-    .eq('id', classStudentId)
-  if (error) throw error
+  const removedAt = new Date().toISOString()
+  patchRosterCache(r => r.id === classStudentId, { is_active: false, removed_at: removedAt, remove_reason: reason || null })
+  return writeOrQueue(
+    QUEUE_OP.REMOVE_STUDENT,
+    { classStudentId, reason: reason || null, removedAt },
+    async () => {
+      const { error } = await supabase
+        .from('class_students')
+        .update({ is_active: false, removed_at: removedAt, remove_reason: reason || null })
+        .eq('id', classStudentId)
+      if (error) throw error
+    }
+  )
 }
 
 export async function restoreStudentToRoster(classStudentId) {
-  const { error } = await supabase
-    .from('class_students')
-    .update({ is_active: true, removed_at: null, remove_reason: null })
-    .eq('id', classStudentId)
-  if (error) throw error
+  patchRosterCache(r => r.id === classStudentId, { is_active: true, removed_at: null, remove_reason: null })
+  return writeOrQueue(
+    QUEUE_OP.RESTORE_STUDENT,
+    { classStudentId },
+    async () => {
+      const { error } = await supabase
+        .from('class_students')
+        .update({ is_active: true, removed_at: null, remove_reason: null })
+        .eq('id', classStudentId)
+      if (error) throw error
+    }
+  )
 }
 
 export async function lookupStudentByNumber(studentNumber) {
@@ -412,11 +447,34 @@ export async function restoreImportBatch(importBatchId) {
 }
 
 export async function updateStudent(studentId, { firstName, middleName, lastName, sex }) {
-  const { error } = await supabase
-    .from('students')
-    .update({ first_name: firstName, middle_name: middleName || null, last_name: lastName, sex })
-    .eq('id', studentId)
-  if (error) throw error
+  const fields = { first_name: firstName, middle_name: middleName || null, last_name: lastName, sex }
+
+  // Patches the nested `students` sub-object (keyed by students.id, not class_students.id,
+  // so this can't reuse the plain patchRosterCache helper above as-is).
+  try {
+    const prefix = 'gradus_cache_roster_'
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefix)) continue
+      const rows = JSON.parse(localStorage.getItem(key))
+      if (!Array.isArray(rows)) continue
+      const idx = rows.findIndex(r => r.students?.id === studentId)
+      if (idx === -1) continue
+      rows[idx] = { ...rows[idx], students: { ...rows[idx].students, ...fields } }
+      localStorage.setItem(key, JSON.stringify(rows))
+    }
+  } catch { /* ignore */ }
+
+  return writeOrQueue(
+    QUEUE_OP.UPDATE_STUDENT,
+    { studentId, fields },
+    async () => {
+      const { error } = await supabase
+        .from('students')
+        .update(fields)
+        .eq('id', studentId)
+      if (error) throw error
+    }
+  )
 }
 
 export async function createAndEnrollStudent({ studentNumber, firstName, middleName, lastName, sex, programId, yearLevel, classOfferingId }) {

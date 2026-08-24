@@ -75,12 +75,15 @@ contextBridge.exposeInMainWorld('gradusApi', {
 
   // Sync
   sync: {
-    enqueue:    (opType, payload) => invoke('sync:enqueue',     { opType, payload }),
-    getQueue:   ()                => invoke('sync:get-queue'),
-    getStatus:  ()                => invoke('sync:get-status'),
-    markSynced: (id)              => invoke('sync:mark-synced', { id }),
-    markFailed: (id)              => invoke('sync:mark-failed', { id }),
-    setSyncing: (value)           => invoke('sync:set-syncing', { value }),
+    enqueue:      (opType, payload, userId) => invoke('sync:enqueue',       { opType, payload, userId }),
+    getQueue:     (userId)                  => invoke('sync:get-queue',     { userId }),
+    getStatus:    (userId)                  => invoke('sync:get-status',    { userId }),
+    markSynced:   (id)                      => invoke('sync:mark-synced',   { id }),
+    markFailed:   (id)                      => invoke('sync:mark-failed',   { id }),
+    setSyncing:   (value)                   => invoke('sync:set-syncing',   { value }),
+    getFailed:    (userId)                  => invoke('sync:get-failed',    { userId }),
+    retryFailed:  (id)                      => invoke('sync:retry-failed',  { id }),
+    dismissFailed:(id)                      => invoke('sync:dismiss-failed', { id }),
   },
 
   // Storage

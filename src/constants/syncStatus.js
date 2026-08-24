@@ -8,4 +8,9 @@ export const QUEUE_OP = {
   SAVE_LOCK_STATE:      'save_lock_state',
   SAVE_PERIOD_SETTINGS: 'save_period_settings',
   SAVE_INCENTIVE:       'save_incentive',
+  SAVE_GRADE_INCENTIVE: 'save_grade_incentive',
+  DELETE_ATTENDANCE_MEETING: 'delete_attendance_meeting',
+  REMOVE_STUDENT:       'remove_student',
+  RESTORE_STUDENT:      'restore_student',
+  UPDATE_STUDENT:       'update_student',
 }

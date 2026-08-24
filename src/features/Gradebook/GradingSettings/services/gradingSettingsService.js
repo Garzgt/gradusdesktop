@@ -2,6 +2,7 @@ import { supabase } from '@/config/supabase'
 import { writeOrQueue } from '@/services/offlineQueue'
 import { readOrCache } from '@/services/readOrCache'
 import { QUEUE_OP } from '@/constants/syncStatus'
+import { getIsOnline } from '@/services/networkStatus'
 
 export async function fetchGradingSettings(classOfferingId) {
   return readOrCache(`settings_${classOfferingId}`, async () => {
@@ -66,6 +67,20 @@ export async function saveGradingSettings(classOfferingId, { classType, weights,
     localStorage.setItem(cacheKey, JSON.stringify(merged))
   } catch { /* ignore */ }
 
+  // Submission Center's "Settings configured" checklist item reads a separately-cached,
+  // pre-computed status blob — without this it'd keep showing the pre-edit configured state.
+  try {
+    const subCacheKey = `gradus_cache_submission_status_${classOfferingId}`
+    const subRaw = localStorage.getItem(subCacheKey)
+    if (subRaw) {
+      const subCached = JSON.parse(subRaw)
+      const total = ['attendance', 'quizzes', 'activities', 'recitation', 'laboratory', 'majorExam']
+        .reduce((sum, k) => sum + (Number(weights[k]) || 0), 0)
+      subCached.settingsConfigured = Math.round(total) === 100
+      localStorage.setItem(subCacheKey, JSON.stringify(subCached))
+    }
+  } catch { /* ignore */ }
+
   return writeOrQueue(
     QUEUE_OP.SAVE_SETTINGS,
     { record },
@@ -82,13 +97,22 @@ export async function saveGradingSettings(classOfferingId, { classType, weights,
 // this manual toggle has to step aside, otherwise unlocking here would leave a posted (student-
 // visible) grade sitting on top of now-editable scores with nothing keeping them in sync.
 export async function fetchIsFinalized(classOfferingId) {
-  const { count, error } = await supabase
-    .from('grades')
-    .select('id', { count: 'exact', head: true })
-    .eq('class_offering_id', classOfferingId)
-    .eq('status', 'posted')
-  if (error) throw error
-  return (count ?? 0) > 0
+  try {
+    const { count, error } = await supabase
+      .from('grades')
+      .select('id', { count: 'exact', head: true })
+      .eq('class_offering_id', classOfferingId)
+      .eq('status', 'posted')
+    if (error) throw error
+    return (count ?? 0) > 0
+  } catch (err) {
+    // Can't verify while offline. Without this, GradingSettingsPage's Promise.all([settings,
+    // fetchIsFinalized]) load would throw entirely offline (settings alone is cache-safe via
+    // readOrCache) and saveLockState's guard would block ever reaching writeOrQueue. A genuine
+    // online error (RLS, real API failure) still throws.
+    if (!getIsOnline()) return false
+    throw err
+  }
 }
 
 export async function saveLockState(classOfferingId, locked) {
@@ -103,6 +127,17 @@ export async function saveLockState(classOfferingId, locked) {
     if (existing) {
       const merged = { ...JSON.parse(existing), is_locked: locked }
       localStorage.setItem(cacheKey, JSON.stringify(merged))
+    }
+  } catch { /* ignore */ }
+
+  // Keep Submission Center's separately-cached status blob in sync too
+  try {
+    const subCacheKey = `gradus_cache_submission_status_${classOfferingId}`
+    const subRaw = localStorage.getItem(subCacheKey)
+    if (subRaw) {
+      const subCached = JSON.parse(subRaw)
+      subCached.isLocked = locked
+      localStorage.setItem(subCacheKey, JSON.stringify(subCached))
     }
   } catch { /* ignore */ }
 

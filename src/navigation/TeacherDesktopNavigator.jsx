@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
 import { useSyncStatus } from '@/hooks/useSyncStatus'
 import LogoutPage from '@/AuthSession/LogoutPage'
@@ -141,6 +141,105 @@ function WorkspacePlaceholder({ tab, assignment }) {
   )
 }
 
+// ── Failed sync panel ────────────────────────────────────────────────────────
+const OP_TYPE_LABELS = {
+  save_components:           'Component scores',
+  save_attendance:           'Attendance',
+  save_settings:             'Grading settings',
+  post_grades:               'Finalize grades',
+  unpost_grades:             'Unfinalize grades',
+  save_max_scores:           'Max scores',
+  save_lock_state:           'Lock/unlock grades',
+  save_period_settings:      'Period settings',
+  save_incentive:            'SOG incentive',
+  save_grade_incentive:      'Grade incentive',
+  delete_attendance_meeting: 'Delete attendance meeting',
+  add_student:               'Add student',
+  remove_student:            'Remove student',
+  restore_student:           'Restore student',
+}
+
+function formatFailedDate(iso) {
+  try {
+    return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return iso
+  }
+}
+
+function FailedSyncPanel({ fetchFailedItems, retryFailedItem, dismissFailedItem, onClose }) {
+  const [items, setItems]     = useState([])
+  const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId]   = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchFailedItems().then(data => { if (!cancelled) { setItems(data); setLoading(false) } })
+    return () => { cancelled = true }
+  }, [fetchFailedItems])
+
+  async function handleRetry(id) {
+    setBusyId(id)
+    await retryFailedItem(id)
+    setItems(prev => prev.filter(i => i.id !== id))
+    setBusyId(null)
+  }
+
+  async function handleDismiss(id) {
+    setBusyId(id)
+    await dismissFailedItem(id)
+    setItems(prev => prev.filter(i => i.id !== id))
+    setBusyId(null)
+  }
+
+  return (
+    <div className={styles.failedPanelOverlay} onClick={onClose}>
+      <div className={styles.failedPanel} onClick={e => e.stopPropagation()}>
+        <div className={styles.failedPanelHeader}>
+          <span>Sync failures</span>
+          <button className={styles.failedPanelClose} onClick={onClose}>×</button>
+        </div>
+        <div className={styles.failedPanelBody}>
+          {loading ? (
+            <div className={styles.failedPanelEmpty}>Loading…</div>
+          ) : items.length === 0 ? (
+            <div className={styles.failedPanelEmpty}>Nothing here.</div>
+          ) : (
+            items.map(item => (
+              <div key={item.id} className={styles.failedItem}>
+                <div className={styles.failedItemInfo}>
+                  <span className={styles.failedItemType}>{OP_TYPE_LABELS[item.op_type] ?? item.op_type}</span>
+                  <span className={styles.failedItemDate}>{formatFailedDate(item.created_at)}</span>
+                </div>
+                <div className={styles.failedItemActions}>
+                  <button
+                    className={styles.failedItemRetry}
+                    disabled={busyId === item.id}
+                    onClick={() => handleRetry(item.id)}
+                  >
+                    Retry
+                  </button>
+                  <button
+                    className={styles.failedItemDismiss}
+                    disabled={busyId === item.id}
+                    onClick={() => handleDismiss(item.id)}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        <div className={styles.failedPanelFooter}>
+          These changes couldn't reach the server after 3 attempts and stopped retrying automatically.
+          Retry once you're back online, or dismiss and redo the work manually.
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ── App placeholder ───────────────────────────────────────────────────────────
 function AppPlaceholder({ tab }) {
   const found = APP_TABS.find(t => t.key === tab)
@@ -157,7 +256,11 @@ function AppPlaceholder({ tab }) {
 // ── Main navigator ────────────────────────────────────────────────────────────
 export default function TeacherDesktopNavigator() {
   const { profile } = useAuthSession()
-  const { isOnline, pendingCount, isSyncing, syncResult } = useSyncStatus()
+  const {
+    isOnline, pendingCount, failedCount, isSyncing, syncResult,
+    fetchFailedItems, retryFailedItem, dismissFailedItem,
+  } = useSyncStatus()
+  const [showFailedPanel, setShowFailedPanel] = useState(false)
 
   const [zone, setZone]               = useState('app')
   const [appTab, setAppTab]           = useState('dashboard')
@@ -206,28 +309,42 @@ export default function TeacherDesktopNavigator() {
               <span className={styles.syncIdle}>Syncing…</span>
             ) : syncResult ? (
               <span className={syncResult.failed > 0 && syncResult.synced === 0 ? styles.syncOffline : styles.syncDone}>
-                {syncResult.synced > 0 && syncResult.failed === 0
-                  ? `Synced ${syncResult.synced} item${syncResult.synced !== 1 ? 's' : ''}`
+                {syncResult.failed === 0
+                  ? 'All changes saved'
                   : syncResult.synced > 0
-                  ? `Synced ${syncResult.synced} · ${syncResult.failed} retrying`
-                  : `Sync failed — retrying`}
+                  ? 'Synced — some changes retrying'
+                  : 'Sync failed — retrying'}
               </span>
             ) : isOnline ? (
               pendingCount > 0
-                ? <span className={styles.syncPending}>Syncing {pendingCount} item{pendingCount !== 1 ? 's' : ''}…</span>
+                ? <span className={styles.syncPending}>Saving changes…</span>
                 : <span className={styles.syncIdle}>Online</span>
             ) : (
               <span className={styles.syncOffline}>
-                Offline{pendingCount > 0 ? ` · ${pendingCount} queued` : ''}
+                {pendingCount > 0 ? 'Offline · changes saved locally' : 'Offline'}
               </span>
             )}
           </div>
+          {failedCount > 0 && (
+            <button className={styles.failedBadge} onClick={() => setShowFailedPanel(true)}>
+              ⚠ Sync failures
+            </button>
+          )}
           <span className={styles.userName}>{profile?.full_name ?? 'Teacher'}</span>
           <button className={styles.signOutBtn} onClick={() => setShowLogout(true)}>
             Sign out
           </button>
         </div>
       </header>
+
+      {showFailedPanel && (
+        <FailedSyncPanel
+          fetchFailedItems={fetchFailedItems}
+          retryFailedItem={retryFailedItem}
+          dismissFailedItem={dismissFailedItem}
+          onClose={() => setShowFailedPanel(false)}
+        />
+      )}
 
       {/* ── Zone: App — top tab bar ── */}
       {zone === 'app' && (

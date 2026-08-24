@@ -7,6 +7,7 @@ import {
   saveComponentScores,
 } from './services/componentScoresService'
 import { fetchPeriodSettings, savePeriodSettings } from '../GradingSettings/services/gradingSettingsService'
+import { getAutoSaveDelay } from '@/services/autoSaveDelay'
 import styles from './ComponentScoresPage.module.css'
 
 const QUIZ_KEYS = ['q1','q2','q3','q4','q5']
@@ -299,7 +300,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
       setScoreMap(prev => ({ ...prev, [studentId]: { ...(prev[studentId] ?? {}), [field]: clamped } }))
     }
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    autoSaveTimer.current = setTimeout(doAutoSave, 600)
+    autoSaveTimer.current = setTimeout(doAutoSave, getAutoSaveDelay(600))
   }
 
   const doAutoSave = useCallback(async () => {
@@ -356,10 +357,12 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const aMaxes = ACT_KEYS.map((_, i)  => Number(localMaxes[`a${i+1}`]) || 0)
 
   // Grid: # | StudentNo | Name | Q1..Q5 | A1..A5 | Att | Rec | [Lab] | Exam | Grade
+  // Unconfigured item columns (max=0) only ever show a "—" — narrow them instead of hiding
+  // them outright, since the max-score row still needs a cell there to configure one later.
   const fixedLeft  = '28px 88px 1fr'
-  const quizCols   = QUIZ_KEYS.map(() => '54px').join(' ')
-  const actCols    = ACT_KEYS.map(() =>  '54px').join(' ')
-  const rightCols  = isLab ? '70px 70px 70px 70px 80px' : '70px 70px 70px 80px'
+  const quizCols   = QUIZ_KEYS.map((_, i) => qMaxes[i] > 0 ? '48px' : '34px').join(' ')
+  const actCols    = ACT_KEYS.map((_, i)  => aMaxes[i] > 0 ? '48px' : '34px').join(' ')
+  const rightCols  = isLab ? '62px 62px 62px 62px 76px' : '62px 62px 62px 76px'
   const gridCols   = `${fixedLeft} ${quizCols} ${actCols} ${rightCols}`
 
   const classAvg = students.length > 0
@@ -467,7 +470,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
               <span className={styles.centerHead}>
                 Exam<small>/{localMaxes.exam || 100}</small>
               </span>
-              <span className={styles.centerHead}>Grade</span>
+              <span className={`${styles.centerHead} ${styles.gradeHeadSticky}`}>Grade</span>
             </div>
 
             {/* ── Max Score Row ── */}
@@ -570,7 +573,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
               </div>
 
               {/* Grade column — blank */}
-              <span />
+              <span className={styles.gradeMaxSticky} />
             </div>
 
             {filteredStudents.map((s, i) => {
@@ -643,7 +646,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   {itemInput('majorExam', localMaxes.exam || 100)}
 
                   <div
-                    className={styles.gradeCell}
+                    className={`${styles.gradeCell} ${styles.gradeCellSticky}`}
                     style={grade !== null ? { background: gradeBg(grade).bg } : undefined}
                   >
                     {grade !== null ? (

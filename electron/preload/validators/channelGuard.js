@@ -11,6 +11,7 @@ const ALLOWED_CHANNELS = new Set([
   'export:grade-sheet', 'export:attendance', 'export:submission',
   'sync:enqueue', 'sync:get-queue', 'sync:get-status',
   'sync:mark-synced', 'sync:mark-failed', 'sync:set-syncing',
+  'sync:get-failed', 'sync:retry-failed', 'sync:dismiss-failed',
   'storage:get', 'storage:set', 'storage:delete', 'storage:clear-auth',
   'audit:log-action',
   'notification:get-all', 'notification:mark-read',

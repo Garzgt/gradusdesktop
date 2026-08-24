@@ -3,25 +3,47 @@ import { supabase } from '@/config/supabase'
 import { readOrCache } from '@/services/readOrCache'
 import { writeOrQueue } from '@/services/offlineQueue'
 import { QUEUE_OP } from '@/constants/syncStatus'
+import { getIsOnline } from '@/services/networkStatus'
 import {
   fetchActiveStudents,
   fetchAttendanceSummaryEntries,
   fetchDistinctMeetingCount,
 } from '@/features/Attendance/services/attendanceService'
+import { getComponentsFromQueue } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
 import { lookupEquivalent } from '../../utils/gradeCompute'
 
 export { fetchActiveStudents }
 
 async function fetchTermGrades(classOfferingId, period) {
-  return readOrCache(`term_grades_${classOfferingId}_${period}`, async () => {
-    const { data, error } = await supabase
-      .from('grade_components')
-      .select('student_id, term_grade_numeric, term_grade_label, incentive_points')
-      .eq('class_offering_id', classOfferingId)
-      .eq('period', period)
-    if (error) throw error
-    return data ?? []
-  })
+  try {
+    return await readOrCache(`term_grades_${classOfferingId}_${period}`, async () => {
+      const { data, error } = await supabase
+        .from('grade_components')
+        .select('student_id, term_grade_numeric, term_grade_label, incentive_points')
+        .eq('class_offering_id', classOfferingId)
+        .eq('period', period)
+      if (error) throw error
+      return data ?? []
+    })
+  } catch {
+    return getComponentsFromQueue(classOfferingId, period)
+  }
+}
+
+// Patches a single student's incentive_points in a cached array — either a flat array
+// (term_grades_*) or, when `period` is given, the array nested at cached[period]
+// (grade_posting_data_*, shaped { midterm: [...], final: [...], ... }).
+function patchIncentiveInCache(cacheKey, studentId, value, period) {
+  try {
+    const raw = localStorage.getItem(cacheKey)
+    if (!raw) return
+    const cached = JSON.parse(raw)
+    const rows = period ? cached[period] : cached
+    if (!Array.isArray(rows)) return
+    const idx = rows.findIndex(r => r.student_id === studentId)
+    if (idx >= 0) rows[idx] = { ...rows[idx], incentive_points: value }
+    localStorage.setItem(cacheKey, JSON.stringify(cached))
+  } catch { /* ignore */ }
 }
 
 // Matches the Blank_GradeSheet.xlsx MIDTERM SOG sheet, which pulls AVERAGE!F (= raw midterm
@@ -33,16 +55,10 @@ export async function saveIncentive(classOfferingId, period, studentId, value) {
     throw new Error('Grades are finalized and locked — unfinalize in Finalize Grades to make changes.')
   }
 
-  try {
-    const cacheKey = `gradus_cache_term_grades_${classOfferingId}_${period}`
-    const existing = localStorage.getItem(cacheKey)
-    if (existing) {
-      const rows = JSON.parse(existing)
-      const idx = rows.findIndex(r => r.student_id === studentId)
-      if (idx >= 0) rows[idx] = { ...rows[idx], incentive_points: value }
-      localStorage.setItem(cacheKey, JSON.stringify(rows))
-    }
-  } catch { /* ignore */ }
+  patchIncentiveInCache(`gradus_cache_term_grades_${classOfferingId}_${period}`, studentId, value)
+  // Finalize Grades reads its own grade_posting_data cache, whose midterm/final arrays carry
+  // this same incentive_points field — without this it'd keep showing the pre-edit value there.
+  patchIncentiveInCache(`gradus_cache_grade_posting_data_${classOfferingId}`, studentId, value, period)
 
   return writeOrQueue(
     QUEUE_OP.SAVE_INCENTIVE,
@@ -74,13 +90,20 @@ export async function applyIncentiveUpdate(classOfferingId, period, studentId, v
 }
 
 async function fetchIsLocked(classOfferingId) {
-  const { data, error } = await supabase
-    .from('grade_sheet_settings')
-    .select('is_locked')
-    .eq('class_offering_id', classOfferingId)
-    .maybeSingle()
-  if (error) throw error
-  return data?.is_locked ?? false
+  try {
+    const { data, error } = await supabase
+      .from('grade_sheet_settings')
+      .select('is_locked')
+      .eq('class_offering_id', classOfferingId)
+      .maybeSingle()
+    if (error) throw error
+    return data?.is_locked ?? false
+  } catch (err) {
+    // Can't verify while offline — don't let this pre-flight guard block saveIncentive from
+    // ever reaching writeOrQueue. A genuine online error (RLS, real API failure) still throws.
+    if (!getIsOnline()) return false
+    throw err
+  }
 }
 
 export async function fetchSogData(classOfferingId, period) {

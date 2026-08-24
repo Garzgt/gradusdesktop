@@ -1,5 +1,9 @@
 import { supabase } from '@/config/supabase'
 import { QUEUE_OP } from '@/constants/syncStatus'
+import { applyIncentiveUpdate } from '@/features/Gradebook/Sog/services/sogService'
+import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/services/finalGradeViewService'
+import { splitGradeRowsForPosting } from '@/features/GradePosting/services/gradePostingService'
+import { syncGradeComponentsAttendance } from '@/features/Attendance/services/attendanceService'
 
 export async function processQueueItem({ op_type, payload }) {
   if (op_type === QUEUE_OP.SAVE_ATTENDANCE) {
@@ -33,6 +37,9 @@ export async function processQueueItem({ op_type, payload }) {
         localStorage.setItem(`gradus_cache_meeting_dates_${classOfferingId}_${period}`, JSON.stringify(sorted))
       }
     } catch { /* non-fatal */ }
+    // Now that the attendance rows are actually on the server, recompute grade_components'
+    // attendance-derived fields there too — while offline, only the local cache got patched.
+    await syncGradeComponentsAttendance(classOfferingId, period)
   }
   else if (op_type === QUEUE_OP.SAVE_COMPONENTS) {
     const { classOfferingId, period, rows } = payload
@@ -77,26 +84,51 @@ export async function processQueueItem({ op_type, payload }) {
     if (error) throw error
   }
   else if (op_type === QUEUE_OP.SAVE_INCENTIVE) {
-    // Same fallback as the online path: UPDATE silently no-ops if the student has no
-    // grade_components row yet for this period, so insert one when that happens.
     const { classOfferingId, period, studentId, value } = payload
-    const { data, error } = await supabase
-      .from('grade_components')
-      .update({ incentive_points: value })
-      .eq('class_offering_id', classOfferingId)
-      .eq('period', period)
-      .eq('student_id', studentId)
-      .select('student_id')
+    await applyIncentiveUpdate(classOfferingId, period, studentId, value)
+  }
+  else if (op_type === QUEUE_OP.SAVE_GRADE_INCENTIVE) {
+    const { classOfferingId, studentId, value } = payload
+    await applyGradeIncentiveUpdate(classOfferingId, studentId, value)
+  }
+  else if (op_type === QUEUE_OP.REMOVE_STUDENT) {
+    const { classStudentId, reason, removedAt } = payload
+    const { error } = await supabase
+      .from('class_students')
+      .update({ is_active: false, removed_at: removedAt, remove_reason: reason || null })
+      .eq('id', classStudentId)
     if (error) throw error
-    if (data.length === 0) {
-      const { error: insErr } = await supabase
-        .from('grade_components')
-        .insert({ class_offering_id: classOfferingId, student_id: studentId, period, incentive_points: value })
-      if (insErr) throw insErr
-    }
+  }
+  else if (op_type === QUEUE_OP.RESTORE_STUDENT) {
+    const { classStudentId } = payload
+    const { error } = await supabase
+      .from('class_students')
+      .update({ is_active: true, removed_at: null, remove_reason: null })
+      .eq('id', classStudentId)
+    if (error) throw error
+  }
+  else if (op_type === QUEUE_OP.UPDATE_STUDENT) {
+    const { studentId, fields } = payload
+    const { error } = await supabase
+      .from('students')
+      .update(fields)
+      .eq('id', studentId)
+    if (error) throw error
+  }
+  else if (op_type === QUEUE_OP.DELETE_ATTENDANCE_MEETING) {
+    const { classOfferingId, meetingDate, period } = payload
+    const { error } = await supabase
+      .from('grade_attendance_entries')
+      .delete()
+      .eq('class_offering_id', classOfferingId)
+      .eq('meeting_date', meetingDate)
+      .eq('period', period)
+    if (error) throw error
+    await syncGradeComponentsAttendance(classOfferingId, period)
   }
   else if (op_type === QUEUE_OP.POST_GRADES) {
-    const { classOfferingId, userId, now, toInsert, toUpdate } = payload
+    const { classOfferingId, userId, now, gradeRows } = payload
+    const { toInsert, toUpdate } = await splitGradeRowsForPosting(classOfferingId, gradeRows, now, userId)
     const [r1, r2, r3] = await Promise.all([
       supabase.from('grade_components')
         .update({ status: 'posted', posted_at: now, posted_by: userId })

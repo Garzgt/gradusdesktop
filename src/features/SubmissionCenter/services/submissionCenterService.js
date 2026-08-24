@@ -1,7 +1,12 @@
 import { supabase } from '@/config/supabase'
+import { readOrCache } from '@/services/readOrCache'
 import { exportGradesheet } from '@/features/Gradebook/FinalGradeView/services/exportService'
 
 export async function fetchSubmissionStatus(classOfferingId) {
+  return readOrCache(`submission_status_${classOfferingId}`, () => fetchSubmissionStatusLive(classOfferingId))
+}
+
+async function fetchSubmissionStatusLive(classOfferingId) {
   const [settRes, studRes, midRes, finRes, postedRes, logRes] = await Promise.all([
     supabase
       .from('grade_sheet_settings')

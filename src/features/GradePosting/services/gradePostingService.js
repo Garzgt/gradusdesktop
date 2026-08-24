@@ -1,4 +1,5 @@
 import { supabase } from '@/config/supabase'
+import { readOrCache } from '@/services/readOrCache'
 import { fetchActiveStudents } from '@/features/Attendance/services/attendanceService'
 import { writeOrQueue } from '@/services/offlineQueue'
 import { QUEUE_OP } from '@/constants/syncStatus'
@@ -6,38 +7,42 @@ import { QUEUE_OP } from '@/constants/syncStatus'
 export { fetchActiveStudents }
 
 export async function fetchGradePostingData(classOfferingId) {
-  const [studs, midRes, finRes, gradesRes] = await Promise.all([
-    fetchActiveStudents(classOfferingId),
-    supabase.from('grade_components')
-      .select('student_id, term_grade_numeric, term_grade_label, status, posted_at, incentive_points')
-      .eq('class_offering_id', classOfferingId)
-      .eq('period', 'midterm'),
-    supabase.from('grade_components')
-      .select('student_id, term_grade_numeric, term_grade_label, status, posted_at, incentive_points')
-      .eq('class_offering_id', classOfferingId)
-      .eq('period', 'final'),
-    // midterm_incentive_points/final_incentive_points aren't read here — those are sourced
-    // live from grade_components (set during Midterm/Final SOG submission) instead, so
-    // Finalize Grades always reflects the latest value rather than a stale posted snapshot.
-    supabase.from('grades')
-      .select('id, student_id, status, posted_at, incentive_points')
-      .eq('class_offering_id', classOfferingId),
-  ])
-  if (midRes.error) throw midRes.error
-  if (finRes.error) throw finRes.error
-  if (gradesRes.error) throw gradesRes.error
-  return {
-    students: studs,
-    midterm: midRes.data ?? [],
-    final: finRes.data ?? [],
-    grades: gradesRes.data ?? [],
-  }
+  const students = await fetchActiveStudents(classOfferingId)
+  const { midterm, final, grades } = await readOrCache(`grade_posting_data_${classOfferingId}`, async () => {
+    const [midRes, finRes, gradesRes] = await Promise.all([
+      supabase.from('grade_components')
+        .select('student_id, term_grade_numeric, term_grade_label, status, posted_at, incentive_points')
+        .eq('class_offering_id', classOfferingId)
+        .eq('period', 'midterm'),
+      supabase.from('grade_components')
+        .select('student_id, term_grade_numeric, term_grade_label, status, posted_at, incentive_points')
+        .eq('class_offering_id', classOfferingId)
+        .eq('period', 'final'),
+      // midterm_incentive_points/final_incentive_points aren't read here — those are sourced
+      // live from grade_components (set during Midterm/Final SOG submission) instead, so
+      // Finalize Grades always reflects the latest value rather than a stale posted snapshot.
+      supabase.from('grades')
+        .select('id, student_id, status, posted_at, incentive_points')
+        .eq('class_offering_id', classOfferingId),
+    ])
+    if (midRes.error) throw midRes.error
+    if (finRes.error) throw finRes.error
+    if (gradesRes.error) throw gradesRes.error
+    return {
+      midterm: midRes.data ?? [],
+      final: finRes.data ?? [],
+      grades: gradesRes.data ?? [],
+    }
+  })
+  return { students, midterm, final, grades }
 }
 
-export async function postGrades(classOfferingId, userId, gradeRows) {
-  const now = new Date().toISOString()
-
-  // Build insert/update split by fetching current grades state first (read always online)
+// Builds the insert/update split by reading current `grades` state — this genuinely requires
+// network access, so it must only ever run inside an online-execution path (either the direct
+// online write below, or syncRunner's replay once back online) — never before writeOrQueue
+// decides online-vs-queue, or every offline Finalize attempt would throw before ever reaching
+// the queue and QUEUE_OP.POST_GRADES would be unreachable dead code.
+export async function splitGradeRowsForPosting(classOfferingId, gradeRows, now, userId) {
   const { data: existing, error: fetchErr } = await supabase
     .from('grades')
     .select('id, student_id')
@@ -85,10 +90,62 @@ export async function postGrades(classOfferingId, userId, gradeRows) {
     }
   }
 
+  return { toInsert, toUpdate }
+}
+
+// Neither postGrades nor unpostGrades patched any cache before this — meaning finalizing while
+// offline looked like it silently did nothing: GradePostingPage re-fetches after every action,
+// readOrCache falls back to the (pre-finalize) cache since we're offline, and the page would
+// keep showing "Not Finalized" until back online despite the finalize being correctly queued.
+function patchPostedStatus(classOfferingId, status, now, gradeRows) {
+  try {
+    const cacheKey = `gradus_cache_grade_posting_data_${classOfferingId}`
+    const raw = localStorage.getItem(cacheKey)
+    if (raw) {
+      const cached = JSON.parse(raw)
+      for (const periodKey of ['midterm', 'final']) {
+        if (Array.isArray(cached[periodKey])) {
+          cached[periodKey] = cached[periodKey].map(r => ({ ...r, status, posted_at: status === 'posted' ? now : null }))
+        }
+      }
+      if (Array.isArray(cached.grades)) {
+        const byId = {}
+        for (const row of gradeRows ?? []) byId[row.studentId] = row
+        const existingIds = new Set(cached.grades.map(g => g.student_id))
+        cached.grades = cached.grades.map(g => ({ ...g, status, posted_at: status === 'posted' ? now : null }))
+        if (status === 'posted') {
+          for (const row of gradeRows ?? []) {
+            if (!existingIds.has(row.studentId)) {
+              cached.grades.push({ student_id: row.studentId, status, posted_at: now, incentive_points: row.incentivePoints ?? 0 })
+            }
+          }
+        }
+      }
+      localStorage.setItem(cacheKey, JSON.stringify(cached))
+    }
+  } catch { /* ignore */ }
+
+  try {
+    const subCacheKey = `gradus_cache_submission_status_${classOfferingId}`
+    const subRaw = localStorage.getItem(subCacheKey)
+    if (subRaw) {
+      const subCached = JSON.parse(subRaw)
+      subCached.gradesPosted = status === 'posted'
+      subCached.postedAt = status === 'posted' ? now : null
+      localStorage.setItem(subCacheKey, JSON.stringify(subCached))
+    }
+  } catch { /* ignore */ }
+}
+
+export async function postGrades(classOfferingId, userId, gradeRows) {
+  const now = new Date().toISOString()
+  patchPostedStatus(classOfferingId, 'posted', now, gradeRows)
+
   return writeOrQueue(
     QUEUE_OP.POST_GRADES,
-    { classOfferingId, userId, now, toInsert, toUpdate },
+    { classOfferingId, userId, now, gradeRows },
     async () => {
+      const { toInsert, toUpdate } = await splitGradeRowsForPosting(classOfferingId, gradeRows, now, userId)
       const [r1, r2, r3] = await Promise.all([
         supabase.from('grade_components')
           .update({ status: 'posted', posted_at: now, posted_by: userId })
@@ -133,6 +190,8 @@ export async function postGrades(classOfferingId, userId, gradeRows) {
 // Mobile app only shows status posted/approved) and the grade sheet unlocks so the teacher can
 // fix whatever was wrong before finalizing again.
 export async function unpostGrades(classOfferingId, userId) {
+  patchPostedStatus(classOfferingId, 'draft', null)
+
   return writeOrQueue(
     QUEUE_OP.UNPOST_GRADES,
     { classOfferingId, userId },

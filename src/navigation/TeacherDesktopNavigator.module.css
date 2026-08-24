@@ -90,6 +90,147 @@
 .syncOffline { color: #fca5a5; }
 .syncPending { color: #fcd34d; }
 
+/* ── Failed sync badge + panel ────────────────────────────── */
+.failedBadge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(252, 165, 165, 0.4);
+  border-radius: 20px;
+  padding: 4px 11px;
+  color: #fca5a5;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.failedBadge:hover { background: rgba(239, 68, 68, 0.3); }
+
+.failedPanelOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.35);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 64px;
+  z-index: 100;
+}
+
+.failedPanel {
+  background: #ffffff;
+  border-radius: 12px;
+  width: 420px;
+  max-width: calc(100vw - 40px);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 48px rgba(0,0,0,0.28);
+  overflow: hidden;
+}
+
+.failedPanelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid #f1f3f6;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.failedPanelClose {
+  background: transparent;
+  border: none;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: #9ca3af;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.failedPanelClose:hover { color: #374151; }
+
+.failedPanelBody {
+  overflow-y: auto;
+  flex: 1;
+}
+
+.failedPanelEmpty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #9ca3af;
+}
+
+.failedItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #f3f4f6;
+}
+.failedItem:last-child { border-bottom: none; }
+
+.failedItemInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.failedItemType {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #111827;
+}
+
+.failedItemDate {
+  font-size: 0.68rem;
+  color: #9ca3af;
+}
+
+.failedItemActions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.failedItemRetry,
+.failedItemDismiss {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.failedItemRetry:disabled,
+.failedItemDismiss:disabled { opacity: 0.5; cursor: default; }
+
+.failedItemRetry {
+  background: #1e3a8a;
+  color: #ffffff;
+}
+.failedItemRetry:hover:not(:disabled) { background: #1e40af; }
+
+.failedItemDismiss {
+  background: #ffffff;
+  border-color: #e5e7eb;
+  color: #6b7280;
+}
+.failedItemDismiss:hover:not(:disabled) { background: #f9fafb; }
+
+.failedPanelFooter {
+  padding: 10px 18px;
+  border-top: 1px solid #f1f3f6;
+  font-size: 0.68rem;
+  color: #9ca3af;
+  line-height: 1.5;
+}
+
 /* ── App Tab Bar ──────────────────────────────────────────── */
 .appTabBar {
   display: flex;

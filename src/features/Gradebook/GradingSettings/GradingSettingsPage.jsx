@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { fetchGradingSettings, saveGradingSettings, saveLockState, fetchIsFinalized } from './services/gradingSettingsService'
+import { getAutoSaveDelay } from '@/services/autoSaveDelay'
 import styles from './GradingSettingsPage.module.css'
 
 function noArrows(e) {
@@ -151,7 +152,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved, readOnly
 
   function scheduleAutoSave() {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    autoSaveTimer.current = setTimeout(doAutoSave, 800)
+    autoSaveTimer.current = setTimeout(doAutoSave, getAutoSaveDelay(800))
   }
 
   async function handleToggleLock() {

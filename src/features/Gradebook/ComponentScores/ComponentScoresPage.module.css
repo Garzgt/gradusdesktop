@@ -328,6 +328,30 @@
   align-self: stretch;
 }
 
+/* Pinned to the right of the scroll area so Grade is always visible on a narrow window,
+   instead of being the one column most likely to get scrolled out of view. */
+.gradeCellSticky {
+  position: sticky;
+  right: 0;
+  background: #ffffff;
+  box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1);
+}
+.rowSelected .gradeCellSticky { background: #dbeafe; }
+
+.gradeHeadSticky {
+  position: sticky;
+  right: 0;
+  background: #f9fafb;
+  box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1);
+}
+
+.gradeMaxSticky {
+  position: sticky;
+  right: 0;
+  background: #f0f4ff;
+  box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1);
+}
+
 .gradeValue {
   font-size: 0.82rem;
   font-weight: 700;

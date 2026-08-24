@@ -6,6 +6,7 @@ import {
   saveAttendanceForMeeting,
   deleteAttendanceForMeeting,
 } from '../services/attendanceService'
+import { getAutoSaveDelay } from '@/services/autoSaveDelay'
 import styles from './AttendanceEncoderGrid.module.css'
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -187,7 +188,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     setAttendanceMap(prev => ({ ...prev, [studentId]: value }))
     setSaved(false)
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    autoSaveTimer.current = setTimeout(doAutoSave, 700)
+    autoSaveTimer.current = setTimeout(doAutoSave, getAutoSaveDelay(700))
   }
 
   // Keyboard handler: arrows to navigate, P/A/L to mark attendance
