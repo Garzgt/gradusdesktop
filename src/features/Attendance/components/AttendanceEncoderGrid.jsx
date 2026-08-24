@@ -32,7 +32,7 @@ function SkeletonRows({ count = 5 }) {
   ))
 }
 
-export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
+export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnly = false }) {
   const [students, setStudents]           = useState([])
   const [attendanceMap, setAttendanceMap] = useState({})
   const [meetingDate, setMeetingDate]     = useState(TODAY)
@@ -205,6 +205,8 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setSelectedIdx(prev => prev === null ? 0 : Math.max(prev - 1, 0))
+    } else if (readOnly) {
+      // no marking shortcuts in a read-only (archived) view
     } else if (selectedIdx !== null) {
       const studentId = filtered[selectedIdx]?.studentId
       if (!studentId) return
@@ -225,7 +227,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
         setStudentValue(studentId, cycle[(idx + 2) % 3])
       }
     }
-  }, [selectedIdx, attendanceMap])
+  }, [selectedIdx, attendanceMap, readOnly])
 
   async function handleDeleteMeeting() {
     if (!classOfferingId || deleting) return
@@ -374,7 +376,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
         {savedDates.length === 0 ? (
           <div className={styles.emptyDatesRow}>
             <span className={styles.savedDatesEmpty}>No meetings saved yet</span>
-            {!newConfirm ? (
+            {readOnly ? null : !newConfirm ? (
               <button
                 className={styles.dateChip}
                 onClick={() => { setNewConfirm(true); setDeleteConfirm(false) }}
@@ -403,7 +405,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
                 <span className={styles.dateChipDate}>{formatDateShort(date)}</span>
               </button>
             ))}
-            {!newConfirm ? (
+            {readOnly ? null : !newConfirm ? (
               <button
                 className={`${styles.dateChip} ${!savedDates.some(d => d.date === meetingDate) ? styles.dateChipNew : styles.dateChipAddNew}`}
                 onClick={() => { setNewConfirm(true); setDeleteConfirm(false) }}
@@ -431,7 +433,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
           </div>
         )}
 
-        {isSavedMeeting && !deleteConfirm && (
+        {!readOnly && isSavedMeeting && !deleteConfirm && (
           <button
             className={styles.deleteBtn}
             onClick={() => setDeleteConfirm(true)}
@@ -441,7 +443,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
           </button>
         )}
 
-        {isSavedMeeting && deleteConfirm && (
+        {!readOnly && isSavedMeeting && deleteConfirm && (
           <div className={styles.deleteConfirmGroup}>
             <span className={styles.deleteConfirmLabel}>Delete this meeting?</span>
             <button
@@ -519,8 +521,9 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId }) {
                         <button
                           key={v}
                           className={`${styles.attBtn} ${val === v ? styles[`attBtn${ATT_LABELS[v]}`] : ''}`}
-                          onClick={e => { e.stopPropagation(); setStudentValue(s.studentId, v) }}
-                          title={v === 10 ? 'Present (P)' : v === 5 ? 'Late (L)' : 'Absent (A)'}
+                          onClick={e => { e.stopPropagation(); if (!readOnly) setStudentValue(s.studentId, v) }}
+                          disabled={readOnly}
+                          title={readOnly ? undefined : (v === 10 ? 'Present (P)' : v === 5 ? 'Late (L)' : 'Absent (A)')}
                         >
                           {ATT_LABELS[v]}
                         </button>

@@ -43,7 +43,7 @@ function ProgressBar({ value }) {
   )
 }
 
-export default function GradingSettingsPage({ classOfferingId, onSaved }) {
+export default function GradingSettingsPage({ classOfferingId, onSaved, readOnly = false }) {
   const [classType, setClassType] = useState('non_lab')
   const [weights, setWeights]     = useState({ attendance:0, quizzes:0, activities:0, recitation:0, laboratory:0, majorExam:0 })
   const [maxScores, setMaxScores] = useState(DEFAULT_MAX)
@@ -123,7 +123,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
   }, [classOfferingId])
 
   const doAutoSave = useCallback(async () => {
-    if (latestIsLocked.current) return
+    if (latestIsLocked.current || readOnly) return
     const ct  = latestClassType.current
     const w   = latestWeights.current
     const tb  = latestTransmutationBase.current
@@ -147,7 +147,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
     } finally {
       setAutoSaving(false)
     }
-  }, [classOfferingId])
+  }, [classOfferingId, readOnly])
 
   function scheduleAutoSave() {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
@@ -155,7 +155,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
   }
 
   async function handleToggleLock() {
-    if (lockSaving || isFinalized) return
+    if (lockSaving || isFinalized || readOnly) return
     setLockSaving(true)
     setError(null)
     try {
@@ -170,17 +170,20 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
     }
   }
 
-  const activeKeys = classType === 'lab' ? LAB_KEYS : NON_LAB_KEYS
-  const total      = activeKeys.reduce((s, k) => s + (Number(weights[k]) || 0), 0)
-  const isValid    = Math.round(total) === 100
+  const activeKeys     = classType === 'lab' ? LAB_KEYS : NON_LAB_KEYS
+  const total          = activeKeys.reduce((s, k) => s + (Number(weights[k]) || 0), 0)
+  const isValid         = Math.round(total) === 100
+  const effectiveLocked = isLocked || readOnly
 
   function handleClassTypeChange(type) {
+    if (readOnly) return
     setClassType(type)
     if (type === 'non_lab') setWeights(prev => ({ ...prev, laboratory: 0 }))
     scheduleAutoSave()
   }
 
   function handleWeightChange(key, val) {
+    if (readOnly) return
     setWeights(prev => ({ ...prev, [key]: val === '' ? '' : Math.min(100, Math.max(0, Number(val) || 0)) }))
     setSaved(false)
     setError(null)
@@ -188,6 +191,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
   }
 
   function handleBaseBlur() {
+    if (readOnly) return
     const v = Math.min(75, Math.max(50, parseInt(baseInput) || 50))
     setTransmutationBase(v)
     setBaseInput(String(v))
@@ -220,21 +224,25 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
               <button
                 key={val}
                 className={`${styles.typeBtn} ${classType === val ? styles.typeBtnActive : ''}`}
-                onClick={() => !isLocked && handleClassTypeChange(val)}
-                disabled={isLocked}
+                onClick={() => !effectiveLocked && handleClassTypeChange(val)}
+                disabled={effectiveLocked}
               >
                 {label}
               </button>
             ))}
           </div>
-          {isLocked && !isFinalized && <span className={styles.lockedBadge}>🔒 Locked</span>}
+          {isLocked && !isFinalized && !readOnly && <span className={styles.lockedBadge}>🔒 Locked</span>}
           {isFinalized && <span className={styles.lockedBadge}>🔒 Finalized</span>}
         </div>
         <div className={styles.topBarRight}>
           {error      && <span className={styles.errorChip}>{error}</span>}
           {autoSaving && <span className={styles.autoSavingChip}>Saving…</span>}
           {saved      && !autoSaving && <span className={styles.savedChip}>✓ Saved</span>}
-          {isFinalized ? (
+          {readOnly ? (
+            <span className={styles.lockedBadge} title="Archived class — read-only">
+              🔒 Read-only
+            </span>
+          ) : isFinalized ? (
             <span className={styles.lockedBadge} title="Unfinalize in Finalize Grades to unlock">
               Unfinalize in Finalize Grades to unlock
             </span>
@@ -283,10 +291,10 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
                   <div className={styles.weightInputWrap}>
                     <input
                       type="number"
-                      className={`${styles.weightInput} ${isLocked ? styles.inputLocked : ''}`}
+                      className={`${styles.weightInput} ${effectiveLocked ? styles.inputLocked : ''}`}
                       min="0" max="100" step="1"
                       value={weights[key]}
-                      readOnly={isLocked}
+                      readOnly={effectiveLocked}
                       onChange={e => handleWeightChange(key, e.target.value)}
                       onKeyDown={noArrows}
                     />
@@ -320,11 +328,11 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
             <div className={styles.weightInputWrap}>
               <input
                 type="number"
-                className={`${styles.weightInput} ${isLocked ? styles.inputLocked : ''}`}
+                className={`${styles.weightInput} ${effectiveLocked ? styles.inputLocked : ''}`}
                 min="50" max="75" step="1"
                 value={baseInput}
-                readOnly={isLocked}
-                onChange={e => { setBaseInput(e.target.value); setSaved(false); setError(null) }}
+                readOnly={effectiveLocked}
+                onChange={e => { if (!readOnly) { setBaseInput(e.target.value); setSaved(false); setError(null) } }}
                 onBlur={handleBaseBlur}
                 onKeyDown={e => { noArrows(e); if (e.key === 'Enter') handleBaseBlur() }}
               />
@@ -337,13 +345,13 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
                 key={v}
                 className={`${styles.baseScaleBtn} ${transmutationBase === v ? styles.baseScaleBtnActive : ''}`}
                 onClick={() => {
-                  if (isLocked) return
+                  if (effectiveLocked) return
                   setTransmutationBase(v)
                   setBaseInput(String(v))
                   setSaved(false)
                   scheduleAutoSave()
                 }}
-                disabled={isLocked}
+                disabled={effectiveLocked}
               >
                 {v}
               </button>

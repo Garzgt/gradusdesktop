@@ -24,7 +24,7 @@ function RemarksBadge({ remarks }) {
 
 const GRID_COLS = '32px 108px 1fr 48px 48px 48px 90px 68px 66px 76px 68px 100px'
 
-export default function SogPage({ classOfferingId }) {
+export default function SogPage({ classOfferingId, readOnly = false }) {
   const [period, setPeriod]               = useState('midterm')
   const [students, setStudents]           = useState([])
   const [totalMeetings, setTotalMeetings] = useState(0)
@@ -55,13 +55,13 @@ export default function SogPage({ classOfferingId }) {
         setTotalMeetings(tm)
         setAttMap(am)
         setGradeMap(gm)
-        setIsLocked(locked)
+        setIsLocked(locked || readOnly)
         setSelectedIdx(null)
       })
       .catch(() => { if (!cancelled) setError('Failed to load SOG data.') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [classOfferingId, period])
+  }, [classOfferingId, period, readOnly])
 
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
@@ -114,6 +114,7 @@ export default function SogPage({ classOfferingId }) {
   }
 
   async function handleIncentiveChange(studentId, raw) {
+    if (isLocked) return
     const val = raw === '' ? 0 : Number(raw) || 0
     setGradeMap(prev => ({
       ...prev,
@@ -165,7 +166,8 @@ export default function SogPage({ classOfferingId }) {
           {exporting ? 'Exporting…' : 'Export Excel'}
         </button>
         <span className={styles.controlSpacer} />
-        {isLocked && <span className={styles.lockedBadge}>🔒 Grades Finalized</span>}
+        {readOnly && <span className={styles.lockedBadge}>🔒 Read-only</span>}
+        {!readOnly && isLocked && <span className={styles.lockedBadge}>🔒 Grades Finalized</span>}
         <div className={styles.searchWrap}>
           <input
             type="text"

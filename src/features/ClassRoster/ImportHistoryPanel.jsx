@@ -29,7 +29,7 @@ function formatDate(str) {
 }
 
 // ── Panel ─────────────────────────────────────────────────────────────────────
-export default function ImportHistoryPanel({ classOfferingId, onUndone, onClose }) {
+export default function ImportHistoryPanel({ classOfferingId, onUndone, onClose, readOnly = false }) {
   const [logs, setLogs]           = useState([])
   const [loading, setLoading]     = useState(true)
   const [fetchErr, setFetchErr]   = useState(null)
@@ -105,7 +105,7 @@ export default function ImportHistoryPanel({ classOfferingId, onUndone, onClose 
 
         {!loading && !fetchErr && logs.map(log => {
           const s        = getState(log.id)
-          const canUndo  = !!log.import_batch_id && s === 'idle'
+          const canUndo  = !readOnly && !!log.import_batch_id && s === 'idle'
           const isUndone = s === 'undone'
           const isRestored = s === 'restored'
           const confirmingUndo    = s === 'confirmUndo'
@@ -188,13 +188,15 @@ export default function ImportHistoryPanel({ classOfferingId, onUndone, onClose 
                     {isUndone && (
                       <>
                         <span className={`${styles.statusBadge} ${styles.badgeUndone}`}>Undone</span>
-                        <button
-                          className={styles.restoreBtn}
-                          onClick={() => setState(log.id, 'confirmRestore')}
-                          disabled={busy}
-                        >
-                          Restore
-                        </button>
+                        {!readOnly && (
+                          <button
+                            className={styles.restoreBtn}
+                            onClick={() => setState(log.id, 'confirmRestore')}
+                            disabled={busy}
+                          >
+                            Restore
+                          </button>
+                        )}
                       </>
                     )}
                     {canUndo && (

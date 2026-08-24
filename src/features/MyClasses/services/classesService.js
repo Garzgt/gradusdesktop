@@ -65,3 +65,25 @@ export async function fetchActiveAssignments(teacherId, termId) {
     return data ?? []
   })
 }
+
+// Sections this teacher actually opened a class for, in a past (closed) term — read straight
+// off class_offerings, since a closed term has no future scheduling to gate against and we
+// never create a new offering here, only show ones that already exist.
+export async function fetchArchivedOfferingSections(teacherId, subjectId, termId) {
+  const key = `archived_sections_${teacherId}_${subjectId}_${termId}`
+  return readOrCache(key, async () => {
+    const { data, error } = await supabase
+      .from('class_offerings')
+      .select('id, section_id, sections ( id, section_code )')
+      .eq('teacher_id', teacherId)
+      .eq('subject_id', subjectId)
+      .eq('term_id', termId)
+      .eq('is_active', true)
+    if (error) throw error
+
+    return (data ?? [])
+      .filter(row => row.sections)
+      .map(row => ({ id: row.sections.id, section_code: row.sections.section_code, offeringId: row.id }))
+      .sort((a, b) => a.section_code.localeCompare(b.section_code))
+  })
+}

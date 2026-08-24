@@ -167,7 +167,7 @@
 /* ── Table head ───────────────────────────────────────────── */
 .tableHead {
   display: grid;
-  grid-template-columns: 36px 100px 1fr 90px 110px 90px;
+  grid-template-columns: 36px 100px 1fr 90px 110px 90px 32px;
   align-items: center;
   padding: 7px 16px;
   background: #f9fafb;
@@ -184,17 +184,27 @@
   letter-spacing: 0.08em;
 }
 
-/* ── Rows (non-interactive) ───────────────────────────────── */
+/* ── Rows ─────────────────────────────────────────────────── */
 .row {
   display: grid;
-  grid-template-columns: 36px 100px 1fr 90px 110px 90px;
+  grid-template-columns: 36px 100px 1fr 90px 110px 90px 32px;
   align-items: center;
   padding: 11px 16px;
   border-bottom: 1px solid #f3f4f6;
   gap: 8px;
+  background: transparent;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+  width: 100%;
 }
 
 .row:last-child { border-bottom: none; }
+.row:hover { background: #fafbfc; }
+.row:hover .chevron { opacity: 1; }
 
 /* ── Columns ──────────────────────────────────────────────── */
 .colIndex   { display: flex; align-items: center; }
@@ -203,6 +213,97 @@
 .colProgram { display: flex; align-items: center; }
 .colMeta    { display: flex; align-items: center; }
 .colUnits   { display: flex; align-items: center; }
+.colAction  { display: flex; align-items: center; justify-content: flex-end; }
+
+.chevron {
+  color: #9ca3af;
+  display: flex;
+  align-items: center;
+  transition: opacity 0.12s, transform 0.18s;
+}
+
+.chevronDown {
+  transform: rotate(90deg);
+  color: #1e3a8a;
+}
+
+/* ── Row expanded state ───────────────────────────────────── */
+.rowGroup { display: flex; flex-direction: column; }
+
+.rowExpanded {
+  background: #f0f7ff !important;
+  border-bottom: none !important;
+}
+.rowExpanded .chevron { opacity: 1; }
+
+.indexBadgeActive {
+  background: #1e3a8a !important;
+  color: #ffffff !important;
+}
+
+/* ── Section panel ────────────────────────────────────────── */
+.sectionPanel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 12px 54px;
+  background: #f0f7ff;
+  border-bottom: 1px solid #dbeafe;
+  flex-wrap: wrap;
+}
+
+.sectionPanelLabel {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #93c5fd;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.sectionMsg {
+  font-size: 0.75rem;
+  color: #93c5fd;
+  font-weight: 500;
+}
+
+.sectionChips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.sectionChip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px 5px 14px;
+  background: #ffffff;
+  border: 1.5px solid #93c5fd;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+  letter-spacing: 0.03em;
+}
+.sectionChip:hover {
+  background: #eff6ff;
+  border-color: #1e3a8a;
+  box-shadow: 0 2px 8px rgba(30,58,138,0.1);
+}
+.sectionChip:active { transform: scale(0.97); }
+
+.sectionChipArrow {
+  color: #93c5fd;
+  display: flex;
+  align-items: center;
+  transition: color 0.12s;
+}
+.sectionChip:hover .sectionChipArrow { color: #1e3a8a; }
 
 .indexBadge {
   width: 22px;

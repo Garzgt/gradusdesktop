@@ -122,7 +122,7 @@ function SkeletonRows({ count = 6 }) {
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
-export default function OfficialRosterPage({ selectedAssignment, classOfferingId, selectedSection }) {
+export default function OfficialRosterPage({ selectedAssignment, classOfferingId, selectedSection, readOnly = false }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
@@ -296,7 +296,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
                 {q ? `${filteredStudents.length} of ${students.length}` : `${students.length} total`}
               </span>
             )}
-            {!loading && students.length > 0 && effectiveId && (
+            {!readOnly && !loading && students.length > 0 && effectiveId && (
               <>
                 <span className={styles.dangerDivider} />
                 <button className={styles.clearBtn} onClick={() => setShowClear(true)}>
@@ -314,13 +314,13 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
                 <span>History</span>
               </button>
             )}
-            {!loading && effectiveId && (
+            {!readOnly && !loading && effectiveId && (
               <button className={styles.addBtn} onClick={() => setShowAdd(true)}>
                 <IconPlus />
                 <span>Add Student</span>
               </button>
             )}
-            {!loading && (
+            {!readOnly && !loading && (
               <button className={styles.importBtn} onClick={() => setShowImport(true)}>
                 <IconImport />
                 <span>Import Classlist</span>
@@ -365,6 +365,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
             classOfferingId={effectiveId}
             onUndone={() => { setRefreshKey(k => k + 1); }}
             onClose={() => setShowHistory(false)}
+            readOnly={readOnly}
           />
         )}
 
@@ -388,10 +389,12 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
               <span className={styles.emptyMsg}>
                 Import the PSU portal classlist to populate this roster.
               </span>
-              <button className={styles.importBtnLarge} onClick={() => setShowImport(true)}>
-                <IconImport />
-                <span>Import Classlist</span>
-              </button>
+              {!readOnly && (
+                <button className={styles.importBtnLarge} onClick={() => setShowImport(true)}>
+                  <IconImport />
+                  <span>Import Classlist</span>
+                </button>
+              )}
             </div>
           ) : filteredStudents.length === 0 ? (
             <div className={styles.emptyState}>
@@ -519,24 +522,28 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
                       </span>
                     </span>
                     <span className={styles.colActions}>
-                      <button
-                        className={`${styles.actionBtn} ${styles.actionBtnEdit}`}
-                        onClick={e => { e.stopPropagation(); setEditRow(row.students) }}
-                        title="Edit student info"
-                      >
-                        <IconPencil />
-                      </button>
-                      <button
-                        className={`${styles.actionBtn} ${isActive ? styles.actionBtnRemove : styles.actionBtnRestore}`}
-                        onClick={e => {
-                          e.stopPropagation()
-                          setConfirmRow({ id: row.id, name: fullName(s), action: isActive ? 'remove' : 'restore' })
-                          setRemoveReason('Dropped')
-                        }}
-                        title={isActive ? 'Remove from roster' : 'Restore to roster'}
-                      >
-                        {isActive ? <IconTrash /> : <IconRestore />}
-                      </button>
+                      {!readOnly && (
+                        <>
+                          <button
+                            className={`${styles.actionBtn} ${styles.actionBtnEdit}`}
+                            onClick={e => { e.stopPropagation(); setEditRow(row.students) }}
+                            title="Edit student info"
+                          >
+                            <IconPencil />
+                          </button>
+                          <button
+                            className={`${styles.actionBtn} ${isActive ? styles.actionBtnRemove : styles.actionBtnRestore}`}
+                            onClick={e => {
+                              e.stopPropagation()
+                              setConfirmRow({ id: row.id, name: fullName(s), action: isActive ? 'remove' : 'restore' })
+                              setRemoveReason('Dropped')
+                            }}
+                            title={isActive ? 'Remove from roster' : 'Restore to roster'}
+                          >
+                            {isActive ? <IconTrash /> : <IconRestore />}
+                          </button>
+                        </>
+                      )}
                     </span>
                     <span className={styles.colHint} />
                   </div>
@@ -547,7 +554,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
         </div>
       </div>
 
-      {showImport && (
+      {!readOnly && showImport && (
         <ClasslistImportModal
           selectedAssignment={selectedAssignment}
           selectedSection={selectedSection}
@@ -560,7 +567,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
         />
       )}
 
-      {showAdd && effectiveId && (
+      {!readOnly && showAdd && effectiveId && (
         <AddStudentModal
           selectedAssignment={selectedAssignment}
           activeOfferingId={effectiveId}
@@ -569,7 +576,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
         />
       )}
 
-      {editRow && (
+      {!readOnly && editRow && (
         <EditStudentModal
           student={editRow}
           onSaved={handleStudentSaved}
@@ -577,7 +584,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
         />
       )}
 
-      {showClear && effectiveId && (
+      {!readOnly && showClear && effectiveId && (
         <ClearRosterModal
           classOfferingId={effectiveId}
           sectionCode={selectedSection?.section_code ?? 'CONFIRM'}

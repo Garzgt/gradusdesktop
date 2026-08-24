@@ -87,7 +87,7 @@ function RemarksBadge({ remarks }) {
 const GRID_COLS = '32px 108px 1fr 88px 88px 66px 66px 66px 96px 72px 90px'
 
 // ── Page ──────────────────────────────────────────────────────────────────────
-export default function GradePostingPage({ classOfferingId }) {
+export default function GradePostingPage({ classOfferingId, readOnly = false }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
@@ -157,7 +157,7 @@ export default function GradePostingPage({ classOfferingId }) {
   const incCount = gradeRowsForPosting.filter(r => r.remarks === 'INC').length
 
   async function handlePost() {
-    if (!classOfferingId || !userId) return
+    if (!classOfferingId || !userId || readOnly) return
     setPosting(true)
     try {
       await postGrades(classOfferingId, userId, gradeRowsForPosting)
@@ -172,7 +172,7 @@ export default function GradePostingPage({ classOfferingId }) {
   }
 
   async function handleUnpost() {
-    if (!classOfferingId || !userId) return
+    if (!classOfferingId || !userId || readOnly) return
     setUnposting(true)
     try {
       await unpostGrades(classOfferingId, userId)
@@ -213,7 +213,9 @@ export default function GradePostingPage({ classOfferingId }) {
           <span className={styles.draftChip}>Not Finalized</span>
         )}
 
-        {!isPosted && students.length > 0 && !loading && (
+        {readOnly && <span className={styles.draftChip}>Read-only</span>}
+
+        {!readOnly && !isPosted && students.length > 0 && !loading && (
           <button
             className={styles.postBtn}
             onClick={() => setShowConfirm(true)}
@@ -227,13 +229,15 @@ export default function GradePostingPage({ classOfferingId }) {
             <button className={styles.postedBtn} disabled>
               Grades Finalized
             </button>
-            <button
-              className={styles.unpostBtn}
-              onClick={() => setShowUnconfirm(true)}
-              disabled={unposting}
-            >
-              Unfinalize
-            </button>
+            {!readOnly && (
+              <button
+                className={styles.unpostBtn}
+                onClick={() => setShowUnconfirm(true)}
+                disabled={unposting}
+              >
+                Unfinalize
+              </button>
+            )}
           </>
         )}
       </div>

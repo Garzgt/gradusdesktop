@@ -81,7 +81,7 @@ function RemarksBadge({ remarks }) {
 
 const GRID_COLS = '32px 108px 1fr 88px 88px 76px 96px 72px 90px'
 
-export default function FinalGradeViewPage({ classOfferingId }) {
+export default function FinalGradeViewPage({ classOfferingId, readOnly = false }) {
   const [students, setStudents]       = useState([])
   const [midMap, setMidMap]           = useState({})
   const [finMap, setFinMap]           = useState({})
@@ -134,6 +134,7 @@ export default function FinalGradeViewPage({ classOfferingId }) {
   }, [classOfferingId])
 
   async function handleIncentiveChange(studentId, raw) {
+    if (readOnly) return
     const val = raw === '' ? 0 : Number(raw) || 0
     setGradeIncentiveMap(prev => ({ ...prev, [studentId]: val }))
     try {
@@ -254,7 +255,7 @@ export default function FinalGradeViewPage({ classOfferingId }) {
               const isPosted = !!postedMap[s.studentId]
               const gradeIncentive = gradeIncentiveMap[s.studentId] ?? 0
               const g = computeStudentFinalGrade(midMap[s.studentId], finMap[s.studentId], postedMap[s.studentId], gradeIncentive)
-              const incentiveEditable = !isPosted && g.remarks !== 'DROPPED' && g.remarks !== 'INC'
+              const incentiveEditable = !isPosted && !readOnly && g.remarks !== 'DROPPED' && g.remarks !== 'INC'
 
               return (
                 <div

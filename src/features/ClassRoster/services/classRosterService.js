@@ -337,23 +337,29 @@ export async function undoImportBatch(importBatchId) {
 }
 
 export async function hardDeleteRoster(classOfferingId) {
-  // Delete all related student data first, then the roster itself
+  // Delete all related student data first, then the roster itself. Each failure is collected
+  // (not swallowed) — a missing DELETE RLS policy on any of these tables must surface to the
+  // teacher as a partial result, not report as a clean "permanently deleted" success while
+  // stale grade config / import history silently survives for the next import to pick up.
+  //
+  // grade_audit_logs and grade_export_logs are deliberately NOT included — they're audit trails,
+  // and an audit log that the audited teacher can erase defeats its own purpose. They're left
+  // in place permanently, even after a hard roster clear.
   const tables = [
     'grade_attendance_entries',
     'grade_components',
     'grade_period_settings',
     'grades',
-    'grade_audit_logs',
-    'grade_export_logs',
     'classlist_import_logs',
   ]
 
+  const warnings = []
   for (const table of tables) {
     const { error } = await supabase
       .from(table)
       .delete()
       .eq('class_offering_id', classOfferingId)
-    if (error) console.warn(`Clear roster: could not delete from ${table}:`, error.message)
+    if (error) warnings.push(`${table}: ${error.message}`)
   }
 
   // Reset grading settings to defaults. DELETE may lack RLS permission, so always UPDATE
@@ -362,7 +368,7 @@ export async function hardDeleteRoster(classOfferingId) {
     .from('grade_sheet_settings')
     .delete()
     .eq('class_offering_id', classOfferingId)
-  await supabase
+  const { error: settingsErr } = await supabase
     .from('grade_sheet_settings')
     .update({
       class_type: 'non_lab',
@@ -375,6 +381,7 @@ export async function hardDeleteRoster(classOfferingId) {
       is_locked: false,
     })
     .eq('class_offering_id', classOfferingId)
+  if (settingsErr) warnings.push(`grade_sheet_settings: ${settingsErr.message}`)
 
   // Finally delete the roster enrollment records
   const { error, count } = await supabase
@@ -391,7 +398,7 @@ export async function hardDeleteRoster(classOfferingId) {
     keysToRemove.forEach(k => localStorage.removeItem(k))
   } catch { /* ignore */ }
 
-  return count
+  return { deletedCount: count, warnings }
 }
 
 export async function restoreImportBatch(importBatchId) {

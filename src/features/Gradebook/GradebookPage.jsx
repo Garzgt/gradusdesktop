@@ -49,7 +49,7 @@ function normalizeSettings(data) {
   }
 }
 
-export default function GradebookPage({ classOfferingId }) {
+export default function GradebookPage({ classOfferingId, readOnly = false }) {
   const [subTab, setSubTab]     = useState('settings')
   const [settings, setSettings] = useState(null)
   const [settingsKey, setSettingsKey] = useState(0)
@@ -110,6 +110,7 @@ export default function GradebookPage({ classOfferingId }) {
               key={classOfferingId}
               classOfferingId={classOfferingId}
               onSaved={() => setSettingsKey(k => k + 1)}
+              readOnly={readOnly}
             />
           )}
           {subTab === 'scores' && (
@@ -118,6 +119,7 @@ export default function GradebookPage({ classOfferingId }) {
               classOfferingId={classOfferingId}
               settings={settings}
               onMaxesSaved={() => setSettingsKey(k => k + 1)}
+              readOnly={readOnly}
             />
           )}
           {subTab === 'midterm' && (
@@ -138,12 +140,14 @@ export default function GradebookPage({ classOfferingId }) {
             <FinalGradeViewPage
               key={classOfferingId}
               classOfferingId={classOfferingId}
+              readOnly={readOnly}
             />
           )}
           {subTab === 'sog' && (
             <SogPage
               key={classOfferingId}
               classOfferingId={classOfferingId}
+              readOnly={readOnly}
             />
           )}
         </div>

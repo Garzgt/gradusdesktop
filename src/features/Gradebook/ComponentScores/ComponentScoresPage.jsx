@@ -150,7 +150,7 @@ function buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period) {
   }
 }
 
-export default function ComponentScoresPage({ classOfferingId, settings, onMaxesSaved }) {
+export default function ComponentScoresPage({ classOfferingId, settings, onMaxesSaved, readOnly = false }) {
   const [period, setPeriod]       = useState('midterm')
   const [students, setStudents]   = useState([])
   const [scoreMap, setScoreMap]   = useState({})
@@ -323,7 +323,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   }, [classOfferingId, period])
 
   async function handleMaxSave() {
-    if (maxSaving || !classOfferingId) return
+    if (maxSaving || !classOfferingId || readOnly || settings?.isLocked) return
     setMaxSaving(true)
     try {
       await savePeriodSettings(classOfferingId, period, localMaxes)
@@ -338,7 +338,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   }
 
   const isLab    = settings?.classType === 'lab'
-  const isLocked = !!settings?.isLocked
+  const isLocked = !!settings?.isLocked || readOnly
 
   const effectiveSettings = settings ? {
     ...settings,
@@ -409,7 +409,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           <span className={styles.noSettingsBadge}>Configure Grading Settings first</span>
         )}
 
-        {isLocked && <span className={styles.lockedBanner}>Grades are locked — go to Settings to unlock</span>}
+        {readOnly && <span className={styles.lockedBanner}>Archived class — read-only</span>}
+        {!readOnly && isLocked && <span className={styles.lockedBanner}>Grades are locked — go to Settings to unlock</span>}
         {error && <span className={styles.errorChip}>{error}</span>}
       </div>
 
@@ -485,7 +486,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     value={localMaxes[`q${i+1}`] || ''}
                     placeholder="—"
                     disabled={!settings}
-                    readOnly={settings?.isLocked}
+                    readOnly={isLocked}
                     onChange={e => setLocalMaxes(prev => ({ ...prev, [`q${i+1}`]: e.target.value === '' ? 0 : Number(e.target.value) }))}
                     onBlur={handleMaxSave}
                     onClick={e => e.stopPropagation()}
@@ -503,7 +504,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     value={localMaxes[`a${i+1}`] || ''}
                     placeholder="—"
                     disabled={!settings}
-                    readOnly={settings?.isLocked}
+                    readOnly={isLocked}
                     onChange={e => setLocalMaxes(prev => ({ ...prev, [`a${i+1}`]: e.target.value === '' ? 0 : Number(e.target.value) }))}
                     onBlur={handleMaxSave}
                     onClick={e => e.stopPropagation()}
@@ -524,7 +525,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   value={localMaxes.recitation || ''}
                   placeholder="100"
                   disabled={!settings}
-                  readOnly={settings?.isLocked}
+                  readOnly={isLocked}
                   onChange={e => setLocalMaxes(prev => ({ ...prev, recitation: e.target.value === '' ? 0 : Number(e.target.value) }))}
                   onBlur={handleMaxSave}
                   onClick={e => e.stopPropagation()}
@@ -542,7 +543,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     value={localMaxes.lab || ''}
                     placeholder="30"
                     disabled={!settings}
-                    readOnly={settings?.isLocked}
+                    readOnly={isLocked}
                     onChange={e => setLocalMaxes(prev => ({ ...prev, lab: e.target.value === '' ? 0 : Number(e.target.value) }))}
                     onBlur={handleMaxSave}
                     onClick={e => e.stopPropagation()}
@@ -560,7 +561,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   value={localMaxes.exam || ''}
                   placeholder="100"
                   disabled={!settings}
-                  readOnly={settings?.isLocked}
+                  readOnly={isLocked}
                   onChange={e => setLocalMaxes(prev => ({ ...prev, exam: e.target.value === '' ? 0 : Number(e.target.value) }))}
                   onBlur={handleMaxSave}
                   onClick={e => e.stopPropagation()}

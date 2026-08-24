@@ -23,7 +23,7 @@ const SUB_TABS = [
   { key: 'final-summary',   label: 'Final Summary' },
 ]
 
-export default function AttendancePage({ classOfferingId }) {
+export default function AttendancePage({ classOfferingId, readOnly = false }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
@@ -76,6 +76,7 @@ export default function AttendancePage({ classOfferingId }) {
             <AttendanceEncoderGrid
               classOfferingId={classOfferingId}
               userId={userId}
+              readOnly={readOnly}
             />
           )}
           {(subTab === 'midterm-summary' || subTab === 'final-summary') && (

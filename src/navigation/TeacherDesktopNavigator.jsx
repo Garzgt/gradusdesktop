@@ -96,7 +96,7 @@ const WORKSPACE_TABS = [
 ]
 
 // ── My Classes sub-tabs ───────────────────────────────────────────────────────
-function MyClassesView({ classesTab, onTabChange, onClassSelect }) {
+function MyClassesView({ classesTab, onTabChange, onClassSelect, onArchivedClassSelect }) {
   return (
     <div className={styles.myClassesWrap}>
       <div className={styles.classesSubNav}>
@@ -117,7 +117,7 @@ function MyClassesView({ classesTab, onTabChange, onClassSelect }) {
       <div className={styles.myClassesContent}>
         {classesTab === 'active'
           ? <ActiveClassesPage onClassSelect={onClassSelect} />
-          : <ArchivedClassesPage />
+          : <ArchivedClassesPage onClassSelect={onArchivedClassSelect} />
         }
       </div>
     </div>
@@ -166,12 +166,14 @@ export default function TeacherDesktopNavigator() {
   const [selectedAssignment, setSelectedAssignment] = useState(null)
   const [selectedOfferingId, setSelectedOfferingId] = useState(null)
   const [selectedSection, setSelectedSection]       = useState(null)
+  const [isArchivedView, setIsArchivedView] = useState(false)
   const [showLogout, setShowLogout]   = useState(false)
 
-  function enterWorkspace(assignment, offeringId, section) {
+  function enterWorkspace(assignment, offeringId, section, archived = false) {
     setSelectedAssignment(assignment)
     setSelectedOfferingId(offeringId)
     setSelectedSection(section ?? null)
+    setIsArchivedView(archived)
     setWorkspaceTab('roster')
     setZone('workspace')
   }
@@ -181,6 +183,7 @@ export default function TeacherDesktopNavigator() {
     setAppTab('classes')
     setSelectedOfferingId(null)
     setSelectedSection(null)
+    setIsArchivedView(false)
   }
 
   const sub  = selectedAssignment?.subjects ?? {}
@@ -266,6 +269,9 @@ export default function TeacherDesktopNavigator() {
                   {selectedSection.section_code}
                 </span>
               )}
+              {isArchivedView && (
+                <span className={styles.classReadOnlyBadge}>Read-only</span>
+              )}
             </div>
           </div>
 
@@ -292,25 +298,26 @@ export default function TeacherDesktopNavigator() {
             classesTab={classesTab}
             onTabChange={setClassesTab}
             onClassSelect={enterWorkspace}
+            onArchivedClassSelect={(a, id, s) => enterWorkspace(a, id, s, true)}
           />
         )}
         {zone === 'app' && appTab === 'notifications' && <NotificationsPage />}
         {zone === 'app' && appTab === 'profile'       && <ProfilePage />}
 
         {zone === 'workspace' && workspaceTab === 'roster' && (
-          <OfficialRosterPage selectedAssignment={selectedAssignment} classOfferingId={selectedOfferingId} selectedSection={selectedSection} />
+          <OfficialRosterPage selectedAssignment={selectedAssignment} classOfferingId={selectedOfferingId} selectedSection={selectedSection} readOnly={isArchivedView} />
         )}
         {zone === 'workspace' && workspaceTab === 'attendance' && (
-          <AttendancePage classOfferingId={selectedOfferingId} />
+          <AttendancePage classOfferingId={selectedOfferingId} readOnly={isArchivedView} />
         )}
         {zone === 'workspace' && workspaceTab === 'gradebook' && (
-          <GradebookPage classOfferingId={selectedOfferingId} />
+          <GradebookPage classOfferingId={selectedOfferingId} readOnly={isArchivedView} />
         )}
         {zone === 'workspace' && workspaceTab === 'posting' && (
-          <GradePostingPage classOfferingId={selectedOfferingId} />
+          <GradePostingPage classOfferingId={selectedOfferingId} readOnly={isArchivedView} />
         )}
         {zone === 'workspace' && workspaceTab === 'submission' && (
-          <SubmissionCenterPage classOfferingId={selectedOfferingId} />
+          <SubmissionCenterPage classOfferingId={selectedOfferingId} readOnly={isArchivedView} />
         )}
         {zone === 'workspace' && workspaceTab !== 'roster' && workspaceTab !== 'attendance' && workspaceTab !== 'gradebook' && workspaceTab !== 'posting' && workspaceTab !== 'submission' && (
           <WorkspacePlaceholder tab={workspaceTab} assignment={selectedAssignment} />

@@ -4,6 +4,7 @@ import {
   fetchTeacherRecord,
   fetchArchivedTerms,
   fetchActiveAssignments,
+  fetchArchivedOfferingSections,
 } from './services/classesService'
 import styles from './ArchivedClassesPage.module.css'
 
@@ -21,6 +22,12 @@ const IconEmpty = () => (
     <polyline points="21 8 21 21 3 21 3 8"/>
     <rect x="1" y="3" width="22" height="5"/>
     <line x1="10" y1="12" x2="14" y2="12"/>
+  </svg>
+)
+
+const ChevronRight = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="9 18 15 12 9 6"/>
   </svg>
 )
 
@@ -47,7 +54,7 @@ function SkeletonRows({ count = 5 }) {
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
-export default function ArchivedClassesPage() {
+export default function ArchivedClassesPage({ onClassSelect }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
@@ -58,6 +65,11 @@ export default function ArchivedClassesPage() {
   const [loadingTerms, setLoadingTerms]   = useState(true)
   const [loadingClasses, setLoadingClasses] = useState(false)
   const [error, setError]             = useState(null)
+
+  // Accordion
+  const [expandedId, setExpandedId]   = useState(null)
+  const [sectionsMap, setSectionsMap] = useState({}) // assignmentId → sections[]
+  const [loadingMap, setLoadingMap]   = useState({}) // assignmentId → bool
 
   // Load teacher + past terms
   const loadTerms = useCallback(async () => {
@@ -86,14 +98,38 @@ export default function ArchivedClassesPage() {
   useEffect(() => {
     if (!teacherRec || !selectedTerm) { setAssignments([]); return }
     setLoadingClasses(true)
+    setError(null)
+    setExpandedId(null)
+    setSectionsMap({})
     fetchActiveAssignments(teacherRec.id, selectedTerm.id)
       .then(data => setAssignments(data))
       .catch(e => {
         console.error('Archived classes load error:', e)
+        setError('Failed to load classes for this term.')
         setAssignments([])
       })
       .finally(() => setLoadingClasses(false))
   }, [teacherRec, selectedTerm])
+
+  function handleRowClick(assignment) {
+    const id = assignment.id
+    if (expandedId === id) { setExpandedId(null); return }
+    setExpandedId(id)
+    if (!sectionsMap[id]) {
+      setLoadingMap(m => ({ ...m, [id]: true }))
+      fetchArchivedOfferingSections(teacherRec.id, assignment.subject_id, selectedTerm.id)
+        .then(data => setSectionsMap(m => ({ ...m, [id]: data })))
+        .catch(() => setSectionsMap(m => ({ ...m, [id]: [] })))
+        .finally(() => setLoadingMap(m => ({ ...m, [id]: false })))
+    }
+  }
+
+  // No ensureClassOffering here — a closed term never gets a new offering, only ever shows
+  // one that already exists (that's what fetchArchivedOfferingSections resolved).
+  function handleSectionClick(e, assignment, section) {
+    e.stopPropagation()
+    onClassSelect?.(assignment, section.offeringId, section)
+  }
 
   return (
     <div className={styles.page}>
@@ -168,38 +204,79 @@ export default function ArchivedClassesPage() {
                 <span className={styles.colProgram}>Program</span>
                 <span className={styles.colMeta}>Year / Sem</span>
                 <span className={styles.colUnits}>Units</span>
+                <span className={styles.colAction} />
               </div>
 
               {assignments.map((a, i) => {
-                const sub  = a.subjects ?? {}
-                const prog = a.programs ?? {}
-                const yr   = sub.year_level ? `Year ${sub.year_level}` : '—'
-                const sem  = semLabel(sub.semester)
+                const sub        = a.subjects ?? {}
+                const prog       = a.programs ?? {}
+                const yr         = sub.year_level ? `Year ${sub.year_level}` : '—'
+                const sem        = semLabel(sub.semester)
+                const isExpanded = expandedId === a.id
+                const sections   = sectionsMap[a.id] ?? []
+                const isLoading  = loadingMap[a.id] ?? false
 
                 return (
-                  <div key={a.id} className={styles.row}>
-                    <span className={styles.colIndex}>
-                      <span className={styles.indexBadge}>{i + 1}</span>
-                    </span>
-                    <span className={styles.colCode}>
-                      <span className={styles.subjectCode}>{sub.subject_code ?? '—'}</span>
-                    </span>
-                    <span className={styles.colTitle}>
-                      <span className={styles.subjectTitle}>{sub.title ?? '—'}</span>
-                    </span>
-                    <span className={styles.colProgram}>
-                      {prog.code
-                        ? <span className={styles.programBadge}>{prog.code}</span>
-                        : '—'}
-                    </span>
-                    <span className={styles.colMeta}>
-                      <span className={styles.metaText}>{[yr, sem].filter(Boolean).join(' · ')}</span>
-                    </span>
-                    <span className={styles.colUnits}>
-                      {sub.credit_units != null
-                        ? <span className={styles.unitsBadge}>{sub.credit_units} units</span>
-                        : '—'}
-                    </span>
+                  <div key={a.id} className={styles.rowGroup}>
+                    {/* Subject row */}
+                    <button
+                      className={`${styles.row} ${isExpanded ? styles.rowExpanded : ''}`}
+                      onClick={() => handleRowClick(a)}
+                    >
+                      <span className={styles.colIndex}>
+                        <span className={`${styles.indexBadge} ${isExpanded ? styles.indexBadgeActive : ''}`}>{i + 1}</span>
+                      </span>
+                      <span className={styles.colCode}>
+                        <span className={styles.subjectCode}>{sub.subject_code ?? '—'}</span>
+                      </span>
+                      <span className={styles.colTitle}>
+                        <span className={styles.subjectTitle}>{sub.title ?? '—'}</span>
+                      </span>
+                      <span className={styles.colProgram}>
+                        {prog.code ? (
+                          <span className={styles.programBadge}>{prog.code}</span>
+                        ) : '—'}
+                      </span>
+                      <span className={styles.colMeta}>
+                        <span className={styles.metaText}>{[yr, sem].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      <span className={styles.colUnits}>
+                        {sub.credit_units != null
+                          ? <span className={styles.unitsBadge}>{sub.credit_units} units</span>
+                          : '—'
+                        }
+                      </span>
+                      <span className={styles.colAction}>
+                        <span className={`${styles.chevron} ${isExpanded ? styles.chevronDown : ''}`}>
+                          <ChevronRight />
+                        </span>
+                      </span>
+                    </button>
+
+                    {/* Section expansion panel */}
+                    {isExpanded && (
+                      <div className={styles.sectionPanel}>
+                        <span className={styles.sectionPanelLabel}>View section:</span>
+                        {isLoading ? (
+                          <span className={styles.sectionMsg}>Loading…</span>
+                        ) : sections.length === 0 ? (
+                          <span className={styles.sectionMsg}>No classes opened for this subject.</span>
+                        ) : (
+                          <div className={styles.sectionChips}>
+                            {sections.map(sec => (
+                              <button
+                                key={sec.id}
+                                className={styles.sectionChip}
+                                onClick={e => handleSectionClick(e, a, sec)}
+                              >
+                                {sec.section_code}
+                                <span className={styles.sectionChipArrow}><ChevronRight /></span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )
               })}

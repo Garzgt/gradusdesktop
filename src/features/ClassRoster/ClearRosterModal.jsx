@@ -21,6 +21,7 @@ export default function ClearRosterModal({ classOfferingId, sectionCode, student
   const [confirmInput, setConfirmInput] = useState('')
   const [deleting, setDeleting]         = useState(false)
   const [error, setError]               = useState(null)
+  const [warnings, setWarnings]         = useState(null)
 
   const confirmed = confirmInput.trim().toUpperCase() === (sectionCode ?? '').toUpperCase()
 
@@ -29,9 +30,17 @@ export default function ClearRosterModal({ classOfferingId, sectionCode, student
     setDeleting(true)
     setError(null)
     try {
-      await hardDeleteRoster(classOfferingId)
+      const { warnings: w } = await hardDeleteRoster(classOfferingId)
       onCleared()
-      onClose()
+      if (w.length > 0) {
+        // Roster itself is gone, but some related tables didn't accept the delete (likely a
+        // missing RLS policy) — keep the dialog open so the teacher sees this wasn't fully clean,
+        // instead of silently closing on a "success" that left stale data behind.
+        setWarnings(w)
+        setDeleting(false)
+      } else {
+        onClose()
+      }
     } catch (err) {
       setError(err.message)
       setDeleting(false)
@@ -54,33 +63,53 @@ export default function ClearRosterModal({ classOfferingId, sectionCode, student
         {/* Body */}
         <div className={styles.dialogBody}>
 
-          {/* Warning block */}
-          <div className={styles.warningBlock}>
-            <p className={styles.warningTitle}>
-              Permanently delete all {studentCount} students from <strong>{sectionCode}</strong>?
-            </p>
-            <ul className={styles.warningList}>
-              <li>All class enrollment records for this section will be <strong>permanently deleted</strong>.</li>
-              <li>This is a <strong>hard delete</strong> — it cannot be undone and cannot be restored.</li>
-              <li>Only use this on a freshly imported classlist with no grades or attendance recorded yet.</li>
-            </ul>
-          </div>
+          {warnings ? (
+            <div className={styles.warningBlock}>
+              <p className={styles.warningTitle}>
+                Roster cleared, but not everything could be removed
+              </p>
+              <p>
+                The {studentCount} students in <strong>{sectionCode}</strong> were removed from the roster.
+                However, {warnings.length} related table{warnings.length !== 1 ? 's' : ''} rejected the delete
+                (likely a missing database permission) and still hold old data for this class:
+              </p>
+              <ul className={styles.warningList}>
+                {warnings.map((w, i) => <li key={i}>{w}</li>)}
+              </ul>
+              <p>Ask your system administrator to grant DELETE permission on these tables, then re-run Clear Roster.</p>
+            </div>
+          ) : (
+            <>
+              {/* Warning block */}
+              <div className={styles.warningBlock}>
+                <p className={styles.warningTitle}>
+                  Permanently delete all {studentCount} students from <strong>{sectionCode}</strong>?
+                </p>
+                <ul className={styles.warningList}>
+                  <li>All class enrollment records for this section will be <strong>permanently deleted</strong>, along with scores, attendance, grades, grading settings, and import history.</li>
+                  <li>The audit trail (grade audit logs) is kept permanently and is not affected by this action.</li>
+                  <li>This is a <strong>hard delete</strong> — it cannot be undone and cannot be restored.</li>
+                  <li>Only use this on a freshly imported classlist with no grades or attendance recorded yet.</li>
+                </ul>
+              </div>
 
-          {/* Type-to-confirm */}
-          <div className={styles.confirmField}>
-            <label className={styles.confirmLabel}>
-              Type <strong>{sectionCode}</strong> to confirm deletion
-            </label>
-            <input
-              className={`${styles.confirmInput} ${confirmInput && !confirmed ? styles.confirmInputWrong : ''} ${confirmed ? styles.confirmInputOk : ''}`}
-              type="text"
-              value={confirmInput}
-              onChange={e => setConfirmInput(e.target.value)}
-              placeholder={sectionCode}
-              disabled={deleting}
-              autoFocus
-            />
-          </div>
+              {/* Type-to-confirm */}
+              <div className={styles.confirmField}>
+                <label className={styles.confirmLabel}>
+                  Type <strong>{sectionCode}</strong> to confirm deletion
+                </label>
+                <input
+                  className={`${styles.confirmInput} ${confirmInput && !confirmed ? styles.confirmInputWrong : ''} ${confirmed ? styles.confirmInputOk : ''}`}
+                  type="text"
+                  value={confirmInput}
+                  onChange={e => setConfirmInput(e.target.value)}
+                  placeholder={sectionCode}
+                  disabled={deleting}
+                  autoFocus
+                />
+              </div>
+            </>
+          )}
 
         </div>
 
@@ -92,14 +121,20 @@ export default function ClearRosterModal({ classOfferingId, sectionCode, student
 
         {/* Footer */}
         <div className={styles.dialogFooter}>
-          <button className={styles.btnCancel} onClick={onClose} disabled={deleting}>Cancel</button>
-          <button
-            className={styles.btnDelete}
-            onClick={handleDelete}
-            disabled={!confirmed || deleting}
-          >
-            {deleting ? 'Deleting…' : `Delete All ${studentCount} Students`}
-          </button>
+          {warnings ? (
+            <button className={styles.btnCancel} onClick={onClose}>Close</button>
+          ) : (
+            <>
+              <button className={styles.btnCancel} onClick={onClose} disabled={deleting}>Cancel</button>
+              <button
+                className={styles.btnDelete}
+                onClick={handleDelete}
+                disabled={!confirmed || deleting}
+              >
+                {deleting ? 'Deleting…' : `Delete All ${studentCount} Students`}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>
