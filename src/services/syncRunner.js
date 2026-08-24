@@ -97,7 +97,7 @@ export async function processQueueItem({ op_type, payload }) {
   }
   else if (op_type === QUEUE_OP.POST_GRADES) {
     const { classOfferingId, userId, now, toInsert, toUpdate } = payload
-    const [r1, r2] = await Promise.all([
+    const [r1, r2, r3] = await Promise.all([
       supabase.from('grade_components')
         .update({ status: 'posted', posted_at: now, posted_by: userId })
         .eq('class_offering_id', classOfferingId)
@@ -106,9 +106,13 @@ export async function processQueueItem({ op_type, payload }) {
         .update({ status: 'posted', posted_at: now, posted_by: userId })
         .eq('class_offering_id', classOfferingId)
         .eq('period', 'final'),
+      supabase.from('grade_sheet_settings')
+        .update({ is_locked: true })
+        .eq('class_offering_id', classOfferingId),
     ])
     if (r1.error) throw r1.error
     if (r2.error) throw r2.error
+    if (r3.error) throw r3.error
     if (toInsert.length > 0) {
       const { error } = await supabase.from('grades').insert(toInsert)
       if (error) throw error
@@ -117,5 +121,48 @@ export async function processQueueItem({ op_type, payload }) {
       const { error } = await supabase.from('grades').upsert(toUpdate, { onConflict: 'id' })
       if (error) throw error
     }
+    try {
+      await supabase.from('grade_audit_logs').insert({
+        class_offering_id: classOfferingId,
+        actor_id:          userId,
+        actor_role:         'teacher',
+        action_type:        'finalize_grades',
+        after_value:        { status: 'posted', student_count: toInsert.length + toUpdate.length },
+      })
+    } catch { /* audit log failure shouldn't block finalizing */ }
+  }
+  else if (op_type === QUEUE_OP.UNPOST_GRADES) {
+    const { classOfferingId, userId } = payload
+    const [r1, r2, r3, r4] = await Promise.all([
+      supabase.from('grade_components')
+        .update({ status: 'draft' })
+        .eq('class_offering_id', classOfferingId)
+        .eq('period', 'midterm'),
+      supabase.from('grade_components')
+        .update({ status: 'draft' })
+        .eq('class_offering_id', classOfferingId)
+        .eq('period', 'final'),
+      supabase.from('grades')
+        .update({ status: 'draft' })
+        .eq('class_offering_id', classOfferingId)
+        .eq('status', 'posted'),
+      supabase.from('grade_sheet_settings')
+        .update({ is_locked: false })
+        .eq('class_offering_id', classOfferingId),
+    ])
+    if (r1.error) throw r1.error
+    if (r2.error) throw r2.error
+    if (r3.error) throw r3.error
+    if (r4.error) throw r4.error
+    try {
+      await supabase.from('grade_audit_logs').insert({
+        class_offering_id: classOfferingId,
+        actor_id:          userId,
+        actor_role:         'teacher',
+        action_type:        'unfinalize_grades',
+        before_value:       { status: 'posted' },
+        after_value:        { status: 'draft' },
+      })
+    } catch { /* audit log failure shouldn't block unfinalizing */ }
   }
 }

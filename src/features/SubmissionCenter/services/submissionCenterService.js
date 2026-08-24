@@ -5,7 +5,7 @@ export async function fetchSubmissionStatus(classOfferingId) {
   const [settRes, studRes, midRes, finRes, postedRes, logRes] = await Promise.all([
     supabase
       .from('grade_sheet_settings')
-      .select('weight_quizzes, is_locked, locked_at')
+      .select('weight_attendance, weight_quizzes, weight_activities, weight_recitation, weight_laboratory, weight_major_exam, is_locked, locked_at')
       .eq('class_offering_id', classOfferingId)
       .maybeSingle(),
     supabase
@@ -41,9 +41,15 @@ export async function fetchSubmissionStatus(classOfferingId) {
   ])
 
   const settings = settRes.data
+  // "Configured" = weights currently sum to 100 (same rule Grading Settings enforces before
+  // it will save) — not weight_quizzes > 0, which false-negatives a legitimate 0%-quizzes profile.
+  const weightsTotal = settings
+    ? ['weight_attendance', 'weight_quizzes', 'weight_activities', 'weight_recitation', 'weight_laboratory', 'weight_major_exam']
+        .reduce((sum, key) => sum + (Number(settings[key]) || 0), 0)
+    : 0
   return {
     totalStudents:      studRes.count ?? 0,
-    settingsConfigured: !!settings && Number(settings.weight_quizzes) > 0,
+    settingsConfigured: Math.round(weightsTotal) === 100,
     midtermDone:        midRes.count ?? 0,
     finalDone:          finRes.count ?? 0,
     isLocked:           settings?.is_locked ?? false,

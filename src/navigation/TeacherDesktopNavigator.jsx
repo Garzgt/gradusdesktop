@@ -91,7 +91,7 @@ const WORKSPACE_TABS = [
   { key: 'roster',     label: 'Roster',        icon: 'roster'     },
   { key: 'attendance', label: 'Attendance',    icon: 'attendance' },
   { key: 'gradebook',  label: 'Gradebook',     icon: 'gradebook'  },
-  { key: 'posting',    label: 'Grade Posting', icon: 'posting'    },
+  { key: 'posting',    label: 'Finalize Grades', icon: 'posting'    },
   { key: 'submission', label: 'Submission',    icon: 'submission' },
 ]
 

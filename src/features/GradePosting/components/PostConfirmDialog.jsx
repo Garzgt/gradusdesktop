@@ -10,22 +10,22 @@ export default function PostConfirmDialog({ totalCount, incCount, posting, onCon
             <polyline points="17 8 12 3 7 8"/>
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
-          <span className={styles.title}>Post Grades</span>
+          <span className={styles.title}>Finalize Grades</span>
         </div>
 
         <div className={styles.body}>
           <p className={styles.msg}>
-            You are about to post grades for{' '}
+            You are about to finalize grades for{' '}
             <strong>{totalCount}</strong> student{totalCount !== 1 ? 's' : ''}.
-            Posted grades will be submitted for admin review.
+            Finalized grades become immediately visible to students.
           </p>
           {incCount > 0 && (
             <div className={styles.warning}>
-              <strong>{incCount}</strong> student{incCount !== 1 ? 's have' : ' has'} incomplete (INC) grades and will be posted as-is.
+              <strong>{incCount}</strong> student{incCount !== 1 ? 's have' : ' has'} incomplete (INC) grades and will be finalized as-is.
             </div>
           )}
           <p className={styles.note}>
-            Grades cannot be edited after posting without admin approval.
+            Grades cannot be edited after finalizing.
           </p>
         </div>
 
@@ -34,7 +34,7 @@ export default function PostConfirmDialog({ totalCount, incCount, posting, onCon
             Cancel
           </button>
           <button className={styles.confirmBtn} onClick={onConfirm} disabled={posting}>
-            {posting ? 'Posting…' : 'Confirm & Post'}
+            {posting ? 'Finalizing…' : 'Confirm & Finalize'}
           </button>
         </div>
       </div>

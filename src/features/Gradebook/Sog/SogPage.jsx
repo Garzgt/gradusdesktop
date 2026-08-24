@@ -30,6 +30,7 @@ export default function SogPage({ classOfferingId }) {
   const [totalMeetings, setTotalMeetings] = useState(0)
   const [attMap, setAttMap]               = useState({})
   const [gradeMap, setGradeMap]           = useState({})
+  const [isLocked, setIsLocked]           = useState(false)
   const [loading, setLoading]             = useState(false)
   const [error, setError]                 = useState(null)
   const [saveError, setSaveError]         = useState(null)
@@ -48,12 +49,13 @@ export default function SogPage({ classOfferingId }) {
     setError(null)
     setSaveError(null)
     fetchSogData(classOfferingId, period)
-      .then(({ students: studs, totalMeetings: tm, attMap: am, gradeMap: gm }) => {
+      .then(({ students: studs, totalMeetings: tm, attMap: am, gradeMap: gm, isLocked: locked }) => {
         if (cancelled) return
         setStudents(studs)
         setTotalMeetings(tm)
         setAttMap(am)
         setGradeMap(gm)
+        setIsLocked(locked)
         setSelectedIdx(null)
       })
       .catch(() => { if (!cancelled) setError('Failed to load SOG data.') })
@@ -163,6 +165,7 @@ export default function SogPage({ classOfferingId }) {
           {exporting ? 'Exporting…' : 'Export Excel'}
         </button>
         <span className={styles.controlSpacer} />
+        {isLocked && <span className={styles.lockedBadge}>🔒 Grades Finalized</span>}
         <div className={styles.searchWrap}>
           <input
             type="text"
@@ -226,7 +229,7 @@ export default function SogPage({ classOfferingId }) {
             {filteredStudents.map((s, i) => {
               const isSelected = selectedIdx === i
               const { att, attPct, incentive, grade, equiv, remarks } = computeRow(s)
-              const incentiveEditable = remarks !== 'DRP' && remarks !== 'FA' && remarks !== 'INC'
+              const incentiveEditable = !isLocked && remarks !== 'DRP' && remarks !== 'FA' && remarks !== 'INC'
 
               return (
                 <div

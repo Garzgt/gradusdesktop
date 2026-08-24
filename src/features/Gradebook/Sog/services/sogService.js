@@ -29,6 +29,10 @@ async function fetchTermGrades(classOfferingId, period) {
 // recorded here, at submission time for THIS period, not held back for final posting (a
 // teacher submits Midterm and Final SOG to the university portal separately, each term).
 export async function saveIncentive(classOfferingId, period, studentId, value) {
+  if (await fetchIsLocked(classOfferingId)) {
+    throw new Error('Grades are finalized and locked — unfinalize in Finalize Grades to make changes.')
+  }
+
   try {
     const cacheKey = `gradus_cache_term_grades_${classOfferingId}_${period}`
     const existing = localStorage.getItem(cacheKey)
@@ -69,17 +73,29 @@ export async function applyIncentiveUpdate(classOfferingId, period, studentId, v
   if (insErr) throw insErr
 }
 
+async function fetchIsLocked(classOfferingId) {
+  const { data, error } = await supabase
+    .from('grade_sheet_settings')
+    .select('is_locked')
+    .eq('class_offering_id', classOfferingId)
+    .maybeSingle()
+  if (error) throw error
+  return data?.is_locked ?? false
+}
+
 export async function fetchSogData(classOfferingId, period) {
-  const [studsRes, meetingsRes, entriesRes, gradesRes] = await Promise.allSettled([
+  const [studsRes, meetingsRes, entriesRes, gradesRes, lockRes] = await Promise.allSettled([
     fetchActiveStudents(classOfferingId),
     fetchDistinctMeetingCount(classOfferingId, period),
     fetchAttendanceSummaryEntries(classOfferingId, period),
     fetchTermGrades(classOfferingId, period),
+    fetchIsLocked(classOfferingId),
   ])
   const students     = studsRes.status    === 'fulfilled' ? studsRes.value    : []
   const totalMeetings = meetingsRes.status === 'fulfilled' ? meetingsRes.value : 0
   const entries      = entriesRes.status  === 'fulfilled' ? entriesRes.value  : []
   const gradeRows    = gradesRes.status   === 'fulfilled' ? gradesRes.value   : []
+  const isLocked     = lockRes.status     === 'fulfilled' ? lockRes.value     : false
 
   const attMap = {}
   for (const e of entries) {
@@ -96,7 +112,7 @@ export async function fetchSogData(classOfferingId, period) {
     gradeMap[r.student_id] = r
   }
 
-  return { students, totalMeetings, attMap, gradeMap }
+  return { students, totalMeetings, attMap, gradeMap, isLocked }
 }
 
 export async function exportSog(classOfferingId, period, students, totalMeetings, attMap, gradeMap) {

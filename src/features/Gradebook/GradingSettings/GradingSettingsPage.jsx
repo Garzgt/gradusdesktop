@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { fetchGradingSettings, saveGradingSettings, saveLockState } from './services/gradingSettingsService'
+import { fetchGradingSettings, saveGradingSettings, saveLockState, fetchIsFinalized } from './services/gradingSettingsService'
 import styles from './GradingSettingsPage.module.css'
 
 function noArrows(e) {
@@ -57,6 +57,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
   const [saved, setSaved]           = useState(false)
   const [error, setError]           = useState(null)
   const [isLocked, setIsLocked]     = useState(false)
+  const [isFinalized, setIsFinalized] = useState(false)
   const [lockSaving, setLockSaving] = useState(false)
 
   const autoSaveTimer            = useRef(null)
@@ -81,9 +82,10 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
     let cancelled = false
     setLoading(true)
     setError(null)
-    fetchGradingSettings(classOfferingId)
-      .then(data => {
+    Promise.all([fetchGradingSettings(classOfferingId), fetchIsFinalized(classOfferingId)])
+      .then(([data, finalized]) => {
         if (cancelled) return
+        setIsFinalized(finalized)
         if (data) {
           setClassType(data.class_type ?? 'non_lab')
           setWeights({
@@ -153,7 +155,7 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
   }
 
   async function handleToggleLock() {
-    if (lockSaving) return
+    if (lockSaving || isFinalized) return
     setLockSaving(true)
     setError(null)
     try {
@@ -225,19 +227,26 @@ export default function GradingSettingsPage({ classOfferingId, onSaved }) {
               </button>
             ))}
           </div>
-          {isLocked && <span className={styles.lockedBadge}>🔒 Locked</span>}
+          {isLocked && !isFinalized && <span className={styles.lockedBadge}>🔒 Locked</span>}
+          {isFinalized && <span className={styles.lockedBadge}>🔒 Finalized</span>}
         </div>
         <div className={styles.topBarRight}>
           {error      && <span className={styles.errorChip}>{error}</span>}
           {autoSaving && <span className={styles.autoSavingChip}>Saving…</span>}
           {saved      && !autoSaving && <span className={styles.savedChip}>✓ Saved</span>}
-          <button
-            className={isLocked ? styles.unlockBtn : styles.lockBtn}
-            disabled={lockSaving}
-            onClick={handleToggleLock}
-          >
-            {lockSaving ? '…' : isLocked ? 'Unlock Grades' : 'Lock Grades'}
-          </button>
+          {isFinalized ? (
+            <span className={styles.lockedBadge} title="Unfinalize in Finalize Grades to unlock">
+              Unfinalize in Finalize Grades to unlock
+            </span>
+          ) : (
+            <button
+              className={isLocked ? styles.unlockBtn : styles.lockBtn}
+              disabled={lockSaving}
+              onClick={handleToggleLock}
+            >
+              {lockSaving ? '…' : isLocked ? 'Unlock Grades' : 'Lock Grades'}
+            </button>
+          )}
         </div>
       </div>
 

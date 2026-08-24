@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
 import { lookupEquivalent } from '@/features/Gradebook/utils/gradeCompute'
-import { fetchGradePostingData, postGrades } from './services/gradePostingService'
+import { fetchGradePostingData, postGrades, unpostGrades } from './services/gradePostingService'
 import PostConfirmDialog from './components/PostConfirmDialog'
+import UnpostConfirmDialog from './components/UnpostConfirmDialog'
 import styles from './GradePostingPage.module.css'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -99,7 +100,9 @@ export default function GradePostingPage({ classOfferingId }) {
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState(null)
   const [posting, setPosting]   = useState(false)
+  const [unposting, setUnposting] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [showUnconfirm, setShowUnconfirm] = useState(false)
   const [dataKey, setDataKey]   = useState(0)
 
   // Load grade posting data
@@ -168,6 +171,21 @@ export default function GradePostingPage({ classOfferingId }) {
     }
   }
 
+  async function handleUnpost() {
+    if (!classOfferingId || !userId) return
+    setUnposting(true)
+    try {
+      await unpostGrades(classOfferingId, userId)
+      setShowUnconfirm(false)
+      setDataKey(k => k + 1)
+    } catch (e) {
+      setError(`Unfinalize failed: ${e.message}`)
+      setShowUnconfirm(false)
+    } finally {
+      setUnposting(false)
+    }
+  }
+
   // Stats
   const allGrades = students.map(s => computeFinalGrade(midMap[s.studentId], finMap[s.studentId], gradeIncentiveMap[s.studentId] ?? 0))
   const counts = allGrades.reduce((acc, g) => {
@@ -182,17 +200,17 @@ export default function GradePostingPage({ classOfferingId }) {
 
       {/* ── Controls ── */}
       <div className={styles.controls}>
-        <span className={styles.pageLabel}>Grade Posting</span>
+        <span className={styles.pageLabel}>Finalize Grades</span>
 
         <span className={styles.controlSpacer} />
 
         {!loading && isPosted && (
           <span className={styles.postedChip}>
-            Posted · {postedAt ? formatDateTime(postedAt) : ''}
+            Finalized · {postedAt ? formatDateTime(postedAt) : ''}
           </span>
         )}
         {!loading && !isPosted && students.length > 0 && (
-          <span className={styles.draftChip}>Not Posted</span>
+          <span className={styles.draftChip}>Not Finalized</span>
         )}
 
         {!isPosted && students.length > 0 && !loading && (
@@ -201,13 +219,22 @@ export default function GradePostingPage({ classOfferingId }) {
             onClick={() => setShowConfirm(true)}
             disabled={posting}
           >
-            Post Grades
+            Finalize Grades
           </button>
         )}
         {isPosted && (
-          <button className={styles.postedBtn} disabled>
-            Grades Posted
-          </button>
+          <>
+            <button className={styles.postedBtn} disabled>
+              Grades Finalized
+            </button>
+            <button
+              className={styles.unpostBtn}
+              onClick={() => setShowUnconfirm(true)}
+              disabled={unposting}
+            >
+              Unfinalize
+            </button>
+          </>
         )}
       </div>
 
@@ -352,7 +379,7 @@ export default function GradePostingPage({ classOfferingId }) {
         )}
       </div>
 
-      {/* ── Confirm dialog ── */}
+      {/* ── Confirm dialogs ── */}
       {showConfirm && (
         <PostConfirmDialog
           totalCount={students.length}
@@ -360,6 +387,14 @@ export default function GradePostingPage({ classOfferingId }) {
           posting={posting}
           onConfirm={handlePost}
           onCancel={() => setShowConfirm(false)}
+        />
+      )}
+      {showUnconfirm && (
+        <UnpostConfirmDialog
+          totalCount={students.length}
+          unposting={unposting}
+          onConfirm={handleUnpost}
+          onCancel={() => setShowUnconfirm(false)}
         />
       )}
     </div>

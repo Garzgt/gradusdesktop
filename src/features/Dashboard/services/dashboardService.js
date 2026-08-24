@@ -63,7 +63,7 @@ export async function fetchDashboardClasses(teacherId, termId) {
     const [studRes, settRes] = offeringIds.length
       ? await Promise.allSettled([
           supabase.from('class_students').select('class_offering_id').in('class_offering_id', offeringIds).eq('is_active', true),
-          supabase.from('grade_sheet_settings').select('class_offering_id, is_locked, weight_quizzes').in('class_offering_id', offeringIds),
+          supabase.from('grade_sheet_settings').select('class_offering_id, is_locked, weight_attendance, weight_quizzes, weight_activities, weight_recitation, weight_laboratory, weight_major_exam').in('class_offering_id', offeringIds),
         ])
       : []
 
@@ -89,8 +89,18 @@ export async function fetchDashboardClasses(teacherId, termId) {
       const s = bySubject.get(o.subject_id)
       s.sectionCount += 1
       s.studentCount += studentCounts[o.id] ?? 0
-      if (settMap[o.id]?.is_locked) s.lockedCount += 1
-      if (settMap[o.id] && Number(settMap[o.id].weight_quizzes) > 0) s.configuredCount += 1
+      const settRow = settMap[o.id]
+      if (settRow?.is_locked) s.lockedCount += 1
+      // "Configured" = weights currently sum to 100 — the exact same rule Grading Settings
+      // itself enforces before it will save. Checking weight_quizzes > 0 (the old approach)
+      // false-negatives any teacher who legitimately sets quizzes to 0% of the grade, and
+      // just checking the row exists false-positives a roster-cleared row (hardDeleteRoster
+      // zeroes every weight but leaves the row in place).
+      if (settRow) {
+        const total = ['weight_attendance', 'weight_quizzes', 'weight_activities', 'weight_recitation', 'weight_laboratory', 'weight_major_exam']
+          .reduce((sum, key) => sum + (Number(settRow[key]) || 0), 0)
+        if (Math.round(total) === 100) s.configuredCount += 1
+      }
     }
 
     return assignments.map(a => {

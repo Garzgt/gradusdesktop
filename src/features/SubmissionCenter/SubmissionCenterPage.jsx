@@ -150,10 +150,10 @@ export default function SubmissionCenterPage({ classOfferingId }) {
       },
       {
         status: gradesPosted ? 'done' : 'pending',
-        label: 'Grades posted to admin',
+        label: 'Grades finalized',
         sub: gradesPosted
-          ? `Posted ${formatDateTime(postedAt)}`
-          : 'Go to Grade Posting tab to submit',
+          ? `Finalized ${formatDateTime(postedAt)}`
+          : 'Go to Finalize Grades tab to finalize',
       },
     ]
   }

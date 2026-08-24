@@ -78,7 +78,24 @@ export async function saveGradingSettings(classOfferingId, { classType, weights,
   )
 }
 
+// While a class is finalized (grades.status = 'posted'), Finalize/Unfinalize owns is_locked —
+// this manual toggle has to step aside, otherwise unlocking here would leave a posted (student-
+// visible) grade sitting on top of now-editable scores with nothing keeping them in sync.
+export async function fetchIsFinalized(classOfferingId) {
+  const { count, error } = await supabase
+    .from('grades')
+    .select('id', { count: 'exact', head: true })
+    .eq('class_offering_id', classOfferingId)
+    .eq('status', 'posted')
+  if (error) throw error
+  return (count ?? 0) > 0
+}
+
 export async function saveLockState(classOfferingId, locked) {
+  if (await fetchIsFinalized(classOfferingId)) {
+    throw new Error('Grades are finalized — unfinalize in Finalize Grades to unlock.')
+  }
+
   // Optimistically update settings cache
   try {
     const cacheKey = `gradus_cache_settings_${classOfferingId}`
