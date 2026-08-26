@@ -8,7 +8,7 @@
 /* ── Left — branding panel ──────────────────────────────────────── */
 .panel {
   width: 44%;
-  background: linear-gradient(170deg, #8b2413 0%, #1e3a8a 50%, #520f04 100%);
+  background: linear-gradient(170deg, #2c4f9e 0%, #1e3a8a 50%, #0a1633 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -174,7 +174,7 @@
   text-underline-offset: 2px;
 }
 .forgotLink:hover {
-  color: #8b2413;
+  color: #163172;
 }
 
 /* Divider before button */
@@ -184,7 +184,7 @@
   margin-top: 4px;
 }
 
-/* Sign-in button — maroon */
+/* Sign-in button — blue */
 button.submitBtn {
   width: 100%;
   margin-top: 4px;
@@ -200,10 +200,10 @@ button.submitBtn {
   transition: background 0.15s;
 }
 button.submitBtn:hover:not(:disabled) {
-  background: #8b2413;
+  background: #163172;
 }
 button.submitBtn:active:not(:disabled) {
-  background: #5a1609;
+  background: #0f2154;
 }
 button.submitBtn:disabled {
   opacity: 0.55;
