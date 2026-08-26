@@ -648,3 +648,15 @@ CREATE TABLE public.attendance_meeting_notifications (
   CONSTRAINT attendance_meeting_notifications_class_offering_id_fkey FOREIGN KEY (class_offering_id) REFERENCES public.class_offerings(id),
   CONSTRAINT attendance_meeting_notifications_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id)
 );
+CREATE TABLE public.grade_finalize_notifications (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  class_offering_id uuid NOT NULL,
+  student_id uuid NOT NULL,
+  item_key text NOT NULL,
+  notified_value text NOT NULL,
+  notified_at timestamp with time zone NOT NULL DEFAULT now(),
+  notified_by uuid,
+  CONSTRAINT grade_finalize_notifications_pkey PRIMARY KEY (id),
+  CONSTRAINT grade_finalize_notifications_class_offering_id_fkey FOREIGN KEY (class_offering_id) REFERENCES public.class_offerings(id),
+  CONSTRAINT grade_finalize_notifications_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id)
+);

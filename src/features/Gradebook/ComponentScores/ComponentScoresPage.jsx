@@ -5,9 +5,11 @@ import {
   fetchComponentScores,
   fetchAttendancePcts,
   saveComponentScores,
+  notifyScoresForPeriod,
 } from './services/componentScoresService'
 import { fetchPeriodSettings, savePeriodSettings } from '../GradingSettings/services/gradingSettingsService'
 import { getAutoSaveDelay } from '@/services/autoSaveDelay'
+import { getCurrentUserId } from '@/services/currentUser'
 import { useCompactGrid } from '@/hooks/useCompactGrid'
 import styles from './ComponentScoresPage.module.css'
 
@@ -163,6 +165,9 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [error, setError]           = useState(null)
   const [selectedIdx, setSelectedIdx] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [notifyConfirm, setNotifyConfirm] = useState(false)
+  const [notifying, setNotifying]         = useState(false)
+  const [notifyNote, setNotifyNote]       = useState('')
 
   const [localMaxes, setLocalMaxes] = useState({
     q1:0, q2:0, q3:0, q4:0, q5:0,
@@ -261,8 +266,12 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   useEffect(() => { latestStudents.current = students }, [students])
   useEffect(() => { latestAttPcts.current = attPcts }, [attPcts])
 
-  // Clear pending auto-save when period changes
-  useEffect(() => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }, [period])
+  // Clear pending auto-save and confirms when period changes
+  useEffect(() => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
+    setNotifyConfirm(false)
+    setNotifyNote('')
+  }, [period])
 
   // Cleanup on unmount
   useEffect(() => () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }, [])
@@ -339,6 +348,36 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     }
   }
 
+  async function handleNotifyScores() {
+    if (!classOfferingId || notifying) return
+    setNotifying(true)
+    setError(null)
+    try {
+      const result = await notifyScoresForPeriod(classOfferingId, period, getCurrentUserId())
+      setNotifyConfirm(false)
+      if (result?.queued) {
+        setNotifyNote('Queued — students will be notified once back online.')
+      } else {
+        const changed = result?.changedCount ?? 0
+        const notified = result?.notifiedCount ?? 0
+        if (changed === 0) {
+          setNotifyNote('No score changes to notify.')
+        } else if (notified === 0) {
+          setNotifyNote('Scores recorded, but 0 students have a linked Mobile account yet.')
+        } else if (notified < changed) {
+          setNotifyNote(`Notified ${notified} of ${changed} items (others have no linked Mobile account yet).`)
+        } else {
+          setNotifyNote(`Notified students of ${notified} score item${notified === 1 ? '' : 's'}.`)
+        }
+      }
+      setTimeout(() => setNotifyNote(''), 6000)
+    } catch (e) {
+      setError(`Notify failed: ${e.message}`)
+    } finally {
+      setNotifying(false)
+    }
+  }
+
   const isLab    = settings?.classType === 'lab'
   const isLocked = !!settings?.isLocked || readOnly
 
@@ -411,6 +450,32 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           </span>
         ) : (
           <span className={styles.noSettingsBadge}>Configure Grading Settings first</span>
+        )}
+
+        {notifyNote && <span className={styles.notifyResultNote}>{notifyNote}</span>}
+
+        {!readOnly && settings && !notifyConfirm && (
+          <button
+            className={styles.notifyBtn}
+            onClick={() => setNotifyConfirm(true)}
+            disabled={notifying || autoSaving}
+            title={`Notify students of their ${period === 'midterm' ? 'Midterm' : 'Final Term'} scores`}
+          >
+            Notify Students
+          </button>
+        )}
+        {!readOnly && settings && notifyConfirm && (
+          <div className={styles.notifyConfirmGroup}>
+            <span className={styles.notifyConfirmLabel}>
+              Notify students of their {period === 'midterm' ? 'Midterm' : 'Final Term'} scores?
+            </span>
+            <button className={styles.notifyCancelBtn} onClick={() => setNotifyConfirm(false)} disabled={notifying}>
+              Cancel
+            </button>
+            <button className={styles.notifyConfirmBtn} onClick={handleNotifyScores} disabled={notifying}>
+              {notifying ? 'Notifying…' : 'Confirm'}
+            </button>
+          </div>
         )}
 
         {readOnly && <span className={styles.lockedBanner}>Archived class — read-only</span>}

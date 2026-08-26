@@ -3,7 +3,8 @@ import { readOrCache } from '@/services/readOrCache'
 import { fetchActiveStudents } from '@/features/Attendance/services/attendanceService'
 import { writeOrQueue } from '@/services/offlineQueue'
 import { QUEUE_OP } from '@/constants/syncStatus'
-import { notifyStudents } from '@/services/notificationService'
+import { notifyStudentsIndividually } from '@/services/notificationService'
+import { buildFinalGradeItem } from '@/features/Gradebook/services/scoreBreakdownHelpers'
 
 export { fetchActiveStudents }
 
@@ -138,10 +139,53 @@ function patchPostedStatus(classOfferingId, status, now, gradeRows) {
   } catch { /* ignore */ }
 }
 
+// Only the overall Final Grade (from `grades`, the consolidated posted result) is notified from
+// Finalize Grades — the per-item quiz/activity/recitation/exam/period-grade breakdown is a
+// separate, teacher-triggered "Notify Students" action on the Scores tab (componentScoresService.js),
+// so a teacher can let students know mid-term scores are in without needing to finalize the whole
+// class first. Fetches `grades` + whatever was logged for 'final_grade_overall' per student, and
+// only notifies students whose overall result actually changed since the last time this class
+// notified them — re-finalizing with no real change sends nothing.
+async function buildFinalGradeNotificationPlan(classOfferingId, studentIds, classLabel) {
+  const [
+    { data: gradeRecords, error: gradesErr },
+    { data: existingLog, error: logErr },
+  ] = await Promise.all([
+    supabase.from('grades')
+      .select('student_id, final_points, equivalent_grade, remarks')
+      .eq('class_offering_id', classOfferingId)
+      .in('student_id', studentIds),
+    supabase.from('grade_finalize_notifications')
+      .select('student_id, notified_value')
+      .eq('class_offering_id', classOfferingId)
+      .eq('item_key', 'final_grade_overall')
+      .in('student_id', studentIds),
+  ])
+  if (gradesErr) throw gradesErr
+  if (logErr) throw logErr
+
+  const gradeByStudent = {}
+  for (const g of gradeRecords ?? []) gradeByStudent[g.student_id] = g
+  const loggedMap = {}
+  for (const row of existingLog ?? []) loggedMap[row.student_id] = row.notified_value
+
+  const toNotify = []
+  const logUpserts = []
+  for (const studentId of studentIds) {
+    const item = buildFinalGradeItem(gradeByStudent[studentId] ?? null, classLabel)
+    if (!item) continue
+    const prevValue = loggedMap[studentId]
+    const changed = prevValue === undefined || prevValue !== item.value
+    logUpserts.push({ class_offering_id: classOfferingId, student_id: studentId, item_key: item.key, notified_value: item.value })
+    if (changed) toNotify.push({ studentId, title: item.title, message: item.message })
+  }
+  return { toNotify, logUpserts }
+}
+
 // grade_posted is the only notification type that's both a real value in the live DB enum and
 // one Mobile's NotificationCard actually has an icon/color for — see the plan doc for the full
-// enum audit. Fires for every student in gradeRows, DRP/FA included, since all of them get a
-// grades row that becomes visible the moment this finalize lands.
+// enum audit. Only students whose overall final grade actually changed since the last time this
+// class notified them get a fresh notification.
 export async function notifyGradePosted(classOfferingId, studentIds) {
   try {
     const { data: cls } = await supabase
@@ -151,13 +195,24 @@ export async function notifyGradePosted(classOfferingId, studentIds) {
       .maybeSingle()
     const sub = cls?.subjects
     const sec = cls?.sections
-    const label = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'your class'
-    await notifyStudents(studentIds, {
+    const classLabel = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'your class'
+
+    const { toNotify, logUpserts } = await buildFinalGradeNotificationPlan(classOfferingId, studentIds, classLabel)
+
+    if (logUpserts.length > 0) {
+      const { error } = await supabase
+        .from('grade_finalize_notifications')
+        .upsert(logUpserts, { onConflict: 'class_offering_id,student_id,item_key' })
+      if (error) throw error
+    }
+
+    await notifyStudentsIndividually(toNotify.map(({ studentId, title, message }) => ({
+      studentId,
       notificationType: 'grade_posted',
-      title: 'Final Grade Posted',
-      message: `Your final grade for ${label} is now available.`,
+      title,
+      message,
       metadata: { class_offering_id: classOfferingId },
-    })
+    })))
   } catch { /* non-fatal, matches the existing grade_audit_logs try/catch right above it */ }
 }
 

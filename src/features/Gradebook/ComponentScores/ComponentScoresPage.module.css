@@ -82,6 +82,77 @@
 
 .controlSpacer { flex: 1; min-width: 8px; }
 
+/* ── Notify Students button ─────────────────────────────────── */
+.notifyBtn {
+  padding: 5px 13px;
+  border: 1px solid #1e3a8a;
+  border-radius: 6px;
+  background: #1e3a8a;
+  font-size: 0.73rem;
+  font-weight: 700;
+  font-family: inherit;
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 0.13s, border-color 0.13s;
+  flex-shrink: 0;
+}
+.notifyBtn:hover:not(:disabled) { background: #163172; border-color: #163172; }
+.notifyBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.notifyConfirmGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.notifyConfirmLabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  white-space: nowrap;
+}
+
+.notifyCancelBtn {
+  padding: 3px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  background: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #6b7280;
+  cursor: pointer;
+}
+.notifyCancelBtn:hover:not(:disabled) { border-color: #6b7280; color: #374151; }
+
+.notifyConfirmBtn {
+  padding: 3px 12px;
+  border: 1px solid #1e3a8a;
+  border-radius: 5px;
+  background: #1e3a8a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: inherit;
+  color: #ffffff;
+  cursor: pointer;
+  transition: background 0.13s, border-color 0.13s;
+}
+.notifyConfirmBtn:hover:not(:disabled) { background: #163172; border-color: #163172; }
+.notifyConfirmBtn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.notifyResultNote {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #15803d;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* ── Search ─────────────────────────────────────────────────── */
 .searchWrap { position: relative; display: flex; align-items: center; flex: 1; }
 

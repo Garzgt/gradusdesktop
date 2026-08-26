@@ -4,6 +4,7 @@ import { applyIncentiveUpdate } from '@/features/Gradebook/Sog/services/sogServi
 import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/services/finalGradeViewService'
 import { splitGradeRowsForPosting, notifyGradePosted } from '@/features/GradePosting/services/gradePostingService'
 import { syncGradeComponentsAttendance, runAttendanceFinalization } from '@/features/Attendance/services/attendanceService'
+import { runScoreNotification } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
 
 export async function processQueueItem({ op_type, payload }) {
   if (op_type === QUEUE_OP.SAVE_ATTENDANCE) {
@@ -53,6 +54,10 @@ export async function processQueueItem({ op_type, payload }) {
       const { error } = await supabase.from('grade_components').insert(rows)
       if (error) throw error
     }
+  }
+  else if (op_type === QUEUE_OP.NOTIFY_COMPONENT_SCORES) {
+    const { classOfferingId, period, userId } = payload
+    await runScoreNotification(classOfferingId, period, userId)
   }
   else if (op_type === QUEUE_OP.SAVE_SETTINGS) {
     const { error } = await supabase
