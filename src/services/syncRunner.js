@@ -2,7 +2,7 @@ import { supabase } from '@/config/supabase'
 import { QUEUE_OP } from '@/constants/syncStatus'
 import { applyIncentiveUpdate } from '@/features/Gradebook/Sog/services/sogService'
 import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/services/finalGradeViewService'
-import { splitGradeRowsForPosting } from '@/features/GradePosting/services/gradePostingService'
+import { splitGradeRowsForPosting, notifyGradePosted } from '@/features/GradePosting/services/gradePostingService'
 import { syncGradeComponentsAttendance } from '@/features/Attendance/services/attendanceService'
 
 export async function processQueueItem({ op_type, payload }) {
@@ -162,6 +162,7 @@ export async function processQueueItem({ op_type, payload }) {
         after_value:        { status: 'posted', student_count: toInsert.length + toUpdate.length },
       })
     } catch { /* audit log failure shouldn't block finalizing */ }
+    await notifyGradePosted(classOfferingId, gradeRows.map(r => r.studentId))
   }
   else if (op_type === QUEUE_OP.UNPOST_GRADES) {
     const { classOfferingId, userId } = payload

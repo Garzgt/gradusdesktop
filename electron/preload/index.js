@@ -94,12 +94,6 @@ contextBridge.exposeInMainWorld('gradusApi', {
     clearAuth: ()          => invoke('storage:clear-auth'),
   },
 
-  // Notifications
-  notifications: {
-    getAll:   ()   => invoke('notification:get-all'),
-    markRead: (id) => invoke('notification:mark-read', { id }),
-  },
-
   // App state
   app: {
     getOnlineStatus: () => invoke('app-state:get-online-status'),

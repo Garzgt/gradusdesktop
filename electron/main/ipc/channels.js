@@ -9,7 +9,6 @@ import { registerExportIpc }       from './exportIpc'
 import { registerSyncIpc }         from './syncIpc'
 import { registerStorageIpc }      from './storageIpc'
 import { registerAuditIpc }        from './auditIpc'
-import { registerNotificationIpc } from './notificationIpc'
 import { registerAppStateIpc }     from './appStateIpc'
 
 export function registerAllIpcHandlers() {
@@ -23,6 +22,5 @@ export function registerAllIpcHandlers() {
   registerSyncIpc(ipcMain)
   registerStorageIpc(ipcMain)
   registerAuditIpc(ipcMain)
-  registerNotificationIpc(ipcMain)
   registerAppStateIpc(ipcMain)
 }

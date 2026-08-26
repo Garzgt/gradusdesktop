@@ -137,6 +137,56 @@ function patchPostedStatus(classOfferingId, status, now, gradeRows) {
   } catch { /* ignore */ }
 }
 
+// Best-effort — must never block the grade finalize it's attached to. Silently skips any
+// student with no linked Mobile account yet (students.user_id is null until they activate one).
+async function notifyStudents(studentIds, { notificationType, title, message, metadata }) {
+  try {
+    if (!studentIds?.length) return
+    const { data: students, error } = await supabase
+      .from('students')
+      .select('id, user_id')
+      .in('id', studentIds)
+    if (error) throw error
+    const rows = (students ?? [])
+      .filter(s => s.user_id)
+      .map(s => ({
+        recipient_user_id: s.user_id,
+        notification_type: notificationType,
+        title,
+        message,
+        metadata: metadata ?? null,
+      }))
+    if (rows.length === 0) return
+    const { error: insErr } = await supabase.from('notifications').insert(rows)
+    if (insErr) throw insErr
+  } catch (err) {
+    console.warn('[notifyStudents] failed (non-fatal):', err.message)
+  }
+}
+
+// grade_posted is the only notification type that's both a real value in the live DB enum and
+// one Mobile's NotificationCard actually has an icon/color for — see the plan doc for the full
+// enum audit. Fires for every student in gradeRows, DRP/FA included, since all of them get a
+// grades row that becomes visible the moment this finalize lands.
+export async function notifyGradePosted(classOfferingId, studentIds) {
+  try {
+    const { data: cls } = await supabase
+      .from('class_offerings')
+      .select('subjects(subject_code, title), sections(section_code)')
+      .eq('id', classOfferingId)
+      .maybeSingle()
+    const sub = cls?.subjects
+    const sec = cls?.sections
+    const label = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'your class'
+    await notifyStudents(studentIds, {
+      notificationType: 'grade_posted',
+      title: 'Final Grade Posted',
+      message: `Your final grade for ${label} is now available.`,
+      metadata: { class_offering_id: classOfferingId },
+    })
+  } catch { /* non-fatal, matches the existing grade_audit_logs try/catch right above it */ }
+}
+
 export async function postGrades(classOfferingId, userId, gradeRows) {
   const now = new Date().toISOString()
   patchPostedStatus(classOfferingId, 'posted', now, gradeRows)
@@ -182,6 +232,7 @@ export async function postGrades(classOfferingId, userId, gradeRows) {
           after_value:        { status: 'posted', student_count: toInsert.length + toUpdate.length },
         })
       } catch { /* audit log failure shouldn't block finalizing */ }
+      await notifyGradePosted(classOfferingId, gradeRows.map(r => r.studentId))
     }
   )
 }

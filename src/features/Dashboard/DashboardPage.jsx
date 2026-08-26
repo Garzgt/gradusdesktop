@@ -4,7 +4,6 @@ import {
   fetchActiveTerm,
   fetchTeacherRecord,
   fetchDashboardClasses,
-  fetchRecentNotifications,
 } from './services/dashboardService'
 import styles from './DashboardPage.module.css'
 
@@ -32,12 +31,6 @@ const IconLock = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
     <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-  </svg>
-)
-const IconBell = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-    <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
   </svg>
 )
 const IconCalendar = () => (
@@ -97,7 +90,6 @@ export default function DashboardPage() {
 
   const [term, setTerm]           = useState(null)
   const [offerings, setOfferings] = useState([])
-  const [notifs, setNotifs]       = useState([])
   const [loading, setLoading]     = useState(true)
 
   const load = useCallback(async () => {
@@ -113,12 +105,9 @@ export default function DashboardPage() {
       setTerm(activeTerm)
 
       if (activeTerm && teacherRec) {
-        const [offsR, nsR] = await Promise.allSettled([
-          fetchDashboardClasses(teacherRec.id, activeTerm.id),
-          fetchRecentNotifications(userId),
-        ])
-        if (offsR.status === 'fulfilled') setOfferings(offsR.value)
-        if (nsR.status  === 'fulfilled') setNotifs(nsR.value)
+        try {
+          setOfferings(await fetchDashboardClasses(teacherRec.id, activeTerm.id))
+        } catch { /* leave offerings empty on failure */ }
       }
     } finally {
       setLoading(false)
@@ -211,39 +200,6 @@ export default function DashboardPage() {
                         {classMetaText(o, isPublished)}
                         {o.creditUnits != null && ` · ${o.creditUnits} units`}
                       </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Notifications card */}
-          <div className={styles.sectionCard}>
-            <div className={styles.sectionHeader}>
-              <span className={styles.sectionTitle}>
-                <IconBell />
-                Notifications
-              </span>
-              {!loading && notifs.length > 0 && (
-                <span className={styles.sectionCount}>{notifs.length}</span>
-              )}
-            </div>
-            <div className={styles.sectionBody}>
-              {loading ? (
-                <SkeletonRows count={3} />
-              ) : notifs.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <span className={styles.emptyIcon}><IconBell /></span>
-                  <span className={styles.emptyMsg}>No notifications yet.</span>
-                </div>
-              ) : (
-                notifs.map(n => (
-                  <div key={n.id} className={styles.notifItem}>
-                    <span className={`${styles.notifDot} ${!n.is_read ? styles.unread : ''}`} />
-                    <div className={styles.notifText}>
-                      <div className={styles.notifTitle}>{n.title}</div>
-                      {n.message && <div className={styles.notifMsg}>{n.message}</div>}
                     </div>
                   </div>
                 ))

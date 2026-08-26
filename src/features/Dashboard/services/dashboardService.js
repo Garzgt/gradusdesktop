@@ -123,16 +123,3 @@ export async function fetchDashboardClasses(teacherId, termId) {
     })
   })
 }
-
-export async function fetchRecentNotifications(userId) {
-  return readOrCache(`notif_recent_${userId}`, async () => {
-    const { data, error } = await supabase
-      .from('notifications')
-      .select('id, title, message, is_read, created_at')
-      .eq('recipient_user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(10)
-    if (error) throw error
-    return data ?? []
-  })
-}

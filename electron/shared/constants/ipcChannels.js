@@ -67,11 +67,6 @@ export const AUDIT = {
   LOG_ACTION:         'audit:log-action',
 }
 
-export const NOTIFICATION = {
-  GET_ALL:            'notification:get-all',
-  MARK_READ:          'notification:mark-read',
-}
-
 export const APP_STATE = {
   GET_ONLINE_STATUS:  'app-state:get-online-status',
   GET_APP_VERSION:    'app-state:get-version',

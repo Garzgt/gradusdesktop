@@ -67,11 +67,6 @@ export const TEACHER_ROUTES = [
     ],
   },
   {
-    key: ROUTES.NOTIFICATIONS,
-    label: 'Notifications',
-    icon: 'notifications',
-  },
-  {
     key: ROUTES.REPORTS,
     label: 'Reports & Exports',
     icon: 'reports',

@@ -14,7 +14,6 @@ const ALLOWED_CHANNELS = new Set([
   'sync:get-failed', 'sync:retry-failed', 'sync:dismiss-failed',
   'storage:get', 'storage:set', 'storage:delete', 'storage:clear-auth',
   'audit:log-action',
-  'notification:get-all', 'notification:mark-read',
   'app-state:get-online-status', 'app-state:get-version',
 ])
 
