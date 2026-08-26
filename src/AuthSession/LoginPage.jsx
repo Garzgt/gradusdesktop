@@ -38,7 +38,9 @@ export default function LoginPage({ onForgotPassword }) {
 
       {/* ── Left branding panel ── */}
       <div className={styles.panel}>
-        <img src={gradusLogo} alt="Gradus" className={styles.logo} />
+        <div className={styles.logoRing}>
+          <img src={gradusLogo} alt="Gradus" className={styles.logo} />
+        </div>
         <p className={styles.brandName}>GRADUS</p>
         <p className={styles.brandSub}>Teacher Platform</p>
         <div className={styles.panelDivider} />

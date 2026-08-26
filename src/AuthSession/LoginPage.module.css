@@ -8,7 +8,7 @@
 /* ── Left — branding panel ──────────────────────────────────────── */
 .panel {
   width: 44%;
-  background: linear-gradient(170deg, #2c4f9e 0%, #1e3a8a 50%, #0a1633 100%);
+  background: linear-gradient(165deg, #24408f 0%, #16265c 55%, #08122e 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -22,58 +22,69 @@
   content: '';
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse 60% 50% at 20% 20%, rgba(255,255,255,0.05) 0%, transparent 70%),
-    radial-gradient(ellipse 40% 40% at 80% 80%, rgba(0,0,0,0.15) 0%, transparent 70%);
+  background: radial-gradient(ellipse 65% 55% at 50% 34%, rgba(255, 255, 255, 0.07) 0%, transparent 70%);
   pointer-events: none;
 }
 
-.logo {
-  width: 96px;
-  height: 96px;
-  object-fit: contain;
-  filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.4));
+.logoRing {
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02) 65%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   position: relative;
   z-index: 1;
-  margin-bottom: 22px;
+  margin-bottom: 28px;
+}
+
+.logo {
+  width: 70px;
+  height: 70px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.35));
 }
 
 .brandName {
-  font-size: 2.8rem;
+  font-size: 2.5rem;
   font-weight: 700;
   color: #ffffff;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.22em;
   line-height: 1;
   position: relative;
   z-index: 1;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .brandSub {
-  font-size: 0.7rem;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.6);
-  letter-spacing: 0.18em;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.62);
+  letter-spacing: 0.24em;
   text-transform: uppercase;
   position: relative;
   z-index: 1;
-  margin-bottom: 30px;
+  margin-bottom: 36px;
 }
 
 .panelDivider {
-  width: 36px;
+  width: 44px;
   height: 1px;
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.2);
   position: relative;
   z-index: 1;
-  margin-bottom: 22px;
+  margin-bottom: 24px;
 }
 
 .campus {
-  font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.55);
   text-align: center;
-  line-height: 1.7;
+  line-height: 1.75;
+  letter-spacing: 0.01em;
   position: relative;
   z-index: 1;
 }
@@ -81,7 +92,7 @@
 /* ── Right — form panel ─────────────────────────────────────────── */
 .formPanel {
   flex: 1;
-  background: #f1f3f7;
+  background: #f4f5f8;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -91,37 +102,37 @@
 /* Form card */
 .formCard {
   width: 100%;
-  max-width: 460px;
+  max-width: 440px;
   background: #ffffff;
-  border: 1px solid #e2e5ea;
-  border-radius: 10px;
-  padding: 44px 48px 48px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 1px solid #e8eaed;
+  border-radius: 14px;
+  padding: 46px 44px 44px;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .headingBlock {
-  margin-bottom: 30px;
+  margin-bottom: 32px;
 }
 
 .formHeading {
-  font-size: 1.875rem;
+  font-size: 1.7rem;
   font-weight: 700;
   color: #111827;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   margin-bottom: 8px;
 }
 
 .formSub {
-  font-size: 0.875rem;
+  font-size: 0.85rem;
   color: #6b7280;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 /* Show / Hide toggle */
@@ -168,39 +179,44 @@
   border: none;
   padding: 0;
   font-size: 0.8125rem;
+  font-weight: 500;
   color: #1e3a8a;
   cursor: pointer;
-  text-decoration: underline;
+  text-decoration: none;
   text-underline-offset: 2px;
+  transition: color 0.13s;
 }
 .forgotLink:hover {
   color: #163172;
+  text-decoration: underline;
 }
 
 /* Divider before button */
 .formDivider {
   height: 1px;
-  background: #e9ecef;
-  margin-top: 4px;
+  background: #edeff2;
+  margin-top: 2px;
 }
 
 /* Sign-in button — blue */
 button.submitBtn {
   width: 100%;
-  margin-top: 4px;
+  margin-top: 6px;
   background: #1e3a8a;
   color: #ffffff;
   border: none;
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 13px 0;
   font-size: 0.9375rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background 0.15s;
+  box-shadow: 0 2px 8px rgba(30, 58, 138, 0.22);
+  transition: background 0.15s, box-shadow 0.15s;
 }
 button.submitBtn:hover:not(:disabled) {
   background: #163172;
+  box-shadow: 0 2px 10px rgba(30, 58, 138, 0.3);
 }
 button.submitBtn:active:not(:disabled) {
   background: #0f2154;
