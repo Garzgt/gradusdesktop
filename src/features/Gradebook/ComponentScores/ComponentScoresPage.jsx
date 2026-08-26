@@ -505,6 +505,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           </div>
         ) : (
           <>
+            {/* ── Header + Max Score row, pinned together while scrolling ── */}
+            <div className={styles.stickyHeaderGroup}>
             {/* ── Header ── */}
             <div className={styles.tableHead} style={{ gridTemplateColumns: gridCols }}>
               <span className={styles.colIdx}>#</span>
@@ -640,6 +642,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
 
               {/* Grade column — blank */}
               <span className={styles.gradeMaxSticky} />
+            </div>
             </div>
 
             {filteredStudents.map((s, i) => {
