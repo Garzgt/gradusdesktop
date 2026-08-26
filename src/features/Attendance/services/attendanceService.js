@@ -6,6 +6,7 @@ import { getCurrentUserId } from '@/services/currentUser'
 import { getIsOnline } from '@/services/networkStatus'
 import { fetchGradingSettings } from '@/features/Gradebook/GradingSettings/services/gradingSettingsService'
 import { computeAttendancePercent, recomputeRowWithAttendance } from '@/features/Gradebook/utils/gradeCompute'
+import { notifyStudents } from '@/services/notificationService'
 
 export async function fetchActiveStudents(classOfferingId) {
   return readOrCache(`students_${classOfferingId}`, async () => {
@@ -358,6 +359,130 @@ export async function deleteAttendanceForMeeting(classOfferingId, meetingDate, p
 
   refreshGradeComponentsForAttendance(classOfferingId, period)
   return result
+}
+
+// Reads the current state of one meeting plus whatever was logged the last time this exact
+// meeting was finalized, and diffs them. Every present/late/absent student gets notified when
+// their value changed since the last finalize (first finalize = everyone, since there's no prior
+// log yet). Every student also gets a log-upsert entry regardless of which group they land in —
+// that's what lets a LATER finalize correctly detect "changed again" if a student goes
+// Absent -> Present -> Absent across multiple finalizes; only logging on actual notifications
+// would leave the log stuck on the pre-Present value and miss the second Absent entirely.
+async function buildAttendanceNotificationPlan(classOfferingId, meetingDate, period) {
+  const { data: entries, error } = await supabase
+    .from('grade_attendance_entries')
+    .select('student_id, attendance_value')
+    .eq('class_offering_id', classOfferingId)
+    .eq('meeting_date', meetingDate)
+    .eq('period', period)
+  if (error) throw error
+
+  const { data: existingLog } = await supabase
+    .from('attendance_meeting_notifications')
+    .select('student_id, notified_value')
+    .eq('class_offering_id', classOfferingId)
+    .eq('meeting_date', meetingDate)
+    .eq('period', period)
+  const loggedMap = {}
+  for (const row of existingLog ?? []) loggedMap[row.student_id] = Number(row.notified_value)
+
+  const absentIds = []
+  const lateIds = []
+  const presentIds = []
+  const logUpserts = []
+  for (const e of entries ?? []) {
+    const prev = loggedMap[e.student_id]
+    const changed = prev === undefined || prev !== Number(e.attendance_value)
+    if (changed && e.attendance_value === 0) absentIds.push(e.student_id)
+    if (changed && e.attendance_value === 5) lateIds.push(e.student_id)
+    if (changed && e.attendance_value === 10) presentIds.push(e.student_id)
+    logUpserts.push({
+      class_offering_id: classOfferingId,
+      student_id:        e.student_id,
+      meeting_date:      meetingDate,
+      period,
+      notified_value:    e.attendance_value,
+    })
+  }
+  return { absentIds, lateIds, presentIds, logUpserts }
+}
+
+// Best-effort, mirrors notifyGradePosted's class-label lookup exactly. Absent/Late/Present each
+// get their own message, so they're sent as separate batches rather than one merged notifyStudents
+// call. Returns how many notifications were actually inserted — can be less than
+// absentIds.length + lateIds.length + presentIds.length when some of those students have no
+// linked Mobile account yet (notifyStudents silently skips those).
+async function notifyAttendanceMarked(classOfferingId, meetingDate, absentIds, lateIds, presentIds) {
+  try {
+    const { data: cls } = await supabase
+      .from('class_offerings')
+      .select('subjects(subject_code, title), sections(section_code)')
+      .eq('id', classOfferingId)
+      .maybeSingle()
+    const sub = cls?.subjects
+    const sec = cls?.sections
+    const label = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'your class'
+    const formattedDate = new Date(`${meetingDate}T00:00:00`).toLocaleDateString('en-US', {
+      year: 'numeric', month: 'long', day: 'numeric',
+    })
+    const counts = await Promise.all([
+      notifyStudents(absentIds, {
+        notificationType: 'general',
+        title: 'Attendance Recorded',
+        message: `You were marked Absent for ${label} on ${formattedDate}.`,
+        metadata: { class_offering_id: classOfferingId, meeting_date: meetingDate },
+      }),
+      notifyStudents(lateIds, {
+        notificationType: 'general',
+        title: 'Attendance Recorded',
+        message: `You were marked Late for ${label} on ${formattedDate}.`,
+        metadata: { class_offering_id: classOfferingId, meeting_date: meetingDate },
+      }),
+      notifyStudents(presentIds, {
+        notificationType: 'general',
+        title: 'Attendance Recorded',
+        message: `You were marked Present for ${label} on ${formattedDate}.`,
+        metadata: { class_offering_id: classOfferingId, meeting_date: meetingDate },
+      }),
+    ])
+    return counts.reduce((a, b) => a + b, 0)
+  } catch {
+    return 0 /* non-fatal, matches notifyGradePosted's own try/catch */
+  }
+}
+
+// Deliberately separate from the continuous auto-save in saveAttendanceForMeeting — that path
+// re-saves the whole roster on every single P/L/A click, so notifying there would spam students
+// on every keystroke. This only fires when the teacher explicitly clicks Finalize, and only
+// notifies students whose Absent/Late status actually changed since the last time this exact
+// meeting was finalized (see buildAttendanceNotificationPlan) — re-clicking with no changes is
+// always a no-op. Needs a genuine network read to diff against, so — same reasoning as
+// splitGradeRowsForPosting in gradePostingService.js — it must run inside the online-only
+// writeOrQueue callback, never before writeOrQueue decides online-vs-queue.
+// Shared between the direct online call below and syncRunner's replay of a queued finalize —
+// exported so syncRunner can re-run the exact same sequence, same reasoning as splitGradeRowsForPosting.
+export async function runAttendanceFinalization(classOfferingId, meetingDate, period, userId) {
+  const { absentIds, lateIds, presentIds, logUpserts } = await buildAttendanceNotificationPlan(classOfferingId, meetingDate, period)
+  if (logUpserts.length > 0) {
+    const { error } = await supabase
+      .from('attendance_meeting_notifications')
+      .upsert(
+        logUpserts.map(r => ({ ...r, notified_by: userId })),
+        { onConflict: 'class_offering_id,student_id,meeting_date,period' }
+      )
+    if (error) throw error
+  }
+  const changedCount = absentIds.length + lateIds.length + presentIds.length
+  const notifiedCount = await notifyAttendanceMarked(classOfferingId, meetingDate, absentIds, lateIds, presentIds)
+  return { changedCount, notifiedCount }
+}
+
+export async function finalizeAttendanceMeeting({ classOfferingId, meetingDate, period, userId }) {
+  return writeOrQueue(
+    QUEUE_OP.FINALIZE_ATTENDANCE_MEETING,
+    { classOfferingId, meetingDate, period, userId },
+    () => runAttendanceFinalization(classOfferingId, meetingDate, period, userId)
+  )
 }
 
 // Feeds the Summary tab AND every attendance-derived grade computation (Component Scores'

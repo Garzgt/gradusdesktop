@@ -3,6 +3,7 @@ import { readOrCache } from '@/services/readOrCache'
 import { fetchActiveStudents } from '@/features/Attendance/services/attendanceService'
 import { writeOrQueue } from '@/services/offlineQueue'
 import { QUEUE_OP } from '@/constants/syncStatus'
+import { notifyStudents } from '@/services/notificationService'
 
 export { fetchActiveStudents }
 
@@ -135,33 +136,6 @@ function patchPostedStatus(classOfferingId, status, now, gradeRows) {
       localStorage.setItem(subCacheKey, JSON.stringify(subCached))
     }
   } catch { /* ignore */ }
-}
-
-// Best-effort — must never block the grade finalize it's attached to. Silently skips any
-// student with no linked Mobile account yet (students.user_id is null until they activate one).
-async function notifyStudents(studentIds, { notificationType, title, message, metadata }) {
-  try {
-    if (!studentIds?.length) return
-    const { data: students, error } = await supabase
-      .from('students')
-      .select('id, user_id')
-      .in('id', studentIds)
-    if (error) throw error
-    const rows = (students ?? [])
-      .filter(s => s.user_id)
-      .map(s => ({
-        recipient_user_id: s.user_id,
-        notification_type: notificationType,
-        title,
-        message,
-        metadata: metadata ?? null,
-      }))
-    if (rows.length === 0) return
-    const { error: insErr } = await supabase.from('notifications').insert(rows)
-    if (insErr) throw insErr
-  } catch (err) {
-    console.warn('[notifyStudents] failed (non-fatal):', err.message)
-  }
 }
 
 // grade_posted is the only notification type that's both a real value in the live DB enum and

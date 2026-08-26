@@ -635,3 +635,16 @@ CREATE TABLE public.section_day_cap_rules (
   CONSTRAINT section_day_cap_rules_term_id_fkey FOREIGN KEY (term_id) REFERENCES public.academic_terms(id),
   CONSTRAINT section_day_cap_rules_program_id_fkey FOREIGN KEY (program_id) REFERENCES public.programs(id)
 );
+CREATE TABLE public.attendance_meeting_notifications (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  class_offering_id uuid NOT NULL,
+  student_id uuid NOT NULL,
+  meeting_date date NOT NULL,
+  period text NOT NULL CHECK (period = ANY (ARRAY['midterm'::text, 'final'::text])),
+  notified_value numeric NOT NULL,
+  notified_at timestamp with time zone NOT NULL DEFAULT now(),
+  notified_by uuid,
+  CONSTRAINT attendance_meeting_notifications_pkey PRIMARY KEY (id),
+  CONSTRAINT attendance_meeting_notifications_class_offering_id_fkey FOREIGN KEY (class_offering_id) REFERENCES public.class_offerings(id),
+  CONSTRAINT attendance_meeting_notifications_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id)
+);

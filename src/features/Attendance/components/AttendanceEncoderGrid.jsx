@@ -5,6 +5,7 @@ import {
   fetchSavedMeetingDates,
   saveAttendanceForMeeting,
   deleteAttendanceForMeeting,
+  finalizeAttendanceMeeting,
 } from '../services/attendanceService'
 import { getAutoSaveDelay } from '@/services/autoSaveDelay'
 import styles from './AttendanceEncoderGrid.module.css'
@@ -52,6 +53,9 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deleting, setDeleting]           = useState(false)
   const [newConfirm, setNewConfirm]       = useState(false)
+  const [finalizeConfirm, setFinalizeConfirm] = useState(false)
+  const [finalizing, setFinalizing]           = useState(false)
+  const [finalizeNote, setFinalizeNote]       = useState('')
 
   const gridRef = useRef(null)
   const rowRefs = useRef([])
@@ -149,6 +153,8 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     setDeleteConfirm(false)
     setNewConfirm(false)
+    setFinalizeConfirm(false)
+    setFinalizeNote('')
   }, [meetingDate, period])
 
   // Cleanup timer on unmount
@@ -243,6 +249,36 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
       setError(`Delete failed: ${e.message}`)
     } finally {
       setDeleting(false)
+    }
+  }
+
+  async function handleFinalizeMeeting() {
+    if (!classOfferingId || finalizing) return
+    setFinalizing(true)
+    setError(null)
+    try {
+      const result = await finalizeAttendanceMeeting({ classOfferingId, meetingDate, period, userId })
+      setFinalizeConfirm(false)
+      if (result?.queued) {
+        setFinalizeNote('Queued — students will be notified once back online.')
+      } else {
+        const changed = result?.changedCount ?? 0
+        const notified = result?.notifiedCount ?? 0
+        if (changed === 0) {
+          setFinalizeNote('No attendance changes to notify.')
+        } else if (notified === 0) {
+          setFinalizeNote('Attendance recorded, but 0 students have a linked Mobile account yet.')
+        } else if (notified < changed) {
+          setFinalizeNote(`Notified ${notified} of ${changed} students (others have no linked Mobile account yet).`)
+        } else {
+          setFinalizeNote(`Notified ${notified} student${notified === 1 ? '' : 's'}.`)
+        }
+      }
+      setTimeout(() => setFinalizeNote(''), 6000)
+    } catch (e) {
+      setError(`Finalize failed: ${e.message}`)
+    } finally {
+      setFinalizing(false)
     }
   }
 
@@ -434,33 +470,58 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
           </div>
         )}
 
-        {!readOnly && isSavedMeeting && !deleteConfirm && (
-          <button
-            className={styles.deleteBtn}
-            onClick={() => setDeleteConfirm(true)}
-            disabled={deleting || autoSaving}
-          >
-            Delete Meeting
-          </button>
-        )}
+        {!readOnly && isSavedMeeting && (
+          <div className={styles.meetingActionsGroup}>
+            {finalizeNote && <span className={styles.finalizedNote}>{finalizeNote}</span>}
 
-        {!readOnly && isSavedMeeting && deleteConfirm && (
-          <div className={styles.deleteConfirmGroup}>
-            <span className={styles.deleteConfirmLabel}>Delete this meeting?</span>
-            <button
-              className={styles.deleteCancelBtn}
-              onClick={() => setDeleteConfirm(false)}
-              disabled={deleting}
-            >
-              Cancel
-            </button>
-            <button
-              className={styles.deleteConfirmBtn}
-              onClick={handleDeleteMeeting}
-              disabled={deleting}
-            >
-              {deleting ? 'Deleting…' : 'Yes, Delete'}
-            </button>
+            {!finalizeConfirm ? (
+              <button
+                className={styles.finalizeBtn}
+                onClick={() => { setFinalizeConfirm(true); setDeleteConfirm(false) }}
+                disabled={finalizing || autoSaving}
+                title="Notify all students of their attendance for this date"
+              >
+                Finalize Attendance
+              </button>
+            ) : (
+              <div className={styles.newConfirmGroup}>
+                <span className={styles.newConfirmLabel}>Notify all students of today's attendance?</span>
+                <button className={styles.deleteCancelBtn} onClick={() => setFinalizeConfirm(false)} disabled={finalizing}>
+                  Cancel
+                </button>
+                <button className={styles.newConfirmBtn} onClick={handleFinalizeMeeting} disabled={finalizing}>
+                  {finalizing ? 'Finalizing…' : 'Confirm'}
+                </button>
+              </div>
+            )}
+
+            {!deleteConfirm ? (
+              <button
+                className={styles.deleteBtn}
+                onClick={() => { setDeleteConfirm(true); setFinalizeConfirm(false) }}
+                disabled={deleting || autoSaving}
+              >
+                Delete Meeting
+              </button>
+            ) : (
+              <div className={styles.deleteConfirmGroup}>
+                <span className={styles.deleteConfirmLabel}>Delete this meeting?</span>
+                <button
+                  className={styles.deleteCancelBtn}
+                  onClick={() => setDeleteConfirm(false)}
+                  disabled={deleting}
+                >
+                  Cancel
+                </button>
+                <button
+                  className={styles.deleteConfirmBtn}
+                  onClick={handleDeleteMeeting}
+                  disabled={deleting}
+                >
+                  {deleting ? 'Deleting…' : 'Yes, Delete'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -3,7 +3,7 @@ import { QUEUE_OP } from '@/constants/syncStatus'
 import { applyIncentiveUpdate } from '@/features/Gradebook/Sog/services/sogService'
 import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/services/finalGradeViewService'
 import { splitGradeRowsForPosting, notifyGradePosted } from '@/features/GradePosting/services/gradePostingService'
-import { syncGradeComponentsAttendance } from '@/features/Attendance/services/attendanceService'
+import { syncGradeComponentsAttendance, runAttendanceFinalization } from '@/features/Attendance/services/attendanceService'
 
 export async function processQueueItem({ op_type, payload }) {
   if (op_type === QUEUE_OP.SAVE_ATTENDANCE) {
@@ -125,6 +125,10 @@ export async function processQueueItem({ op_type, payload }) {
       .eq('period', period)
     if (error) throw error
     await syncGradeComponentsAttendance(classOfferingId, period)
+  }
+  else if (op_type === QUEUE_OP.FINALIZE_ATTENDANCE_MEETING) {
+    const { classOfferingId, meetingDate, period, userId } = payload
+    await runAttendanceFinalization(classOfferingId, meetingDate, period, userId)
   }
   else if (op_type === QUEUE_OP.POST_GRADES) {
     const { classOfferingId, userId, now, gradeRows } = payload
