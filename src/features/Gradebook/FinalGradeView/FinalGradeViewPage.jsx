@@ -79,7 +79,11 @@ function RemarksBadge({ remarks }) {
   return <span className={styles.remarksInc}>INC</span>
 }
 
-const GRID_COLS = '32px 108px 1fr 88px 88px 76px 96px 72px 90px'
+// Full Name used to be the only flexible column (1fr) — on a wide window every byte of extra
+// space piled up there while every score column stayed pinned at its tiny fixed width, making
+// the whole grading area look squeezed even on a huge screen. Capping Name and making the
+// score columns minmax(min, 1fr) instead lets them share that leftover space too.
+const GRID_COLS = '32px 108px minmax(170px, 340px) minmax(70px, 1fr) minmax(70px, 1fr) minmax(62px, 1fr) minmax(80px, 1.1fr) minmax(60px, 0.9fr) minmax(74px, 1fr)'
 
 export default function FinalGradeViewPage({ classOfferingId, readOnly = false }) {
   const [students, setStudents]       = useState([])

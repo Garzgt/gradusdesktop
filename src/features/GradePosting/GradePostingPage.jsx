@@ -6,7 +6,11 @@ import PostConfirmDialog from './components/PostConfirmDialog'
 import UnpostConfirmDialog from './components/UnpostConfirmDialog'
 import styles from './GradePostingPage.module.css'
 
-const GRID_COLS = '32px 108px 1fr 78px 78px 58px 58px 58px 86px 64px 80px'
+// Full Name used to be the only flexible column (1fr) — on a wide window every byte of extra
+// space piled up there while every score column stayed pinned at its tiny fixed width, making
+// the whole grading area look squeezed even on a huge screen. Capping Name and making the
+// score columns minmax(min, 1fr) instead lets them share that leftover space too.
+const GRID_COLS = '32px 108px minmax(170px, 340px) minmax(64px, 1fr) minmax(64px, 1fr) minmax(50px, 0.8fr) minmax(50px, 0.8fr) minmax(50px, 0.8fr) minmax(70px, 1.1fr) minmax(56px, 0.9fr) minmax(66px, 1fr)'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fullName(s) {

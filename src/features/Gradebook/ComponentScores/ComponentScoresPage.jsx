@@ -399,10 +399,29 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   // Grid: # | StudentNo | [Name] | Q1..Q5 | A1..A5 | Att | Rec | [Lab] | Exam | Grade
   // Unconfigured item columns (max=0) only ever show a "—" — narrow them instead of hiding
   // them outright, since the max-score row still needs a cell there to configure one later.
-  const fixedLeft  = compact ? '28px 1fr' : '28px 88px 1fr'
-  const quizCols   = QUIZ_KEYS.map((_, i) => qMaxes[i] > 0 ? '48px' : '34px').join(' ')
-  const actCols    = ACT_KEYS.map((_, i)  => aMaxes[i] > 0 ? '48px' : '34px').join(' ')
-  const rightCols  = isLab ? '62px 62px 62px 62px 76px' : '62px 62px 62px 76px'
+  //
+  // In compact (narrow-window) mode every column stays a fixed pixel width — there's no room
+  // to spare. Otherwise, only Full Name used to be flexible (1fr), so on a wide/full-screen
+  // window ALL the extra space piled up in that one column while every score cell stayed
+  // pinned at its tiny minimum — the exact "squeezed" look this fixes. Making every score
+  // column minmax(min, 1fr) instead lets them share that leftover space too, so the whole
+  // grading area gains breathing room on a wide screen instead of just the name column.
+  const fixedLeft  = compact
+    ? '28px 1fr'
+    : '28px 92px minmax(170px, 340px)'
+  const quizCols   = QUIZ_KEYS.map((_, i) => compact
+    ? (qMaxes[i] > 0 ? '48px' : '34px')
+    : (qMaxes[i] > 0 ? 'minmax(56px, 1fr)' : 'minmax(38px, 0.6fr)')
+  ).join(' ')
+  const actCols    = ACT_KEYS.map((_, i) => compact
+    ? (aMaxes[i] > 0 ? '48px' : '34px')
+    : (aMaxes[i] > 0 ? 'minmax(56px, 1fr)' : 'minmax(38px, 0.6fr)')
+  ).join(' ')
+  const rightCols  = compact
+    ? (isLab ? '62px 62px 62px 62px 76px' : '62px 62px 62px 76px')
+    : (isLab
+        ? 'minmax(70px, 1fr) minmax(70px, 1fr) minmax(70px, 1fr) minmax(70px, 1fr) minmax(84px, 1.3fr)'
+        : 'minmax(70px, 1fr) minmax(70px, 1fr) minmax(70px, 1fr) minmax(84px, 1.3fr)')
   const gridCols   = `${fixedLeft} ${quizCols} ${actCols} ${rightCols}`
 
   const classAvg = students.length > 0

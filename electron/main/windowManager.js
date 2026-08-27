@@ -18,6 +18,10 @@ export function createMainWindow() {
     useContentSize: true,
     title:     'GRADUS Teacher',
     show:      false,
+    // Packaged builds get their icon baked into the .exe/.app directly by electron-builder
+    // (see build.win/mac/linux.icon in package.json) — build/ isn't shipped in the package, so
+    // this path only resolves in dev. Without it, `npm run dev` shows Electron's default icon.
+    ...(!app.isPackaged ? { icon: join(__dirname, '../../build/icon.ico') } : {}),
     webPreferences: {
       preload:          join(__dirname, '../preload/index.js'),
       contextIsolation: true,

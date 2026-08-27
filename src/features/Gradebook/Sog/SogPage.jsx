@@ -40,9 +40,14 @@ export default function SogPage({ classOfferingId, readOnly = false }) {
   const [gridRef, compact] = useCompactGrid(1000)
   const rowRefs     = useRef([])
   const filteredRef = useRef([])
+  // Compact (narrow window) keeps every column fixed — no room to spare, and Student No.
+  // deliberately takes the 1fr slot there since Full Name is hidden entirely in that mode.
+  // Wide mode used to give Full Name all the leftover space while every score column stayed
+  // pinned at its tiny fixed width; capping Name and making score columns minmax(min, 1fr)
+  // instead lets the whole grading area use the extra room on a wide/full-screen window.
   const GRID_COLS = compact
     ? '28px 1fr 40px 40px 40px 76px 60px 58px 68px 60px 90px'
-    : '32px 108px 1fr 40px 40px 40px 76px 60px 58px 68px 60px 90px'
+    : '32px 108px minmax(170px, 340px) minmax(44px, 1fr) minmax(44px, 1fr) minmax(44px, 1fr) minmax(80px, 1.2fr) minmax(64px, 1fr) minmax(60px, 0.9fr) minmax(72px, 1fr) minmax(64px, 1fr) minmax(80px, 1.1fr)'
 
   useEffect(() => {
     if (!classOfferingId) { setStudents([]); setAttMap({}); setGradeMap({}); return }
