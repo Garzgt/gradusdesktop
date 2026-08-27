@@ -356,8 +356,12 @@
 }
 
 .scoreInput {
-  width: 100%;
-  max-width: 72px;
+  /* A literal fixed width, not width:100%+max-width — that combination still shrinks or grows
+     with whatever the surrounding grid column happens to be doing. This box stays exactly this
+     size always, matching .maxCellInput above it, regardless of column width or typed content.
+     44px fits comfortably inside the Q/A grid column's own fixed 48px width, with a little
+     breathing room either side, rather than overflowing it. */
+  width: 44px;
   padding: 4px 6px;
   border: 1px solid #e5e7eb;
   border-radius: 5px;
@@ -544,8 +548,10 @@ input[type='number'] { -moz-appearance: textfield; }
 }
 
 .maxCellInput {
-  width: 100%;
-  max-width: 52px;
+  /* Literal fixed width, matching .scoreInput below it exactly — same reasoning: width:100%+
+     max-width still moves with the surrounding column, a plain width never does. Fits inside
+     the Q/A grid column's own fixed 48px width without overflowing it. */
+  width: 44px;
   padding: 3px 4px;
   border: 1px solid #bfdbfe;
   border-radius: 5px;
