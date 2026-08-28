@@ -1,5 +1,37 @@
 import { supabase } from '@/config/supabase'
 
+// Best-effort — must never block whatever action it's attached to. A failed push send should
+// never surface to the caller or stop notification rows from being inserted. `items` is an array
+// of { userId, notificationType, title, message }, one entry per recipient (title/message may
+// differ per recipient, e.g. individual score breakdowns).
+async function sendPushNotifications(items) {
+  try {
+    if (!items?.length) return
+    const userIds = [...new Set(items.map(i => i.userId))]
+    const { data: profiles, error } = await supabase
+      .rpc('get_push_tokens', { p_user_ids: userIds })
+    if (error) throw error
+
+    const tokenByUserId = {}
+    for (const p of profiles ?? []) if (p.push_token) tokenByUserId[p.user_id] = p.push_token
+
+    const messages = items
+      .filter(i => tokenByUserId[i.userId])
+      .map(i => ({
+        to: tokenByUserId[i.userId],
+        title: i.title,
+        body: i.message,
+        data: { notificationType: i.notificationType },
+      }))
+    if (messages.length === 0) return
+
+    const result = await window.gradusApi.notifications.sendPush(messages)
+    if (!result.success) console.warn('[sendPushNotifications] Expo API rejected send:', result.status, result.error ?? result.body)
+  } catch (err) {
+    console.warn('[sendPushNotifications] failed (non-fatal):', err.message)
+  }
+}
+
 // Best-effort — must never block whatever action it's attached to (grade finalize, attendance
 // finalize, etc). Silently skips any student with no linked Mobile account yet (students.user_id
 // is null until they activate one). Returns how many rows were actually inserted, since
@@ -12,18 +44,18 @@ export async function notifyStudents(studentIds, { notificationType, title, mess
       .select('id, user_id')
       .in('id', studentIds)
     if (error) throw error
-    const rows = (students ?? [])
-      .filter(s => s.user_id)
-      .map(s => ({
-        recipient_user_id: s.user_id,
-        notification_type: notificationType,
-        title,
-        message,
-        metadata: metadata ?? null,
-      }))
+    const userIds = (students ?? []).map(s => s.user_id).filter(Boolean)
+    const rows = userIds.map(userId => ({
+      recipient_user_id: userId,
+      notification_type: notificationType,
+      title,
+      message,
+      metadata: metadata ?? null,
+    }))
     if (rows.length === 0) return 0
     const { error: insErr } = await supabase.from('notifications').insert(rows)
     if (insErr) throw insErr
+    await sendPushNotifications(userIds.map(userId => ({ userId, notificationType, title, message })))
     return rows.length
   } catch (err) {
     console.warn('[notifyStudents] failed (non-fatal):', err.message)
@@ -46,18 +78,27 @@ export async function notifyStudentsIndividually(items) {
     const userIdByStudent = {}
     for (const s of students ?? []) if (s.user_id) userIdByStudent[s.id] = s.user_id
 
-    const rows = items
+    const recipients = items
       .filter(i => userIdByStudent[i.studentId])
       .map(i => ({
-        recipient_user_id: userIdByStudent[i.studentId],
-        notification_type: i.notificationType,
+        userId: userIdByStudent[i.studentId],
+        notificationType: i.notificationType,
         title: i.title,
         message: i.message,
         metadata: i.metadata ?? null,
       }))
-    if (rows.length === 0) return 0
+    if (recipients.length === 0) return 0
+
+    const rows = recipients.map(({ userId, notificationType, title, message, metadata }) => ({
+      recipient_user_id: userId,
+      notification_type: notificationType,
+      title,
+      message,
+      metadata,
+    }))
     const { error: insErr } = await supabase.from('notifications').insert(rows)
     if (insErr) throw insErr
+    await sendPushNotifications(recipients)
     return rows.length
   } catch (err) {
     console.warn('[notifyStudentsIndividually] failed (non-fatal):', err.message)

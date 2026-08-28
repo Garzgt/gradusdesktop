@@ -276,6 +276,23 @@ export async function unpostGrades(classOfferingId, userId) {
     QUEUE_OP.UNPOST_GRADES,
     { classOfferingId, userId },
     async () => {
+      // Un-finalizing invalidates whatever "all subjects posted and passing" state a prior
+      // finalize may have qualified these students for -- fetch who's affected (and which term)
+      // *before* reverting status, so any academic_honors row the posting trigger created for
+      // them can be revoked below. Otherwise a later re-finalize's trigger-driven insert hits
+      // academic_honors_student_term_unique, since the stale row from this cycle was never removed.
+      const [{ data: postedGrades }, { data: offering }] = await Promise.all([
+        supabase.from('grades')
+          .select('student_id')
+          .eq('class_offering_id', classOfferingId)
+          .eq('status', 'posted'),
+        supabase.from('class_offerings')
+          .select('term_id')
+          .eq('id', classOfferingId)
+          .maybeSingle(),
+      ])
+      const affectedStudentIds = [...new Set((postedGrades ?? []).map(g => g.student_id))]
+
       const [r1, r2, r3, r4] = await Promise.all([
         supabase.from('grade_components')
           .update({ status: 'draft' })
@@ -297,6 +314,16 @@ export async function unpostGrades(classOfferingId, userId) {
       if (r2.error) throw r2.error
       if (r3.error) throw r3.error
       if (r4.error) throw r4.error
+
+      if (offering?.term_id && affectedStudentIds.length > 0) {
+        const { error: honorsErr } = await supabase
+          .from('academic_honors')
+          .delete()
+          .eq('term_id', offering.term_id)
+          .in('student_id', affectedStudentIds)
+        if (honorsErr) console.warn('[unpostGrades] failed to revoke academic_honors (non-fatal):', honorsErr.message)
+      }
+
       try {
         await supabase.from('grade_audit_logs').insert({
           class_offering_id: classOfferingId,

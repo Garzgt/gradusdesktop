@@ -71,3 +71,7 @@ export const APP_STATE = {
   GET_ONLINE_STATUS:  'app-state:get-online-status',
   GET_APP_VERSION:    'app-state:get-version',
 }
+
+export const NOTIFICATIONS = {
+  SEND_PUSH: 'notifications:send-push',
+}

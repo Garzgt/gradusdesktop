@@ -15,6 +15,7 @@ const ALLOWED_CHANNELS = new Set([
   'storage:get', 'storage:set', 'storage:delete', 'storage:clear-auth',
   'audit:log-action',
   'app-state:get-online-status', 'app-state:get-version',
+  'notifications:send-push',
 ])
 
 export function validateChannel(channel) {

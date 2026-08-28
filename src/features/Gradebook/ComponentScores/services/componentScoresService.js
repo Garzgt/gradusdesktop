@@ -161,7 +161,12 @@ async function buildScoreNotificationPlan(classOfferingId, period, classLabel) {
   const toNotify = []
   const logUpserts = []
   for (const comp of components ?? []) {
+    // Excludes the `{period}_grade` candidate -- that's the computed overall term grade, which
+    // shifts as a side effect of any single quiz/activity save. Notifying it here would fire a
+    // "Midterm/Final Term Grade Posted" alert on every routine score entry. The actual grade-posted
+    // notification belongs to the separate Finalize Grades flow (gradePostingService.js), not here.
     const candidates = buildPeriodItemCandidates(period, periodLabel, comp, maxes, isLab, classLabel)
+      .filter(item => item.key !== `${period}_grade`)
     for (const item of candidates) {
       const prevValue = loggedMap[`${comp.student_id}:${item.key}`]
       const changed = prevValue === undefined || prevValue !== item.value

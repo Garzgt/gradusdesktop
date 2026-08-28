@@ -99,4 +99,9 @@ contextBridge.exposeInMainWorld('gradusApi', {
     getOnlineStatus: () => invoke('app-state:get-online-status'),
     getVersion:      () => invoke('app-state:get-version'),
   },
+
+  // Notifications
+  notifications: {
+    sendPush: (messages) => invoke('notifications:send-push', messages),
+  },
 })
