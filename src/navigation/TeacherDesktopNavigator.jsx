@@ -6,6 +6,8 @@ import gradusLogo from '@/assets/images/logo/gradus-logo-new.png'
 import DashboardPage from '@/features/Dashboard/DashboardPage'
 import ActiveClassesPage from '@/features/MyClasses/ActiveClassesPage'
 import ArchivedClassesPage from '@/features/MyClasses/ArchivedClassesPage'
+import { fetchTermLockStatus } from '@/features/MyClasses/services/classesService'
+import { fetchGradingSettings } from '@/features/Gradebook/GradingSettings/services/gradingSettingsService'
 import OfficialRosterPage from '@/features/ClassRoster/OfficialRosterPage'
 import AttendancePage from '@/features/Attendance/AttendancePage'
 import GradebookPage from '@/features/Gradebook/GradebookPage'
@@ -262,6 +264,8 @@ export default function TeacherDesktopNavigator() {
   const [selectedOfferingId, setSelectedOfferingId] = useState(null)
   const [selectedSection, setSelectedSection]       = useState(null)
   const [isArchivedView, setIsArchivedView] = useState(false)
+  const [isTermLocked, setIsTermLocked] = useState(false)
+  const [isGradeSheetLocked, setIsGradeSheetLocked] = useState(false)
   const [showLogout, setShowLogout]   = useState(false)
 
   function enterWorkspace(assignment, offeringId, section, archived = false) {
@@ -269,6 +273,8 @@ export default function TeacherDesktopNavigator() {
     setSelectedOfferingId(offeringId)
     setSelectedSection(section ?? null)
     setIsArchivedView(archived)
+    setIsTermLocked(false)
+    setIsGradeSheetLocked(false)
     setWorkspaceTab('roster')
     setZone('workspace')
   }
@@ -279,7 +285,56 @@ export default function TeacherDesktopNavigator() {
     setSelectedOfferingId(null)
     setSelectedSection(null)
     setIsArchivedView(false)
+    setIsTermLocked(false)
+    setIsGradeSheetLocked(false)
   }
+
+  // Single point of truth for the whole workspace: an admin locking the class's academic term
+  // (Website's "Lock Term" control, academic_terms.is_locked) closes grading/editing exactly
+  // like an archived class does — every workspace tab already respects readOnly, so combining
+  // the two here means none of them need their own separate term-lock fetch. Re-checks on every
+  // tab switch (not just once on entry) — otherwise an admin unlocking the term mid-session, or
+  // the teacher unfinalizing grades on a different tab, would leave this stuck stale until the
+  // whole class is reopened.
+  useEffect(() => {
+    const termId = selectedAssignment?.term_id
+    if (!termId || isArchivedView) { setIsTermLocked(false); return }
+    let cancelled = false
+    fetchTermLockStatus(termId)
+      .then(locked => { if (!cancelled) setIsTermLocked(locked) })
+      .catch(() => { if (!cancelled) setIsTermLocked(false) })
+    return () => { cancelled = true }
+  }, [selectedAssignment, isArchivedView, workspaceTab])
+
+  // grade_sheet_settings.is_locked is set both by the teacher's own manual toggle (Grading
+  // Settings) AND automatically by Finalize Grades — ComponentScoresPage/FinalGradeView/etc.
+  // already respect it independently via their own fetch inside GradebookPage, but Attendance
+  // never has, despite attendance directly feeding the grade computation those pages lock. This
+  // is deliberately NOT folded into workspaceReadOnly below — doing that would also hide Finalize
+  // Grades' own "Unfinalize" button (since finalizing is exactly what sets this flag), which
+  // would permanently strand a teacher who wants to undo their own finalize. Also re-checks on
+  // every tab switch — clicking Unfinalize on the Posting tab then switching to Attendance must
+  // see the fresh value, not whatever was true when the teacher first opened the class.
+  useEffect(() => {
+    if (!selectedOfferingId || isArchivedView) { setIsGradeSheetLocked(false); return }
+    let cancelled = false
+    fetchGradingSettings(selectedOfferingId)
+      .then(settings => { if (!cancelled) setIsGradeSheetLocked(!!settings?.is_locked) })
+      .catch(() => { if (!cancelled) setIsGradeSheetLocked(false) })
+    return () => { cancelled = true }
+  }, [selectedOfferingId, isArchivedView, workspaceTab])
+
+  const workspaceReadOnly  = isArchivedView || isTermLocked
+  const attendanceReadOnly = workspaceReadOnly || isGradeSheetLocked
+  // Lets Attendance show a specific reason instead of just going silently uneditable — checked
+  // in priority order, matching which flag actually wins when more than one happens to be true.
+  const attendanceReadOnlyReason = isArchivedView
+    ? 'archived'
+    : isTermLocked
+      ? 'term-locked'
+      : isGradeSheetLocked
+        ? 'grade-locked'
+        : null
 
   const sub  = selectedAssignment?.subjects ?? {}
   const prog = selectedAssignment?.programs ?? {}
@@ -381,6 +436,11 @@ export default function TeacherDesktopNavigator() {
               {isArchivedView && (
                 <span className={styles.classReadOnlyBadge}>Read-only</span>
               )}
+              {!isArchivedView && isTermLocked && (
+                <span className={styles.classReadOnlyBadge} title="An admin has locked this term — grading is closed until it's unlocked.">
+                  Term Locked
+                </span>
+              )}
             </div>
           </div>
 
@@ -413,19 +473,19 @@ export default function TeacherDesktopNavigator() {
         {zone === 'app' && appTab === 'profile'       && <ProfilePage />}
 
         {zone === 'workspace' && workspaceTab === 'roster' && (
-          <OfficialRosterPage selectedAssignment={selectedAssignment} classOfferingId={selectedOfferingId} selectedSection={selectedSection} readOnly={isArchivedView} />
+          <OfficialRosterPage selectedAssignment={selectedAssignment} classOfferingId={selectedOfferingId} selectedSection={selectedSection} readOnly={workspaceReadOnly} />
         )}
         {zone === 'workspace' && workspaceTab === 'attendance' && (
-          <AttendancePage classOfferingId={selectedOfferingId} readOnly={isArchivedView} />
+          <AttendancePage classOfferingId={selectedOfferingId} readOnly={attendanceReadOnly} readOnlyReason={attendanceReadOnlyReason} />
         )}
         {zone === 'workspace' && workspaceTab === 'gradebook' && (
-          <GradebookPage classOfferingId={selectedOfferingId} readOnly={isArchivedView} />
+          <GradebookPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} />
         )}
         {zone === 'workspace' && workspaceTab === 'posting' && (
-          <GradePostingPage classOfferingId={selectedOfferingId} readOnly={isArchivedView} />
+          <GradePostingPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} />
         )}
         {zone === 'workspace' && workspaceTab === 'submission' && (
-          <SubmissionCenterPage classOfferingId={selectedOfferingId} readOnly={isArchivedView} />
+          <SubmissionCenterPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} />
         )}
         {zone === 'workspace' && workspaceTab !== 'roster' && workspaceTab !== 'attendance' && workspaceTab !== 'gradebook' && workspaceTab !== 'posting' && workspaceTab !== 'submission' && (
           <WorkspacePlaceholder tab={workspaceTab} assignment={selectedAssignment} />

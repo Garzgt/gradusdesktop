@@ -177,7 +177,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [maxSaved, setMaxSaved]   = useState(false)
   const [maxSaving, setMaxSaving] = useState(false)
 
-  const [gridRef, compact] = useCompactGrid(1100)
+  const [gridRef, compact] = useCompactGrid(1130)
   const rowRefs    = useRef([])
   const filteredRef = useRef([])
   const autoSaveTimer          = useRef(null)
@@ -528,8 +528,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
             {/* ── Header ── */}
             <div className={styles.tableHead} style={{ gridTemplateColumns: gridCols }}>
               <span className={styles.colIdx}>#</span>
-              <span>Student No.</span>
-              {!compact && <span>Full Name</span>}
+              {!compact && <span>Student No.</span>}
+              <span>Full Name</span>
               {QUIZ_KEYS.map((_, i) => (
                 <span key={i} className={`${styles.centerHead} ${i === 0 ? styles.groupStart : ''}`}>
                   Q{i+1}
@@ -561,7 +561,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
 
             {/* ── Max Score Row ── */}
             <div className={styles.maxRow} style={{ gridTemplateColumns: gridCols }}>
-              {/* Label spans # + Student No [+ Full Name] columns */}
+              {/* Label spans # + Full Name [+ Student No.] columns */}
               <span className={styles.maxRowLabel} style={{ gridColumn: compact ? '1 / 3' : '1 / 4' }}>
                 {maxSaved && <span className={styles.maxSavedChip}>✓ Saved</span>}
               </span>
@@ -714,8 +714,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   <span className={styles.colIdx}>
                     <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>{i + 1}</span>
                   </span>
-                  <span className={styles.studentNo} title={compact ? fullName(s) : undefined}>{s.studentNumber}</span>
-                  {!compact && <span className={styles.studentName}>{fullName(s)}</span>}
+                  {!compact && <span className={styles.studentNo}>{s.studentNumber}</span>}
+                  <span className={styles.studentName} title={compact ? s.studentNumber : undefined}>{fullName(s)}</span>
 
                   {QUIZ_KEYS.map((k, qi) => <Fragment key={k}>{itemInput(k, qMaxes[qi], qi === 0)}</Fragment>)}
                   {ACT_KEYS.map((k,  ai) => <Fragment key={k}>{itemInput(k, aMaxes[ai], ai === 0)}</Fragment>)}

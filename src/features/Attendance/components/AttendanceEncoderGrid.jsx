@@ -34,7 +34,13 @@ function SkeletonRows({ count = 5 }) {
   ))
 }
 
-export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnly = false }) {
+const READ_ONLY_MESSAGES = {
+  archived:     'Archived class — read-only.',
+  'term-locked': 'This term has been locked by an admin — attendance can’t be edited until it’s unlocked.',
+  'grade-locked': 'Grades are locked for this class — go to Grading Settings (or Unfinalize) before editing attendance.',
+}
+
+export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnly = false, readOnlyReason = null }) {
   const [students, setStudents]           = useState([])
   const [attendanceMap, setAttendanceMap] = useState({})
   const [meetingDate, setMeetingDate]     = useState(TODAY)
@@ -401,6 +407,10 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
             <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
           )}
         </div>
+
+        {readOnly && readOnlyReason && (
+          <span className={styles.lockedBanner}>{READ_ONLY_MESSAGES[readOnlyReason] ?? 'Read-only.'}</span>
+        )}
 
         {error && <span className={styles.errorChip}>{error}</span>}
       </div>

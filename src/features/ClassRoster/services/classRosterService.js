@@ -372,6 +372,21 @@ export async function undoImportBatch(importBatchId) {
 }
 
 export async function hardDeleteRoster(classOfferingId) {
+  // Refuse outright if grades are currently finalized/locked for this class — clearing the
+  // roster out from under posted grades would strand academic_honors and audit history with no
+  // clean way to reconstruct them. The teacher must explicitly Unfinalize first (Finalize Grades
+  // tab / unpostGrades()), which already correctly revokes academic_honors and writes an audit
+  // log entry — reusing that path instead of duplicating its cleanup logic here.
+  const { data: settings, error: settingsCheckErr } = await supabase
+    .from('grade_sheet_settings')
+    .select('is_locked')
+    .eq('class_offering_id', classOfferingId)
+    .maybeSingle()
+  if (settingsCheckErr) throw settingsCheckErr
+  if (settings?.is_locked) {
+    throw new Error('Grades are finalized for this class. Unfinalize them first (Finalize Grades tab) before clearing the roster.')
+  }
+
   // Delete all related student data first, then the roster itself. Each failure is collected
   // (not swallowed) — a missing DELETE RLS policy on any of these tables must surface to the
   // teacher as a partial result, not report as a clean "permanently deleted" success while

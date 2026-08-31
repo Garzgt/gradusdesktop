@@ -13,6 +13,42 @@ export async function fetchActiveTerm() {
   })
 }
 
+// As of the 2026-08-31 Website refactor, "schedule published" is no longer academic_terms.
+// is_locked (that flag now means something else entirely — see fetchTermLockStatus below).
+// Publishing now inserts a row into schedule_publications instead, so this is the only correct
+// way to answer "is this term's schedule published" — mirrors the Website's own check exactly
+// (app/(super-admin)/super-admin/scheduling/publish/services/publishService.js).
+export async function fetchSchedulePublicationStatus(termId) {
+  if (!termId) return false
+  return readOrCache(`schedule_published_${termId}`, async () => {
+    const { data, error } = await supabase
+      .from('schedule_publications')
+      .select('id')
+      .eq('term_id', termId)
+      .eq('status', 'published')
+      .maybeSingle()
+    if (error) throw error
+    return !!data
+  })
+}
+
+// academic_terms.is_locked now means "grading is closed for teachers this term" — set only by
+// the super-admin's "Lock Term" control (Academic Terms page), independent of schedule
+// publication (see fetchSchedulePublicationStatus above, which used to share this same flag
+// before the 2026-08-31 refactor split the two concepts apart).
+export async function fetchTermLockStatus(termId) {
+  if (!termId) return false
+  return readOrCache(`term_locked_${termId}`, async () => {
+    const { data, error } = await supabase
+      .from('academic_terms')
+      .select('is_locked')
+      .eq('id', termId)
+      .maybeSingle()
+    if (error) throw error
+    return !!data?.is_locked
+  })
+}
+
 export async function fetchTeacherRecord(userId) {
   return readOrCache(`teacher_${userId}`, async () => {
     const { data, error } = await supabase

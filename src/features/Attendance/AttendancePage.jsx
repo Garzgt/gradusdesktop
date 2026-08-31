@@ -23,7 +23,7 @@ const SUB_TABS = [
   { key: 'final-summary',   label: 'Final Summary' },
 ]
 
-export default function AttendancePage({ classOfferingId, readOnly = false }) {
+export default function AttendancePage({ classOfferingId, readOnly = false, readOnlyReason = null }) {
   const { session } = useAuthSession()
   const userId = session?.user?.id
 
@@ -77,6 +77,7 @@ export default function AttendancePage({ classOfferingId, readOnly = false }) {
               classOfferingId={classOfferingId}
               userId={userId}
               readOnly={readOnly}
+              readOnlyReason={readOnlyReason}
             />
           )}
           {(subTab === 'midterm-summary' || subTab === 'final-summary') && (

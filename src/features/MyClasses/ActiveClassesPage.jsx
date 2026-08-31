@@ -4,6 +4,7 @@ import {
   fetchActiveTerm,
   fetchTeacherRecord,
   fetchActiveAssignments,
+  fetchSchedulePublicationStatus,
 } from './services/classesService'
 import {
   fetchTeacherScheduledSections,
@@ -48,6 +49,7 @@ export default function ActiveClassesPage({ onClassSelect }) {
   const userId = session?.user?.id
 
   const [term, setTerm]               = useState(null)
+  const [isPublished, setIsPublished] = useState(false)
   const [assignments, setAssignments] = useState([])
   const [loading, setLoading]         = useState(true)
   const [error, setError]             = useState(null)
@@ -69,6 +71,13 @@ export default function ActiveClassesPage({ onClassSelect }) {
         fetchTeacherRecord(userId),
       ])
       setTerm(activeTerm)
+      if (activeTerm) {
+        fetchSchedulePublicationStatus(activeTerm.id)
+          .then(setIsPublished)
+          .catch(() => setIsPublished(false))
+      } else {
+        setIsPublished(false)
+      }
       if (activeTerm && teacherRec) {
         const data = await fetchActiveAssignments(teacherRec.id, activeTerm.id)
         setAssignments(data)
@@ -82,11 +91,6 @@ export default function ActiveClassesPage({ onClassSelect }) {
   }, [userId])
 
   useEffect(() => { load() }, [load])
-
-  // The active term's is_locked flag IS the publish signal in this app — the super-admin
-  // publish action only flips that flag (see fetchTeacherScheduledSections for why
-  // schedule_entries.schedule_status can't be used instead). Sections stay hidden until then.
-  const isPublished = !!term?.is_locked
 
   // Pre-cache scheduled sections for every assignment so they load offline
   useEffect(() => {
