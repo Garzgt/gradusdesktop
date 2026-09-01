@@ -57,6 +57,26 @@ function computeFinalGrade(midRow, finRow, gradeIncentive = 0) {
   }
 }
 
+function buildGradeRows(students, midMap, finMap, gradeIncentiveMap) {
+  return students.map(s => {
+    const gradeIncentive = gradeIncentiveMap[s.studentId] ?? 0
+    const g = computeFinalGrade(midMap[s.studentId], finMap[s.studentId], gradeIncentive)
+    return {
+      studentId:               s.studentId,
+      midtermGrade:            g.midGrade,
+      finalTermGrade:          g.finGrade,
+      midtermIncentivePoints:  g.midIncentive ?? 0,
+      finalIncentivePoints:    g.finIncentive ?? 0,
+      incentivePoints:         gradeIncentive,
+      finalPoints:             g.finalPoints,
+      equivalentGrade:         g.equivalent,
+      remarks:                 g.remarks,
+      midLabel:                g.midLabel ?? midMap[s.studentId]?.term_grade_label ?? null,
+      finLabel:                g.finLabel ?? finMap[s.studentId]?.term_grade_label ?? null,
+    }
+  })
+}
+
 function formatDateTime(d) {
   if (!d) return ''
   return new Date(d).toLocaleString('en-PH', {
@@ -139,24 +159,8 @@ export default function GradePostingPage({ classOfferingId, readOnly = false }) 
     return () => { cancelled = true }
   }, [classOfferingId, dataKey])
 
-  // Build rows for posting
-  const gradeRowsForPosting = students.map(s => {
-    const gradeIncentive = gradeIncentiveMap[s.studentId] ?? 0
-    const g = computeFinalGrade(midMap[s.studentId], finMap[s.studentId], gradeIncentive)
-    return {
-      studentId:               s.studentId,
-      midtermGrade:            g.midGrade,
-      finalTermGrade:          g.finGrade,
-      midtermIncentivePoints:  g.midIncentive ?? 0,
-      finalIncentivePoints:    g.finIncentive ?? 0,
-      incentivePoints:         gradeIncentive,
-      finalPoints:             g.finalPoints,
-      equivalentGrade:         g.equivalent,
-      remarks:                 g.remarks,
-      midLabel:                g.midLabel ?? midMap[s.studentId]?.term_grade_label ?? null,
-      finLabel:                g.finLabel ?? finMap[s.studentId]?.term_grade_label ?? null,
-    }
-  })
+  // Build rows for posting (render-time view — handlePost re-derives its own fresh copy below)
+  const gradeRowsForPosting = buildGradeRows(students, midMap, finMap, gradeIncentiveMap)
 
   const incCount = gradeRowsForPosting.filter(r => r.remarks === 'INC').length
 
@@ -164,7 +168,17 @@ export default function GradePostingPage({ classOfferingId, readOnly = false }) 
     if (!classOfferingId || !userId || readOnly) return
     setPosting(true)
     try {
-      await postGrades(classOfferingId, userId, gradeRowsForPosting)
+      // A Grade Incentive edit (Final Grade tab) or a score edit (Scores tab) saves via a network
+      // call that isn't awaited before the teacher can switch tabs — re-fetching fresh right here,
+      // instead of trusting this page's mount-time state, closes that staleness window rather than
+      // risking posting a grade built from a value that hadn't landed in the DB yet.
+      const fresh = await fetchGradePostingData(classOfferingId)
+      const freshMid = {}; fresh.midterm.forEach(r => { freshMid[r.student_id] = r })
+      const freshFin = {}; fresh.final.forEach(r => { freshFin[r.student_id] = r })
+      const freshInc = {}; fresh.grades.forEach(g => { freshInc[g.student_id] = Number(g.incentive_points) || 0 })
+      const freshRows = buildGradeRows(fresh.students, freshMid, freshFin, freshInc)
+
+      await postGrades(classOfferingId, userId, freshRows)
       setShowConfirm(false)
       setDataKey(k => k + 1)
     } catch (e) {

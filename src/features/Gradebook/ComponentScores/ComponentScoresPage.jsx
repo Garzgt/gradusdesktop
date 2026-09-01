@@ -181,6 +181,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const rowRefs    = useRef([])
   const filteredRef = useRef([])
   const autoSaveTimer          = useRef(null)
+  const maxSaveInFlight        = useRef(null)
   const latestScoreMap         = useRef({})
   const latestStudents         = useRef([])
   const latestAttPcts          = useRef({})
@@ -336,16 +337,24 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   async function handleMaxSave() {
     if (maxSaving || !classOfferingId || readOnly || settings?.isLocked) return
     setMaxSaving(true)
-    try {
-      await savePeriodSettings(classOfferingId, period, localMaxes)
-      setMaxSaved(true)
-      setTimeout(() => setMaxSaved(false), 2000)
-      onMaxesSaved?.()
-    } catch (e) {
-      setError(`Max save failed: ${e.message}`)
-    } finally {
-      setMaxSaving(false)
-    }
+    // Tracked in a ref (not just the `maxSaving` state) so handleNotifyScores can await this
+    // exact in-flight write — state updates aren't visible synchronously to a click that lands
+    // right after this blur fires.
+    const task = (async () => {
+      try {
+        await savePeriodSettings(classOfferingId, period, localMaxes)
+        setMaxSaved(true)
+        setTimeout(() => setMaxSaved(false), 2000)
+        onMaxesSaved?.()
+      } catch (e) {
+        setError(`Max save failed: ${e.message}`)
+      } finally {
+        setMaxSaving(false)
+        maxSaveInFlight.current = null
+      }
+    })()
+    maxSaveInFlight.current = task
+    await task
   }
 
   async function handleNotifyScores() {
@@ -353,6 +362,18 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     setNotifying(true)
     setError(null)
     try {
+      // A just-changed max score saves on blur (handleMaxSave) — if that write is still in flight,
+      // notifyScoresForPeriod's fresh read of period settings can land first and see the old max
+      // (0/unset), which skips the item's candidate entirely rather than just showing a stale value.
+      if (maxSaveInFlight.current) await maxSaveInFlight.current
+      // A score edit's autosave is debounced (see blurScore/autoSaveTimer) — if the teacher clicks
+      // Notify right after typing, the timer may not have fired yet, so grade_components in the DB
+      // still holds the old value and the diff below would wrongly see "no changes." Flush it first.
+      if (autoSaveTimer.current) {
+        clearTimeout(autoSaveTimer.current)
+        autoSaveTimer.current = null
+        await doAutoSave()
+      }
       const result = await notifyScoresForPeriod(classOfferingId, period, getCurrentUserId())
       setNotifyConfirm(false)
       if (result?.queued) {

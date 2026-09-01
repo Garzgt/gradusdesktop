@@ -5,6 +5,7 @@ import {
   fetchTeacherRecord,
   fetchActiveAssignments,
   fetchSchedulePublicationStatus,
+  formatUnits,
 } from './services/classesService'
 import {
   fetchTeacherScheduledSections,
@@ -240,8 +241,8 @@ export default function ActiveClassesPage({ onClassSelect }) {
                         <span className={styles.metaText}>{[yr, sem].filter(Boolean).join(' · ')}</span>
                       </span>
                       <span className={styles.colUnits}>
-                        {sub.credit_units != null
-                          ? <span className={styles.unitsBadge}>{sub.credit_units} units</span>
+                        {formatUnits(sub) != null
+                          ? <span className={styles.unitsBadge}>{formatUnits(sub)} units</span>
                           : '—'
                         }
                       </span>

@@ -64,6 +64,16 @@ export default function GradebookPage({ classOfferingId, readOnly = false }) {
     return () => { cancelled = true }
   }, [classOfferingId, settingsKey])
 
+  // Weights must sum to 100 before any grade can mean anything — entering scores against an
+  // unconfigured (or partially configured) weight split would just get silently discarded the
+  // moment the teacher finishes Settings, so block entry until then. Settings itself stays
+  // editable regardless — it's the only way out of this state.
+  const isConfigured = !!settings && Math.round(
+    settings.weightAttendance + settings.weightQuizzes + settings.weightActivities +
+    settings.weightRecitation + settings.weightLaboratory + settings.weightMajorExam
+  ) === 100
+  const gradingReadOnly = readOnly || !isConfigured
+
   if (!classOfferingId) {
     return (
       <div className={styles.page}>
@@ -103,6 +113,13 @@ export default function GradebookPage({ classOfferingId, readOnly = false }) {
           ))}
         </div>
 
+        {/* ── Not-configured banner ── */}
+        {subTab !== 'settings' && settings && !isConfigured && (
+          <div className={styles.notConfiguredBanner}>
+            Grading weights don't total 100% yet — go to Settings and finish configuring them before entering attendance or grades here.
+          </div>
+        )}
+
         {/* ── Card body ── */}
         <div className={styles.cardBody}>
           {subTab === 'settings' && (
@@ -119,7 +136,7 @@ export default function GradebookPage({ classOfferingId, readOnly = false }) {
               classOfferingId={classOfferingId}
               settings={settings}
               onMaxesSaved={() => setSettingsKey(k => k + 1)}
-              readOnly={readOnly}
+              readOnly={gradingReadOnly}
             />
           )}
           {subTab === 'midterm' && (
@@ -140,14 +157,14 @@ export default function GradebookPage({ classOfferingId, readOnly = false }) {
             <FinalGradeViewPage
               key={classOfferingId}
               classOfferingId={classOfferingId}
-              readOnly={readOnly}
+              readOnly={gradingReadOnly}
             />
           )}
           {subTab === 'sog' && (
             <SogPage
               key={classOfferingId}
               classOfferingId={classOfferingId}
-              readOnly={readOnly}
+              readOnly={gradingReadOnly}
             />
           )}
         </div>

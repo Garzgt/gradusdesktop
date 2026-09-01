@@ -5,6 +5,7 @@ import {
   fetchArchivedTerms,
   fetchActiveAssignments,
   fetchArchivedOfferingSections,
+  formatUnits,
 } from './services/classesService'
 import styles from './ArchivedClassesPage.module.css'
 
@@ -241,8 +242,8 @@ export default function ArchivedClassesPage({ onClassSelect }) {
                         <span className={styles.metaText}>{[yr, sem].filter(Boolean).join(' · ')}</span>
                       </span>
                       <span className={styles.colUnits}>
-                        {sub.credit_units != null
-                          ? <span className={styles.unitsBadge}>{sub.credit_units} units</span>
+                        {formatUnits(sub) != null
+                          ? <span className={styles.unitsBadge}>{formatUnits(sub)} units</span>
                           : '—'
                         }
                       </span>

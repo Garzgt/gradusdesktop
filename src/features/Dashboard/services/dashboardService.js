@@ -1,6 +1,6 @@
 import { supabase } from '@/config/supabase'
 import { readOrCache } from '@/services/readOrCache'
-import { fetchActiveAssignments } from '@/features/MyClasses/services/classesService'
+import { fetchActiveAssignments, formatUnits } from '@/features/MyClasses/services/classesService'
 
 export async function fetchActiveTerm() {
   return readOrCache('active_term', async () => {
@@ -110,7 +110,7 @@ export async function fetchDashboardClasses(teacherId, termId) {
         id:                    a.id,
         subjectCode:           a.subjects?.subject_code ?? '—',
         subjectTitle:          a.subjects?.title ?? '',
-        creditUnits:           a.subjects?.credit_units ?? null,
+        creditUnits:           formatUnits(a.subjects),
         sectionCount:          s.sectionCount,
         scheduledSectionCount: scheduledBySubject.get(a.subject_id)?.size ?? 0,
         studentCount:          s.studentCount,

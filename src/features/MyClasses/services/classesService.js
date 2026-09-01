@@ -1,6 +1,17 @@
 import { supabase } from '@/config/supabase'
 import { readOrCache } from '@/services/readOrCache'
 
+// Lec-lab subjects (lab_units > 0) show as "2(1)" per PSU curriculum convention (2 lec + 1 lab),
+// not the flattened credit_units total (3) — lecture-only subjects just show the plain number.
+export function formatUnits(subject) {
+  if (!subject) return null
+  const lec = Number(subject.lec_units) || 0
+  const lab = Number(subject.lab_units) || 0
+  if (lab > 0) return `${lec}(${lab})`
+  if (subject.credit_units != null) return String(subject.credit_units)
+  return null
+}
+
 export async function fetchActiveTerm() {
   return readOrCache('active_term', async () => {
     const { data, error } = await supabase
@@ -91,7 +102,7 @@ export async function fetchActiveAssignments(teacherId, termId) {
         subject_id,
         program_id,
         term_id,
-        subjects ( subject_code, title, credit_units, year_level, semester ),
+        subjects ( subject_code, title, credit_units, lec_units, lab_units, year_level, semester ),
         programs ( code, name )
       `)
       .eq('teacher_id', teacherId)

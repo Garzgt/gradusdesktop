@@ -38,6 +38,7 @@ const READ_ONLY_MESSAGES = {
   archived:     'Archived class — read-only.',
   'term-locked': 'This term has been locked by an admin — attendance can’t be edited until it’s unlocked.',
   'grade-locked': 'Grades are locked for this class — go to Grading Settings (or Unfinalize) before editing attendance.',
+  'not-configured': 'Grading weights don’t total 100% yet — go to Gradebook → Settings and finish configuring them before taking attendance.',
 }
 
 export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnly = false, readOnlyReason = null }) {
@@ -177,7 +178,11 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     const sts = latestStudents.current
     const map = latestAttendanceMap.current
     const mn  = latestMeetingNumber.current
-    if (sts.length === 0 || mn === null || !classOfferingId) return
+    console.log('[DEBUG doAutoSave] meetingDate:', meetingDate, 'meetingNumber:', mn, 'students:', sts.length, 'attendanceMap:', map)
+    if (sts.length === 0 || mn === null || !classOfferingId) {
+      console.log('[DEBUG doAutoSave] EARLY RETURN — nothing saved')
+      return
+    }
     setAutoSaving(true)
     setError(null)
     try {
@@ -186,6 +191,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
         attendanceValue: map[s.studentId] ?? ATT_VALUES.P,
       }))
       await saveAttendanceForMeeting({ classOfferingId, meetingDate, period, meetingNumber: mn, entries, createdBy: userId })
+      console.log('[DEBUG doAutoSave] saved entries for meetingDate:', meetingDate)
       setSaved(true)
       setDatesRefreshKey(k => k + 1)
       setTimeout(() => setSaved(false), 2500)
@@ -263,6 +269,16 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     setFinalizing(true)
     setError(null)
     try {
+      // Always save the current on-screen state before finalizing — not only when a debounced
+      // save (setStudentValue/autoSaveTimer) happens to be pending. A brand-new meeting where
+      // every student is left at the default "P" (nothing ever clicked) never schedules that
+      // timer at all, so there'd be nothing yet in the DB for finalizeAttendanceMeeting to diff
+      // against, and it would wrongly report "no changes" even though nothing was ever saved.
+      if (autoSaveTimer.current) {
+        clearTimeout(autoSaveTimer.current)
+        autoSaveTimer.current = null
+      }
+      await doAutoSave()
       const result = await finalizeAttendanceMeeting({ classOfferingId, meetingDate, period, userId })
       setFinalizeConfirm(false)
       if (result?.queued) {

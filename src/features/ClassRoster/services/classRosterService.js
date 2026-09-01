@@ -2,6 +2,7 @@ import { supabase } from '@/config/supabase'
 import { readOrCache } from '@/services/readOrCache'
 import { writeOrQueue } from '@/services/offlineQueue'
 import { QUEUE_OP } from '@/constants/syncStatus'
+import { notifyStudents } from '@/services/notificationService'
 
 // Best-effort patch of every cached roster array (keyed by class_offering_id list) so an
 // offline remove/restore/edit is reflected immediately if the page reloads before the queue
@@ -193,15 +194,22 @@ export async function importClasslist({ classOfferingId, students, teacherUserId
   for (const e of (existing ?? [])) enrolledMap[e.student_id] = e
 
   // ── 3. Categorize ─────────────────────────────────────────
-  const toInsert     = []
-  const toReactivate = []
-  let   skipped      = 0
+  const toInsert         = []
+  const toReactivate     = []
+  const newlyEnrolledIds = [] // student_id, for the "you're enrolled" notification below
+  let   skipped          = 0
 
   for (const sid of studentIds) {
     const e = enrolledMap[sid]
-    if (!e)           toInsert.push({ class_offering_id: classOfferingId, student_id: sid, source: 'classlist_import', import_batch_id: batchId })
-    else if (!e.is_active) toReactivate.push(e.id)
-    else              skipped++
+    if (!e) {
+      toInsert.push({ class_offering_id: classOfferingId, student_id: sid, source: 'classlist_import', import_batch_id: batchId })
+      newlyEnrolledIds.push(sid)
+    } else if (!e.is_active) {
+      toReactivate.push(e.id)
+      newlyEnrolledIds.push(sid)
+    } else {
+      skipped++
+    }
   }
 
   // ── 4. Bulk insert new enrollments ────────────────────────
@@ -221,7 +229,30 @@ export async function importClasslist({ classOfferingId, students, teacherUserId
 
   const added = toInsert.length + toReactivate.length
 
-  // ── 6. Log import ─────────────────────────────────────────
+  // ── 6. Notify newly enrolled students ─────────────────────
+  // Re-importing an already-enrolled student does NOT re-notify them (they're in `skipped`,
+  // not `newlyEnrolledIds`) — only a genuinely new or reactivated enrollment does. notifyStudents
+  // already silently skips any student with no linked Mobile account yet.
+  if (newlyEnrolledIds.length > 0) {
+    try {
+      const { data: cls } = await supabase
+        .from('class_offerings')
+        .select('subjects(subject_code, title), sections(section_code)')
+        .eq('id', classOfferingId)
+        .maybeSingle()
+      const sub = cls?.subjects
+      const sec = cls?.sections
+      const classLabel = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'a class'
+      await notifyStudents(newlyEnrolledIds, {
+        notificationType: 'general',
+        title: 'Enrolled in a New Class',
+        message: `You have been officially enrolled in ${classLabel}.`,
+        metadata: { class_offering_id: classOfferingId },
+      })
+    } catch (_) { /* non-fatal, matches the classlist_import_logs try/catch right below it */ }
+  }
+
+  // ── 7. Log import ─────────────────────────────────────────
   try {
     await supabase.from('classlist_import_logs').insert({
       class_offering_id:   classOfferingId,
@@ -335,6 +366,7 @@ export async function enrollStudent({ classOfferingId, studentId }) {
     .eq('student_id', studentId)
     .maybeSingle()
 
+  let reactivated
   if (existing) {
     if (existing.is_active) throw new Error('Student is already enrolled in this class.')
     const { error } = await supabase
@@ -342,14 +374,37 @@ export async function enrollStudent({ classOfferingId, studentId }) {
       .update({ is_active: true, removed_at: null, remove_reason: null })
       .eq('id', existing.id)
     if (error) throw error
-    return { reactivated: true }
+    reactivated = true
+  } else {
+    const { error } = await supabase
+      .from('class_students')
+      .insert({ class_offering_id: classOfferingId, student_id: studentId, source: 'manual_add' })
+    if (error) throw error
+    reactivated = false
   }
 
-  const { error } = await supabase
-    .from('class_students')
-    .insert({ class_offering_id: classOfferingId, student_id: studentId, source: 'manual_add' })
-  if (error) throw error
-  return { reactivated: false }
+  // Same "you're officially enrolled" notification as classlist import (importClasslist) — covers
+  // both "Add Student" paths since createAndEnrollStudent calls through here too. notifyStudents
+  // already silently skips this if the student has no linked Mobile account yet (always true for
+  // a brand-new record createAndEnrollStudent just created).
+  try {
+    const { data: cls } = await supabase
+      .from('class_offerings')
+      .select('subjects(subject_code, title), sections(section_code)')
+      .eq('id', classOfferingId)
+      .maybeSingle()
+    const sub = cls?.subjects
+    const sec = cls?.sections
+    const classLabel = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'a class'
+    await notifyStudents([studentId], {
+      notificationType: 'general',
+      title: 'Enrolled in a New Class',
+      message: `You have been officially enrolled in ${classLabel}.`,
+      metadata: { class_offering_id: classOfferingId },
+    })
+  } catch (_) { /* non-fatal */ }
+
+  return { reactivated }
 }
 
 export async function fetchImportHistory(classOfferingId) {
@@ -401,6 +456,12 @@ export async function hardDeleteRoster(classOfferingId) {
     'grade_period_settings',
     'grades',
     'classlist_import_logs',
+    // Without these two, a stale notification log survives a hard clear — if this offering is
+    // later re-imported and re-graded/re-attended, the notify diff (buildScoreNotificationPlan /
+    // buildAttendanceNotificationPlan / buildFinalGradeNotificationPlan) could wrongly compare
+    // fresh values against leftover pre-clear ones instead of treating them as genuinely new.
+    'grade_finalize_notifications',
+    'attendance_meeting_notifications',
   ]
 
   const warnings = []

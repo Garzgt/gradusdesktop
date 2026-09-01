@@ -38,7 +38,9 @@ export function buildPeriodItemCandidates(period, periodLabel, comp, maxes, isLa
   const items = []
   QUIZ_KEYS.forEach((key, i) => {
     if (maxes.q[i] <= 0) return
-    const value = fmtScore(comp[`${key}_score`])
+    const raw = comp[`${key}_score`]
+    if (raw === null || raw === undefined) return
+    const value = fmtScore(raw)
     items.push({
       key: `${period}_${key}`, value,
       title: `New Score: Quiz ${i + 1}`,
@@ -47,22 +49,20 @@ export function buildPeriodItemCandidates(period, periodLabel, comp, maxes, isLa
   })
   ACT_KEYS.forEach((key, i) => {
     if (maxes.a[i] <= 0) return
-    const value = fmtScore(comp[`${key}_score`])
+    const raw = comp[`${key}_score`]
+    if (raw === null || raw === undefined) return
+    const value = fmtScore(raw)
     items.push({
       key: `${period}_${key}`, value,
       title: `New Score: Activity ${i + 1}`,
       message: `Your Activity ${i + 1} score for ${classLabel} (${periodLabel}) is ${value}/${maxes.a[i]}.`,
     })
   })
-  if (comp.attendance_computed !== null && comp.attendance_computed !== undefined) {
-    const value = fmtScore(comp.attendance_computed)
-    items.push({
-      key: `${period}_attendance`, value,
-      title: 'Attendance Grade Updated',
-      message: `Your attendance grade for ${classLabel} (${periodLabel}) is ${value}%.`,
-    })
-  }
-  {
+  // Attendance is intentionally NOT included here — it already has its own dedicated notifier
+  // (notifyAttendanceMarked / attendance_meeting_notifications, triggered from the Attendance tab
+  // itself when P/L/A status changes). Including it here would double-notify students every time
+  // the teacher clicks Notify Students on the Scores tab, even with no attendance change at all.
+  if (comp.recitation_raw !== null && comp.recitation_raw !== undefined) {
     const value = fmtScore(comp.recitation_raw)
     items.push({
       key: `${period}_recitation`, value,
@@ -70,7 +70,7 @@ export function buildPeriodItemCandidates(period, periodLabel, comp, maxes, isLa
       message: `Your Recitation score for ${classLabel} (${periodLabel}) is ${value}/${maxes.recitation}.`,
     })
   }
-  if (isLab) {
+  if (isLab && comp.laboratory_raw !== null && comp.laboratory_raw !== undefined) {
     const value = fmtScore(comp.laboratory_raw)
     items.push({
       key: `${period}_lab`, value,
@@ -78,7 +78,7 @@ export function buildPeriodItemCandidates(period, periodLabel, comp, maxes, isLa
       message: `Your Laboratory score for ${classLabel} (${periodLabel}) is ${value}/${maxes.lab}.`,
     })
   }
-  {
+  if (comp.major_exam_raw !== null && comp.major_exam_raw !== undefined) {
     const value = fmtScore(comp.major_exam_raw)
     items.push({
       key: `${period}_exam`, value,
@@ -86,7 +86,7 @@ export function buildPeriodItemCandidates(period, periodLabel, comp, maxes, isLa
       message: `Your Exam score for ${classLabel} (${periodLabel}) is ${value}/${maxes.exam}.`,
     })
   }
-  {
+  if (comp.term_grade_numeric !== null && comp.term_grade_numeric !== undefined) {
     const labelSuffix = comp.term_grade_label && comp.term_grade_label !== 'NORMAL' ? ` (${comp.term_grade_label})` : ''
     const value = `${fmtScore(comp.term_grade_numeric)}${labelSuffix}`
     items.push({

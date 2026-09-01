@@ -354,6 +354,19 @@ export async function deleteAttendanceForMeeting(classOfferingId, meetingDate, p
         .eq('meeting_date', meetingDate)
         .eq('period', period)
       if (error) throw error
+
+      // Also clear this meeting's notification log — otherwise recreating a meeting on the same
+      // date still diffs against the stale pre-delete values and wrongly reports "no changes,"
+      // even though the underlying attendance was wiped and re-entered from scratch.
+      const { data: deletedLog, error: logErr } = await supabase
+        .from('attendance_meeting_notifications')
+        .delete()
+        .eq('class_offering_id', classOfferingId)
+        .eq('meeting_date', meetingDate)
+        .eq('period', period)
+        .select('id')
+      console.log('[DEBUG deleteAttendanceForMeeting] notification log rows actually deleted:', deletedLog?.length ?? 0, logErr ? `ERROR: ${logErr.message}` : '')
+      if (logErr) console.warn('[deleteAttendanceForMeeting] failed to clear notification log (non-fatal):', logErr.message)
     }
   )
 
@@ -376,6 +389,7 @@ async function buildAttendanceNotificationPlan(classOfferingId, meetingDate, per
     .eq('meeting_date', meetingDate)
     .eq('period', period)
   if (error) throw error
+  console.log('[DEBUG buildAttendanceNotificationPlan] meetingDate:', meetingDate, 'period:', period, 'entries:', entries)
 
   const { data: existingLog } = await supabase
     .from('attendance_meeting_notifications')
@@ -383,6 +397,7 @@ async function buildAttendanceNotificationPlan(classOfferingId, meetingDate, per
     .eq('class_offering_id', classOfferingId)
     .eq('meeting_date', meetingDate)
     .eq('period', period)
+  console.log('[DEBUG buildAttendanceNotificationPlan] existingLog:', existingLog)
   const loggedMap = {}
   for (const row of existingLog ?? []) loggedMap[row.student_id] = Number(row.notified_value)
 
@@ -393,6 +408,7 @@ async function buildAttendanceNotificationPlan(classOfferingId, meetingDate, per
   for (const e of entries ?? []) {
     const prev = loggedMap[e.student_id]
     const changed = prev === undefined || prev !== Number(e.attendance_value)
+    console.log('[DEBUG buildAttendanceNotificationPlan]', e.student_id, 'current:', e.attendance_value, 'prevLogged:', prev, 'changed:', changed)
     if (changed && e.attendance_value === 0) absentIds.push(e.student_id)
     if (changed && e.attendance_value === 5) lateIds.push(e.student_id)
     if (changed && e.attendance_value === 10) presentIds.push(e.student_id)
@@ -404,6 +420,7 @@ async function buildAttendanceNotificationPlan(classOfferingId, meetingDate, per
       notified_value:    e.attendance_value,
     })
   }
+  console.log('[DEBUG buildAttendanceNotificationPlan] RESULT absentIds:', absentIds, 'lateIds:', lateIds, 'presentIds:', presentIds)
   return { absentIds, lateIds, presentIds, logUpserts }
 }
 

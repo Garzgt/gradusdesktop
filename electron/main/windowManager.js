@@ -33,6 +33,13 @@ export function createMainWindow() {
   applyPermissionPolicy(mainWindow)
   applyExternalLinkGuard(mainWindow)
 
+  // TEMP DEBUG: forward renderer console.log output into this process's stdout so it shows up
+  // in the `npm run dev` terminal instead of only the in-app DevTools console. Remove once the
+  // attendance-notify bug hunt is done.
+  mainWindow.webContents.on('console-message', (_event, _level, message) => {
+    console.log('[renderer]', message)
+  })
+
   mainWindow.once('ready-to-show', () => mainWindow.show())
 
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {

@@ -266,6 +266,7 @@ export default function TeacherDesktopNavigator() {
   const [isArchivedView, setIsArchivedView] = useState(false)
   const [isTermLocked, setIsTermLocked] = useState(false)
   const [isGradeSheetLocked, setIsGradeSheetLocked] = useState(false)
+  const [isSettingsConfigured, setIsSettingsConfigured] = useState(true)
   const [showLogout, setShowLogout]   = useState(false)
 
   function enterWorkspace(assignment, offeringId, section, archived = false) {
@@ -275,6 +276,7 @@ export default function TeacherDesktopNavigator() {
     setIsArchivedView(archived)
     setIsTermLocked(false)
     setIsGradeSheetLocked(false)
+    setIsSettingsConfigured(true)
     setWorkspaceTab('roster')
     setZone('workspace')
   }
@@ -287,6 +289,7 @@ export default function TeacherDesktopNavigator() {
     setIsArchivedView(false)
     setIsTermLocked(false)
     setIsGradeSheetLocked(false)
+    setIsSettingsConfigured(true)
   }
 
   // Single point of truth for the whole workspace: an admin locking the class's academic term
@@ -315,17 +318,28 @@ export default function TeacherDesktopNavigator() {
   // would permanently strand a teacher who wants to undo their own finalize. Also re-checks on
   // every tab switch — clicking Unfinalize on the Posting tab then switching to Attendance must
   // see the fresh value, not whatever was true when the teacher first opened the class.
+  // Also checks whether the grading weights actually total 100% — attendance feeds directly into
+  // the grade computation those weights drive, so entering it against an unconfigured (or
+  // partially configured) split is just as meaningless as entering scores would be. Reuses this
+  // same fetch (rather than a second one) since GradebookPage independently does its own for the
+  // Scores/Final Grade/SOG side of the same check.
   useEffect(() => {
-    if (!selectedOfferingId || isArchivedView) { setIsGradeSheetLocked(false); return }
+    if (!selectedOfferingId || isArchivedView) { setIsGradeSheetLocked(false); setIsSettingsConfigured(true); return }
     let cancelled = false
     fetchGradingSettings(selectedOfferingId)
-      .then(settings => { if (!cancelled) setIsGradeSheetLocked(!!settings?.is_locked) })
-      .catch(() => { if (!cancelled) setIsGradeSheetLocked(false) })
+      .then(settings => {
+        if (cancelled) return
+        setIsGradeSheetLocked(!!settings?.is_locked)
+        const total = ['weight_attendance', 'weight_quizzes', 'weight_activities', 'weight_recitation', 'weight_laboratory', 'weight_major_exam']
+          .reduce((sum, key) => sum + (Number(settings?.[key]) || 0), 0)
+        setIsSettingsConfigured(Math.round(total) === 100)
+      })
+      .catch(() => { if (!cancelled) { setIsGradeSheetLocked(false); setIsSettingsConfigured(true) } })
     return () => { cancelled = true }
   }, [selectedOfferingId, isArchivedView, workspaceTab])
 
   const workspaceReadOnly  = isArchivedView || isTermLocked
-  const attendanceReadOnly = workspaceReadOnly || isGradeSheetLocked
+  const attendanceReadOnly = workspaceReadOnly || isGradeSheetLocked || !isSettingsConfigured
   // Lets Attendance show a specific reason instead of just going silently uneditable — checked
   // in priority order, matching which flag actually wins when more than one happens to be true.
   const attendanceReadOnlyReason = isArchivedView
@@ -334,7 +348,9 @@ export default function TeacherDesktopNavigator() {
       ? 'term-locked'
       : isGradeSheetLocked
         ? 'grade-locked'
-        : null
+        : !isSettingsConfigured
+          ? 'not-configured'
+          : null
 
   const sub  = selectedAssignment?.subjects ?? {}
   const prog = selectedAssignment?.programs ?? {}
