@@ -228,21 +228,73 @@
 .deleteBtn:hover:not(:disabled) { border-color: #6b7280; color: #374151; background: #f3f4f6; }
 .deleteBtn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-.markAllBtn {
+.selectStudentsBtn {
   padding: 5px 13px;
-  border: 1px solid #15803d;
+  border: 1px solid #d1d5db;
   border-radius: 6px;
-  background: #dcfce7;
+  background: #ffffff;
   font-size: 0.73rem;
   font-weight: 600;
   font-family: inherit;
-  color: #15803d;
+  color: #6b7280;
   cursor: pointer;
   transition: border-color 0.13s, color 0.13s, background 0.13s;
   flex-shrink: 0;
 }
-.markAllBtn:hover:not(:disabled) { background: #bbf7d0; }
-.markAllBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.selectStudentsBtn:hover:not(:disabled) { border-color: #6b7280; color: #374151; background: #f3f4f6; }
+.selectStudentsBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.selectAllChip {
+  padding: 5px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #374151;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.selectAllChip:hover { border-color: #9ca3af; background: #f9fafb; }
+
+.selectedCount {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #6b7280;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bulkBtnGroup {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.bulkBtnP, .bulkBtnA, .bulkBtnL {
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.bulkBtnP:disabled, .bulkBtnA:disabled, .bulkBtnL:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.bulkBtnP { border: 1px solid #15803d; background: #dcfce7; color: #15803d; }
+.bulkBtnP:hover:not(:disabled) { background: #bbf7d0; }
+.bulkBtnA { border: 1px solid #b91c1c; background: #fee2e2; color: #b91c1c; }
+.bulkBtnA:hover:not(:disabled) { background: #fecaca; }
+.bulkBtnL { border: 1px solid #d97706; background: #fef3c7; color: #d97706; }
+.bulkBtnL:hover:not(:disabled) { background: #fde68a; }
+
+.rowCheckbox {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: #1e3a8a;
+}
 
 /* ── Finalize attendance button ─────────────────────────────── */
 .meetingActionsGroup {
@@ -492,6 +544,8 @@
   text-transform: none !important;
   font-weight: 500 !important;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── Row ────────────────────────────────────────────────────── */

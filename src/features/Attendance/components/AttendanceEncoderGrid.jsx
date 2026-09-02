@@ -57,7 +57,9 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deleting, setDeleting]           = useState(false)
   const [newConfirm, setNewConfirm]       = useState(false)
-  const [markAllConfirm, setMarkAllConfirm] = useState(false)
+  const [selectMode, setSelectMode]       = useState(false)
+  const [checkedIds, setCheckedIds]       = useState(() => new Set())
+  const [bulkAction, setBulkAction]       = useState(null)
 
   const gridRef = useRef(null)
   const rowRefs = useRef([])
@@ -145,11 +147,14 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
   useEffect(() => { latestMeetingNumber.current = meetingNumber }, [meetingNumber])
   useEffect(() => { savedDatesRef.current = savedDates }, [savedDates])
 
-  // Clear pending confirms when date or period changes
+  // Clear pending confirms and any bulk selection when date or period changes — a selection made
+  // on one meeting shouldn't silently carry over and get applied to a different one.
   useEffect(() => {
     setDeleteConfirm(false)
     setNewConfirm(false)
-    setMarkAllConfirm(false)
+    setSelectMode(false)
+    setCheckedIds(new Set())
+    setBulkAction(null)
   }, [meetingDate, period])
 
   // Scroll selected row into view when idx changes via keyboard
@@ -230,16 +235,6 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     }
   }
 
-  // Marks every enrolled student Present in one go — goes through the exact same per-student
-  // confirmStudent path each individual P/A/L press uses, so a student already marked Present
-  // correctly gets no duplicate notification (see markStudentAttendanceOnline's changed check);
-  // only students who were unmarked or marked something else actually get notified.
-  function handleMarkAllPresent() {
-    if (readOnly) return
-    for (const s of students) confirmStudent(s.studentId, ATT_VALUES.P)
-    setMarkAllConfirm(false)
-  }
-
   // "+ New" just points the encoder at today's date — it no longer writes anything to the
   // database itself. The entry-loading effect above naturally shows an empty (all-unmarked)
   // meeting for a date with no saved rows yet, and a provisional meeting number derived purely
@@ -273,6 +268,38 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     return true
   })
   filteredStudentsRef.current = filteredStudents
+
+  function toggleChecked(studentId) {
+    setCheckedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(studentId)) next.delete(studentId)
+      else next.add(studentId)
+      return next
+    })
+  }
+
+  const allFilteredChecked = filteredStudents.length > 0 && filteredStudents.every(s => checkedIds.has(s.studentId))
+
+  function toggleSelectAll() {
+    if (allFilteredChecked) {
+      setCheckedIds(new Set())
+    } else {
+      setCheckedIds(new Set(filteredStudents.map(s => s.studentId)))
+    }
+  }
+
+  // Applies one status to every currently-checked student — goes through the exact same
+  // per-student confirmStudent path each individual P/A/L press uses, so a student who's already
+  // at that status correctly gets no duplicate notification (see markStudentAttendanceOnline's
+  // changed check); only students whose status actually changes get notified.
+  function handleBulkConfirm() {
+    if (!bulkAction || readOnly) return
+    const value = ATT_VALUES[bulkAction]
+    for (const id of checkedIds) confirmStudent(id, value)
+    setCheckedIds(new Set())
+    setBulkAction(null)
+    setSelectMode(false)
+  }
 
   const loading = loadingStudents || loadingEntries
   const totalP = students.filter(s => attendanceMap[s.studentId] === 10).length
@@ -440,26 +467,50 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
 
         {!readOnly && students.length > 0 && (
           <div className={styles.meetingActionsGroup}>
-            {!markAllConfirm ? (
+            {!selectMode ? (
               <button
-                className={styles.markAllBtn}
-                onClick={() => { setMarkAllConfirm(true); setDeleteConfirm(false) }}
+                className={styles.selectStudentsBtn}
+                onClick={() => { setSelectMode(true); setDeleteConfirm(false) }}
               >
-                Mark All Present
+                Select Students
               </button>
             ) : (
-              <div className={styles.newConfirmGroup}>
-                <span className={styles.newConfirmLabel}>Mark every student Present?</span>
-                <button className={styles.deleteCancelBtn} onClick={() => setMarkAllConfirm(false)}>Cancel</button>
-                <button className={styles.newConfirmBtn} onClick={handleMarkAllPresent}>Confirm</button>
-              </div>
+              <>
+                <span className={styles.selectedCount}>{checkedIds.size} selected</span>
+                <button className={styles.selectAllChip} onClick={toggleSelectAll}>
+                  {allFilteredChecked ? 'Deselect All' : 'Select All'}
+                </button>
+
+                {!bulkAction ? (
+                  <div className={styles.bulkBtnGroup}>
+                    <button className={styles.bulkBtnP} disabled={checkedIds.size === 0} onClick={() => setBulkAction('P')}>Present</button>
+                    <button className={styles.bulkBtnA} disabled={checkedIds.size === 0} onClick={() => setBulkAction('A')}>Absent</button>
+                    <button className={styles.bulkBtnL} disabled={checkedIds.size === 0} onClick={() => setBulkAction('L')}>Late</button>
+                  </div>
+                ) : (
+                  <div className={styles.newConfirmGroup}>
+                    <span className={styles.newConfirmLabel}>
+                      Mark {checkedIds.size} selected student{checkedIds.size === 1 ? '' : 's'} as {bulkAction === 'P' ? 'Present' : bulkAction === 'A' ? 'Absent' : 'Late'}?
+                    </span>
+                    <button className={styles.deleteCancelBtn} onClick={() => setBulkAction(null)}>Cancel</button>
+                    <button className={styles.newConfirmBtn} onClick={handleBulkConfirm}>Confirm</button>
+                  </div>
+                )}
+
+                <button
+                  className={styles.deleteCancelBtn}
+                  onClick={() => { setSelectMode(false); setCheckedIds(new Set()); setBulkAction(null) }}
+                >
+                  Cancel
+                </button>
+              </>
             )}
 
-            {isSavedMeeting && (
+            {!selectMode && isSavedMeeting && (
               !deleteConfirm ? (
                 <button
                   className={styles.deleteBtn}
-                  onClick={() => { setDeleteConfirm(true); setMarkAllConfirm(false) }}
+                  onClick={() => { setDeleteConfirm(true) }}
                   disabled={deleting}
                 >
                   Delete Meeting
@@ -511,16 +562,27 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
         ) : (
           <>
             <div className={styles.tableHead}>
-              <span className={styles.colIdx}>#</span>
+              <span className={styles.colIdx}>
+                {selectMode ? (
+                  <input
+                    type="checkbox"
+                    className={styles.rowCheckbox}
+                    checked={allFilteredChecked}
+                    onChange={toggleSelectAll}
+                    title="Select all"
+                  />
+                ) : '#'}
+              </span>
               <span className={styles.colNum}>Student No.</span>
               <span className={styles.colName}>Full Name</span>
               <span className={styles.colAtt}>Attendance</span>
-              <span className={styles.colHint}>↑↓ nav · Enter/P/A/L confirm + notify</span>
+              <span className={styles.colHint} title="Arrow keys to navigate — Enter, P, A, or L to confirm and notify">↑↓ · Enter/P/A/L</span>
             </div>
 
             {filteredStudents.map((s, i) => {
               const val        = attendanceMap[s.studentId]
               const isSelected = selectedIdx === i
+              const isChecked  = checkedIds.has(s.studentId)
               const rowStatusClass = val === 10 ? styles.rowPresent : val === 0 ? styles.rowAbsent : val === 5 ? styles.rowLate : ''
               return (
                 <div
@@ -530,9 +592,19 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
                   onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
                 >
                   <span className={styles.colIdx}>
-                    <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>
-                      {i + 1}
-                    </span>
+                    {selectMode ? (
+                      <input
+                        type="checkbox"
+                        className={styles.rowCheckbox}
+                        checked={isChecked}
+                        onClick={e => e.stopPropagation()}
+                        onChange={() => toggleChecked(s.studentId)}
+                      />
+                    ) : (
+                      <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>
+                        {i + 1}
+                      </span>
+                    )}
                   </span>
                   <span className={styles.colNum}>
                     <span className={styles.studentNo}>{s.studentNumber}</span>
