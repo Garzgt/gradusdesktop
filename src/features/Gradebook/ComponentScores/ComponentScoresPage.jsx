@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react'
-import { computeItemEquiv, transmuteWithMax, computeWeighted } from '../utils/gradeCompute'
+import { computeItemEquiv, transmuteWithMax, computeWeighted, roundTo4 } from '../utils/gradeCompute'
 import {
   fetchActiveStudents,
   fetchComponentScores,
@@ -120,6 +120,7 @@ function buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period) {
 
   let termGrade = attWt + qWt + aWt + rWt + eWt
   if (settings.classType === 'lab') termGrade += lWt
+  termGrade = roundTo4(termGrade)
 
   return {
     class_offering_id: classOfferingId,

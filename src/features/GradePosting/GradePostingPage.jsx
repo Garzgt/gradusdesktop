@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useAuthSession } from '@/hooks/useAuthSession'
-import { lookupEquivalent } from '@/features/Gradebook/utils/gradeCompute'
+import { lookupEquivalent, roundTo4 } from '@/features/Gradebook/utils/gradeCompute'
 import { fetchGradePostingData, postGrades, unpostGrades } from './services/gradePostingService'
 import PostConfirmDialog from './components/PostConfirmDialog'
 import UnpostConfirmDialog from './components/UnpostConfirmDialog'
@@ -47,8 +47,12 @@ function computeFinalGrade(midRow, finRow, gradeIncentive = 0) {
 
   const midIncentive = Number(midRow?.incentive_points) || 0
   const finIncentive = Number(finRow?.incentive_points) || 0
-  const finalPoints = (midGrade + midIncentive) * 0.5 + (finGrade + finIncentive) * 0.5 + (Number(gradeIncentive) || 0)
-  const equivalent  = lookupEquivalent(Math.round(finalPoints))
+  const rawFinalPoints = (midGrade + midIncentive) * 0.5 + (finGrade + finIncentive) * 0.5 + (Number(gradeIncentive) || 0)
+  // lookupEquivalent rounds to an integer for the official discrete table either way, so basing
+  // it on the un-rounded raw value vs. the clean 4-decimal one changes nothing there — only the
+  // stored/returned finalPoints itself needs the clean rounding (see roundTo4's own comment).
+  const equivalent  = lookupEquivalent(Math.round(rawFinalPoints))
+  const finalPoints = roundTo4(rawFinalPoints)
   return {
     midGrade, finGrade, finalPoints, equivalent,
     remarks: equivalent >= 5.00 ? 'FAILED' : 'PASSED',

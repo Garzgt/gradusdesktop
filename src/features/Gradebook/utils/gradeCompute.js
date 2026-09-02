@@ -12,6 +12,16 @@ export function computeWeighted(value, weight) {
   return (value * weight) / 100
 }
 
+// Chained float arithmetic (weighted sums, midterm/final blending) accumulates IEEE-754 noise
+// past the 4th decimal (e.g. 92.68370000000001) — round it away at the point a value is actually
+// saved, so what lands in the DB (and what Mobile reads for GWA/achiever precision) is a clean
+// 4-decimal number instead of float garbage. Desktop's own display stays on its existing
+// .toFixed(2) calls everywhere — this only affects what's stored, not what the teacher sees.
+export function roundTo4(n) {
+  if (n === null || n === undefined) return n
+  return Math.round(Number(n) * 10000) / 10000
+}
+
 // Quizzes / Activities: SUM(scores)/SUM(maxes) * (100-base) + base
 // Returns null when no items have been configured (totalMax === 0)
 export function computeItemEquiv(scores, maxes, base = 50) {
@@ -55,7 +65,7 @@ export function recomputeRowWithAttendance(row, attPct, weightAttendance, isLab,
     attendance_raw:      attPct,
     attendance_computed: attPct,
     attendance_weighted: attWeighted,
-    term_grade_numeric:  otherWeighted + attWeighted,
+    term_grade_numeric:  roundTo4(otherWeighted + attWeighted),
     term_grade_label:    attPct <= 40 ? (period === 'midterm' ? 'DRP' : 'FA') : 'NORMAL',
   }
 }
