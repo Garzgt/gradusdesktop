@@ -1,6 +1,5 @@
 export const QUEUE_OP = {
   SAVE_COMPONENTS:      'save_components',
-  SAVE_ATTENDANCE:      'save_attendance',
   SAVE_SETTINGS:        'save_settings',
   POST_GRADES:          'post_grades',
   UNPOST_GRADES:        'unpost_grades',
@@ -10,7 +9,7 @@ export const QUEUE_OP = {
   SAVE_INCENTIVE:       'save_incentive',
   SAVE_GRADE_INCENTIVE: 'save_grade_incentive',
   DELETE_ATTENDANCE_MEETING: 'delete_attendance_meeting',
-  FINALIZE_ATTENDANCE_MEETING: 'finalize_attendance_meeting',
+  MARK_ATTENDANCE: 'mark_attendance',
   NOTIFY_COMPONENT_SCORES: 'notify_component_scores',
   REMOVE_STUDENT:       'remove_student',
   RESTORE_STUDENT:      'restore_student',

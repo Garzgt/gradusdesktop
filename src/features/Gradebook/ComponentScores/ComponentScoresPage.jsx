@@ -166,8 +166,6 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [error, setError]           = useState(null)
   const [selectedIdx, setSelectedIdx] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [notifyConfirm, setNotifyConfirm] = useState(false)
-  const [notifying, setNotifying]         = useState(false)
   const [notifyNote, setNotifyNote]       = useState('')
 
   const [localMaxes, setLocalMaxes] = useState({
@@ -268,10 +266,9 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   useEffect(() => { latestStudents.current = students }, [students])
   useEffect(() => { latestAttPcts.current = attPcts }, [attPcts])
 
-  // Clear pending auto-save and confirms when period changes
+  // Clear pending auto-save and notify feedback when period changes
   useEffect(() => {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    setNotifyConfirm(false)
     setNotifyNote('')
   }, [period])
 
@@ -328,6 +325,22 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
       await saveComponentScores(classOfferingId, period, rows)
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
+
+      // Automatic notify — replaces the old manual "Notify Students" button. Reuses the exact
+      // same diff-and-notify pipeline (notifyScoresForPeriod), which already only notifies
+      // students whose scores genuinely changed since they were last notified, and already skips
+      // blank/unentered values (see buildPeriodItemCandidates' null-guards) — so leaving an
+      // untouched cell, or re-saving with nothing new, silently notifies nobody. Non-fatal: the
+      // score save itself already succeeded above, so a notify hiccup shouldn't surface as an
+      // error to the teacher.
+      try {
+        if (maxSaveInFlight.current) await maxSaveInFlight.current
+        const result = await notifyScoresForPeriod(classOfferingId, period, getCurrentUserId())
+        if (!result?.queued && (result?.notifiedCount ?? 0) > 0) {
+          setNotifyNote(`Notified ${result.notifiedCount} student${result.notifiedCount === 1 ? '' : 's'} of new scores.`)
+          setTimeout(() => setNotifyNote(''), 4000)
+        }
+      } catch { /* non-fatal */ }
     } catch (e) {
       setError(`Save failed: ${e.message}`)
     } finally {
@@ -338,9 +351,9 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   async function handleMaxSave() {
     if (maxSaving || !classOfferingId || readOnly || settings?.isLocked) return
     setMaxSaving(true)
-    // Tracked in a ref (not just the `maxSaving` state) so handleNotifyScores can await this
-    // exact in-flight write — state updates aren't visible synchronously to a click that lands
-    // right after this blur fires.
+    // Tracked in a ref (not just the `maxSaving` state) so doAutoSave's automatic notify step can
+    // await this exact in-flight write — state updates aren't visible synchronously to a save
+    // that lands right after this blur fires.
     const task = (async () => {
       try {
         await savePeriodSettings(classOfferingId, period, localMaxes)
@@ -356,48 +369,6 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     })()
     maxSaveInFlight.current = task
     await task
-  }
-
-  async function handleNotifyScores() {
-    if (!classOfferingId || notifying) return
-    setNotifying(true)
-    setError(null)
-    try {
-      // A just-changed max score saves on blur (handleMaxSave) — if that write is still in flight,
-      // notifyScoresForPeriod's fresh read of period settings can land first and see the old max
-      // (0/unset), which skips the item's candidate entirely rather than just showing a stale value.
-      if (maxSaveInFlight.current) await maxSaveInFlight.current
-      // A score edit's autosave is debounced (see blurScore/autoSaveTimer) — if the teacher clicks
-      // Notify right after typing, the timer may not have fired yet, so grade_components in the DB
-      // still holds the old value and the diff below would wrongly see "no changes." Flush it first.
-      if (autoSaveTimer.current) {
-        clearTimeout(autoSaveTimer.current)
-        autoSaveTimer.current = null
-        await doAutoSave()
-      }
-      const result = await notifyScoresForPeriod(classOfferingId, period, getCurrentUserId())
-      setNotifyConfirm(false)
-      if (result?.queued) {
-        setNotifyNote('Queued — students will be notified once back online.')
-      } else {
-        const changed = result?.changedCount ?? 0
-        const notified = result?.notifiedCount ?? 0
-        if (changed === 0) {
-          setNotifyNote('No score changes to notify.')
-        } else if (notified === 0) {
-          setNotifyNote('Scores recorded, but 0 students have a linked Mobile account yet.')
-        } else if (notified < changed) {
-          setNotifyNote(`Notified ${notified} of ${changed} items (others have no linked Mobile account yet).`)
-        } else {
-          setNotifyNote(`Notified students of ${notified} score item${notified === 1 ? '' : 's'}.`)
-        }
-      }
-      setTimeout(() => setNotifyNote(''), 6000)
-    } catch (e) {
-      setError(`Notify failed: ${e.message}`)
-    } finally {
-      setNotifying(false)
-    }
   }
 
   const isLab    = settings?.classType === 'lab'
@@ -493,30 +464,6 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
         )}
 
         {notifyNote && <span className={styles.notifyResultNote}>{notifyNote}</span>}
-
-        {!readOnly && settings && !notifyConfirm && (
-          <button
-            className={styles.notifyBtn}
-            onClick={() => setNotifyConfirm(true)}
-            disabled={notifying || autoSaving}
-            title={`Notify students of their ${period === 'midterm' ? 'Midterm' : 'Final Term'} scores`}
-          >
-            Notify Students
-          </button>
-        )}
-        {!readOnly && settings && notifyConfirm && (
-          <div className={styles.notifyConfirmGroup}>
-            <span className={styles.notifyConfirmLabel}>
-              Notify students of their {period === 'midterm' ? 'Midterm' : 'Final Term'} scores?
-            </span>
-            <button className={styles.notifyCancelBtn} onClick={() => setNotifyConfirm(false)} disabled={notifying}>
-              Cancel
-            </button>
-            <button className={styles.notifyConfirmBtn} onClick={handleNotifyScores} disabled={notifying}>
-              {notifying ? 'Notifying…' : 'Confirm'}
-            </button>
-          </div>
-        )}
 
         {readOnly && <span className={styles.lockedBanner}>Archived class — read-only</span>}
         {!readOnly && isLocked && <span className={styles.lockedBanner}>Grades are locked — go to Settings to unlock</span>}

@@ -3,46 +3,11 @@ import { QUEUE_OP } from '@/constants/syncStatus'
 import { applyIncentiveUpdate } from '@/features/Gradebook/Sog/services/sogService'
 import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/services/finalGradeViewService'
 import { splitGradeRowsForPosting, notifyGradePosted } from '@/features/GradePosting/services/gradePostingService'
-import { syncGradeComponentsAttendance, runAttendanceFinalization } from '@/features/Attendance/services/attendanceService'
+import { syncGradeComponentsAttendance, markStudentAttendanceOnline } from '@/features/Attendance/services/attendanceService'
 import { runScoreNotification } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
 
 export async function processQueueItem({ op_type, payload }) {
-  if (op_type === QUEUE_OP.SAVE_ATTENDANCE) {
-    const { classOfferingId, period, meetingDate, rows } = payload
-    const { error: delErr } = await supabase
-      .from('grade_attendance_entries')
-      .delete()
-      .eq('class_offering_id', classOfferingId)
-      .eq('period', period)
-      .eq('meeting_date', meetingDate)
-    if (delErr) throw delErr
-    if (rows.length > 0) {
-      const { error } = await supabase.from('grade_attendance_entries').insert(rows)
-      if (error) throw error
-    }
-    // Refresh meeting dates cache so next offline session sees this meeting
-    try {
-      const { data } = await supabase
-        .from('grade_attendance_entries')
-        .select('meeting_date, meeting_number')
-        .eq('class_offering_id', classOfferingId)
-        .eq('period', period)
-      if (data) {
-        const map = {}
-        for (const e of data) {
-          if (!map[e.meeting_date]) map[e.meeting_date] = e.meeting_number
-        }
-        const sorted = Object.entries(map)
-          .map(([date, meetingNumber]) => ({ date, meetingNumber }))
-          .sort((a, b) => a.date.localeCompare(b.date))
-        localStorage.setItem(`gradus_cache_meeting_dates_${classOfferingId}_${period}`, JSON.stringify(sorted))
-      }
-    } catch { /* non-fatal */ }
-    // Now that the attendance rows are actually on the server, recompute grade_components'
-    // attendance-derived fields there too — while offline, only the local cache got patched.
-    await syncGradeComponentsAttendance(classOfferingId, period)
-  }
-  else if (op_type === QUEUE_OP.SAVE_COMPONENTS) {
+  if (op_type === QUEUE_OP.SAVE_COMPONENTS) {
     const { classOfferingId, period, rows } = payload
     const { error: delErr } = await supabase
       .from('grade_components')
@@ -131,9 +96,15 @@ export async function processQueueItem({ op_type, payload }) {
     if (error) throw error
     await syncGradeComponentsAttendance(classOfferingId, period)
   }
-  else if (op_type === QUEUE_OP.FINALIZE_ATTENDANCE_MEETING) {
-    const { classOfferingId, meetingDate, period, userId } = payload
-    await runAttendanceFinalization(classOfferingId, meetingDate, period, userId)
+  else if (op_type === QUEUE_OP.MARK_ATTENDANCE) {
+    const { classOfferingId, studentId, meetingDate, period, meetingNumber, value, createdBy } = payload
+    await markStudentAttendanceOnline({ classOfferingId, studentId, meetingDate, period, meetingNumber, value, createdBy })
+    // While offline, only the local cache got patched — now that this mark is actually on the
+    // server, recompute grade_components' attendance-derived fields there too (same reasoning
+    // the old whole-roster SAVE_ATTENDANCE replay had). Safe to call once per replayed mark even
+    // when several queue up for the same class/period — it's an idempotent full recompute, not
+    // an incremental one.
+    await syncGradeComponentsAttendance(classOfferingId, period)
   }
   else if (op_type === QUEUE_OP.POST_GRADES) {
     const { classOfferingId, userId, now, gradeRows } = payload

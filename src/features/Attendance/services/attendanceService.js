@@ -214,69 +214,6 @@ async function refreshGradeComponentsForAttendance(classOfferingId, period) {
   }
 }
 
-// Replace all entries for a given class + date + period in one atomic delete+insert.
-export async function saveAttendanceForMeeting({ classOfferingId, meetingDate, period, meetingNumber, entries, createdBy }) {
-  const rows = entries.map(e => ({
-    class_offering_id: classOfferingId,
-    student_id:        e.studentId,
-    meeting_date:      meetingDate,
-    period,
-    attendance_value:  e.attendanceValue,
-    meeting_number:    meetingNumber,
-    created_by:        createdBy,
-  }))
-
-  // Optimistically write entries cache so coming back to this meeting offline shows saved values
-  try {
-    const entryCacheKey = `gradus_cache_attendance_${classOfferingId}_${meetingDate}_${period}`
-    const cachedEntries = rows.map(r => ({
-      student_id:       r.student_id,
-      attendance_value: r.attendance_value,
-      meeting_number:   r.meeting_number,
-    }))
-    localStorage.setItem(entryCacheKey, JSON.stringify(cachedEntries))
-  } catch { /* ignore */ }
-  patchAttendanceSummaryCache(classOfferingId, period, meetingDate, rows)
-
-  const result = await writeOrQueue(
-    QUEUE_OP.SAVE_ATTENDANCE,
-    { classOfferingId, period, meetingDate, rows },
-    async () => {
-      const { error: delErr } = await supabase
-        .from('grade_attendance_entries')
-        .delete()
-        .eq('class_offering_id', classOfferingId)
-        .eq('meeting_date', meetingDate)
-        .eq('period', period)
-      if (delErr) throw delErr
-      if (rows.length === 0) return
-      const { error: insErr } = await supabase
-        .from('grade_attendance_entries')
-        .insert(rows)
-      if (insErr) throw insErr
-    }
-  )
-
-  // Fire-and-forget: keeps the save itself fast. Runs after writeOrQueue so, online, it sees
-  // the just-written DB rows; offline, its live-fetch attempt fails and falls back to the
-  // att_summary cache — already fresh from patchAttendanceSummaryCache above.
-  refreshGradeComponentsForAttendance(classOfferingId, period)
-
-  // Optimistically update the meeting-dates cache so offline reads stay fresh
-  const cacheKey = `gradus_cache_meeting_dates_${classOfferingId}_${period}`
-  try {
-    const raw = localStorage.getItem(cacheKey)
-    const existing = raw ? JSON.parse(raw) : []
-    if (!existing.some(d => d.date === meetingDate)) {
-      existing.push({ date: meetingDate, meetingNumber })
-      existing.sort((a, b) => a.date.localeCompare(b.date))
-      localStorage.setItem(cacheKey, JSON.stringify(existing))
-    }
-  } catch { /* ignore */ }
-
-  return result
-}
-
 export async function fetchSavedMeetingDates(classOfferingId, period) {
   try {
     return await readOrCache(`meeting_dates_${classOfferingId}_${period}`, async () => {
@@ -307,15 +244,13 @@ async function getMeetingDatesFromQueue(classOfferingId, period) {
     const seen  = {}
     queue
       .filter(item =>
-        item.op_type === QUEUE_OP.SAVE_ATTENDANCE &&
+        item.op_type === QUEUE_OP.MARK_ATTENDANCE &&
         item.payload.classOfferingId === classOfferingId &&
         item.payload.period === period
       )
       .forEach(item => {
-        const { meetingDate, rows } = item.payload
-        if (!seen[meetingDate] && rows.length > 0) {
-          seen[meetingDate] = rows[0].meeting_number ?? Object.keys(seen).length + 1
-        }
+        const { meetingDate, meetingNumber } = item.payload
+        if (!seen[meetingDate]) seen[meetingDate] = meetingNumber
       })
     return Object.entries(seen)
       .map(([date, meetingNumber]) => ({ date, meetingNumber }))
@@ -358,14 +293,12 @@ export async function deleteAttendanceForMeeting(classOfferingId, meetingDate, p
       // Also clear this meeting's notification log — otherwise recreating a meeting on the same
       // date still diffs against the stale pre-delete values and wrongly reports "no changes,"
       // even though the underlying attendance was wiped and re-entered from scratch.
-      const { data: deletedLog, error: logErr } = await supabase
+      const { error: logErr } = await supabase
         .from('attendance_meeting_notifications')
         .delete()
         .eq('class_offering_id', classOfferingId)
         .eq('meeting_date', meetingDate)
         .eq('period', period)
-        .select('id')
-      console.log('[DEBUG deleteAttendanceForMeeting] notification log rows actually deleted:', deletedLog?.length ?? 0, logErr ? `ERROR: ${logErr.message}` : '')
       if (logErr) console.warn('[deleteAttendanceForMeeting] failed to clear notification log (non-fatal):', logErr.message)
     }
   )
@@ -374,62 +307,12 @@ export async function deleteAttendanceForMeeting(classOfferingId, meetingDate, p
   return result
 }
 
-// Reads the current state of one meeting plus whatever was logged the last time this exact
-// meeting was finalized, and diffs them. Every present/late/absent student gets notified when
-// their value changed since the last finalize (first finalize = everyone, since there's no prior
-// log yet). Every student also gets a log-upsert entry regardless of which group they land in —
-// that's what lets a LATER finalize correctly detect "changed again" if a student goes
-// Absent -> Present -> Absent across multiple finalizes; only logging on actual notifications
-// would leave the log stuck on the pre-Present value and miss the second Absent entirely.
-async function buildAttendanceNotificationPlan(classOfferingId, meetingDate, period) {
-  const { data: entries, error } = await supabase
-    .from('grade_attendance_entries')
-    .select('student_id, attendance_value')
-    .eq('class_offering_id', classOfferingId)
-    .eq('meeting_date', meetingDate)
-    .eq('period', period)
-  if (error) throw error
-  console.log('[DEBUG buildAttendanceNotificationPlan] meetingDate:', meetingDate, 'period:', period, 'entries:', entries)
+const ATT_STATUS_LABELS = { 0: 'Absent', 5: 'Late', 10: 'Present' }
 
-  const { data: existingLog } = await supabase
-    .from('attendance_meeting_notifications')
-    .select('student_id, notified_value')
-    .eq('class_offering_id', classOfferingId)
-    .eq('meeting_date', meetingDate)
-    .eq('period', period)
-  console.log('[DEBUG buildAttendanceNotificationPlan] existingLog:', existingLog)
-  const loggedMap = {}
-  for (const row of existingLog ?? []) loggedMap[row.student_id] = Number(row.notified_value)
-
-  const absentIds = []
-  const lateIds = []
-  const presentIds = []
-  const logUpserts = []
-  for (const e of entries ?? []) {
-    const prev = loggedMap[e.student_id]
-    const changed = prev === undefined || prev !== Number(e.attendance_value)
-    console.log('[DEBUG buildAttendanceNotificationPlan]', e.student_id, 'current:', e.attendance_value, 'prevLogged:', prev, 'changed:', changed)
-    if (changed && e.attendance_value === 0) absentIds.push(e.student_id)
-    if (changed && e.attendance_value === 5) lateIds.push(e.student_id)
-    if (changed && e.attendance_value === 10) presentIds.push(e.student_id)
-    logUpserts.push({
-      class_offering_id: classOfferingId,
-      student_id:        e.student_id,
-      meeting_date:      meetingDate,
-      period,
-      notified_value:    e.attendance_value,
-    })
-  }
-  console.log('[DEBUG buildAttendanceNotificationPlan] RESULT absentIds:', absentIds, 'lateIds:', lateIds, 'presentIds:', presentIds)
-  return { absentIds, lateIds, presentIds, logUpserts }
-}
-
-// Best-effort, mirrors notifyGradePosted's class-label lookup exactly. Absent/Late/Present each
-// get their own message, so they're sent as separate batches rather than one merged notifyStudents
-// call. Returns how many notifications were actually inserted — can be less than
-// absentIds.length + lateIds.length + presentIds.length when some of those students have no
-// linked Mobile account yet (notifyStudents silently skips those).
-async function notifyAttendanceMarked(classOfferingId, meetingDate, absentIds, lateIds, presentIds) {
+// Best-effort, mirrors notifyGradePosted's class-label lookup exactly. One student, one message —
+// replaces the old batched Absent/Late/Present arrays now that marking is per-student and
+// immediate instead of a whole-roster "Finalize Attendance" click at the end.
+async function notifyOneStudentAttendance(classOfferingId, studentId, meetingDate, value) {
   try {
     const { data: cls } = await supabase
       .from('class_offerings')
@@ -442,64 +325,108 @@ async function notifyAttendanceMarked(classOfferingId, meetingDate, absentIds, l
     const formattedDate = new Date(`${meetingDate}T00:00:00`).toLocaleDateString('en-US', {
       year: 'numeric', month: 'long', day: 'numeric',
     })
-    const counts = await Promise.all([
-      notifyStudents(absentIds, {
-        notificationType: 'general',
-        title: 'Attendance Recorded',
-        message: `You were marked Absent for ${label} on ${formattedDate}.`,
-        metadata: { class_offering_id: classOfferingId, meeting_date: meetingDate },
-      }),
-      notifyStudents(lateIds, {
-        notificationType: 'general',
-        title: 'Attendance Recorded',
-        message: `You were marked Late for ${label} on ${formattedDate}.`,
-        metadata: { class_offering_id: classOfferingId, meeting_date: meetingDate },
-      }),
-      notifyStudents(presentIds, {
-        notificationType: 'general',
-        title: 'Attendance Recorded',
-        message: `You were marked Present for ${label} on ${formattedDate}.`,
-        metadata: { class_offering_id: classOfferingId, meeting_date: meetingDate },
-      }),
-    ])
-    return counts.reduce((a, b) => a + b, 0)
+    return await notifyStudents([studentId], {
+      notificationType: 'general',
+      title: 'Attendance Recorded',
+      message: `You were marked ${ATT_STATUS_LABELS[value] ?? 'Present'} for ${label} on ${formattedDate}.`,
+      metadata: { class_offering_id: classOfferingId, meeting_date: meetingDate },
+    })
   } catch {
     return 0 /* non-fatal, matches notifyGradePosted's own try/catch */
   }
 }
 
-// Deliberately separate from the continuous auto-save in saveAttendanceForMeeting — that path
-// re-saves the whole roster on every single P/L/A click, so notifying there would spam students
-// on every keystroke. This only fires when the teacher explicitly clicks Finalize, and only
-// notifies students whose Absent/Late status actually changed since the last time this exact
-// meeting was finalized (see buildAttendanceNotificationPlan) — re-clicking with no changes is
-// always a no-op. Needs a genuine network read to diff against, so — same reasoning as
-// splitGradeRowsForPosting in gradePostingService.js — it must run inside the online-only
-// writeOrQueue callback, never before writeOrQueue decides online-vs-queue.
-// Shared between the direct online call below and syncRunner's replay of a queued finalize —
-// exported so syncRunner can re-run the exact same sequence, same reasoning as splitGradeRowsForPosting.
-export async function runAttendanceFinalization(classOfferingId, meetingDate, period, userId) {
-  const { absentIds, lateIds, presentIds, logUpserts } = await buildAttendanceNotificationPlan(classOfferingId, meetingDate, period)
-  if (logUpserts.length > 0) {
-    const { error } = await supabase
-      .from('attendance_meeting_notifications')
-      .upsert(
-        logUpserts.map(r => ({ ...r, notified_by: userId })),
-        { onConflict: 'class_offering_id,student_id,meeting_date,period' }
-      )
-    if (error) throw error
-  }
-  const changedCount = absentIds.length + lateIds.length + presentIds.length
-  const notifiedCount = await notifyAttendanceMarked(classOfferingId, meetingDate, absentIds, lateIds, presentIds)
-  return { changedCount, notifiedCount }
+// Marks ONE student's attendance and, only if it actually changed since the last time this exact
+// student was notified for this exact meeting, sends them a notification immediately — this is
+// what replaced the old "mark everyone Present on New Meeting, then click Finalize Attendance to
+// notify everyone at once" flow. Scoped to a single student (delete-then-insert just their row)
+// rather than the whole-roster replace saveAttendanceForMeeting does, since only one student
+// changes per action here. Needs a genuine network read (the notification log) to diff against,
+// so — same reasoning as splitGradeRowsForPosting/runScoreNotification — it must run inside the
+// online-only writeOrQueue callback, never before writeOrQueue decides online-vs-queue.
+// Exported so syncRunner can re-run the exact same sequence once a queued mark goes online.
+export async function markStudentAttendanceOnline({ classOfferingId, studentId, meetingDate, period, meetingNumber, value, createdBy }) {
+  const { error: delErr } = await supabase
+    .from('grade_attendance_entries')
+    .delete()
+    .eq('class_offering_id', classOfferingId)
+    .eq('student_id', studentId)
+    .eq('meeting_date', meetingDate)
+    .eq('period', period)
+  if (delErr) throw delErr
+  const { error: insErr } = await supabase
+    .from('grade_attendance_entries')
+    .insert({
+      class_offering_id: classOfferingId,
+      student_id:        studentId,
+      meeting_date:      meetingDate,
+      period,
+      attendance_value:  value,
+      meeting_number:    meetingNumber,
+      created_by:        createdBy,
+    })
+  if (insErr) throw insErr
+
+  const { data: existingLog } = await supabase
+    .from('attendance_meeting_notifications')
+    .select('notified_value')
+    .eq('class_offering_id', classOfferingId)
+    .eq('student_id', studentId)
+    .eq('meeting_date', meetingDate)
+    .eq('period', period)
+    .maybeSingle()
+  const prev = existingLog ? Number(existingLog.notified_value) : undefined
+  const changed = prev === undefined || prev !== Number(value)
+
+  const { error: logErr } = await supabase
+    .from('attendance_meeting_notifications')
+    .upsert(
+      { class_offering_id: classOfferingId, student_id: studentId, meeting_date: meetingDate, period, notified_value: value, notified_by: createdBy },
+      { onConflict: 'class_offering_id,student_id,meeting_date,period' }
+    )
+  if (logErr) throw logErr
+
+  const notified = changed ? await notifyOneStudentAttendance(classOfferingId, studentId, meetingDate, value) : 0
+  return { changed, notified }
 }
 
-export async function finalizeAttendanceMeeting({ classOfferingId, meetingDate, period, userId }) {
-  return writeOrQueue(
-    QUEUE_OP.FINALIZE_ATTENDANCE_MEETING,
-    { classOfferingId, meetingDate, period, userId },
-    () => runAttendanceFinalization(classOfferingId, meetingDate, period, userId)
+export async function markStudentAttendance({ classOfferingId, studentId, meetingDate, period, meetingNumber, value, createdBy }) {
+  // Optimistically patch the entries + meeting-dates caches so offline reads stay current
+  try {
+    const entryCacheKey = `gradus_cache_attendance_${classOfferingId}_${meetingDate}_${period}`
+    const raw = localStorage.getItem(entryCacheKey)
+    const existing = raw ? JSON.parse(raw) : []
+    const idx = existing.findIndex(e => e.student_id === studentId)
+    const cachedEntry = { student_id: studentId, attendance_value: value, meeting_number: meetingNumber }
+    if (idx >= 0) existing[idx] = cachedEntry
+    else existing.push(cachedEntry)
+    localStorage.setItem(entryCacheKey, JSON.stringify(existing))
+  } catch { /* ignore */ }
+  patchAttendanceSummaryCache(classOfferingId, period, meetingDate, [
+    { student_id: studentId, attendance_value: value, meeting_date: meetingDate },
+  ])
+  try {
+    const cacheKey = `gradus_cache_meeting_dates_${classOfferingId}_${period}`
+    const raw = localStorage.getItem(cacheKey)
+    const existing = raw ? JSON.parse(raw) : []
+    if (!existing.some(d => d.date === meetingDate)) {
+      existing.push({ date: meetingDate, meetingNumber })
+      existing.sort((a, b) => a.date.localeCompare(b.date))
+      localStorage.setItem(cacheKey, JSON.stringify(existing))
+    }
+  } catch { /* ignore */ }
+
+  const result = await writeOrQueue(
+    QUEUE_OP.MARK_ATTENDANCE,
+    { classOfferingId, studentId, meetingDate, period, meetingNumber, value, createdBy },
+    () => markStudentAttendanceOnline({ classOfferingId, studentId, meetingDate, period, meetingNumber, value, createdBy })
   )
+
+  // Fire-and-forget: keeps the mark itself fast. Runs after writeOrQueue so, online, it sees the
+  // just-written DB row; offline, its live-fetch attempt fails and falls back to the att_summary
+  // cache — already fresh from patchAttendanceSummaryCache above.
+  refreshGradeComponentsForAttendance(classOfferingId, period)
+  return result
 }
 
 // Feeds the Summary tab AND every attendance-derived grade computation (Component Scores'
@@ -528,22 +455,20 @@ async function getAttendanceEntriesFromQueue(classOfferingId, period) {
   if (!window.gradusApi?.sync) return []
   try {
     const queue = await window.gradusApi.sync.getQueue(getCurrentUserId())
-    // Single pass in FIFO order so a queued delete correctly wins over an earlier queued save
-    // for the same date, and a later re-save correctly wins over an earlier delete.
-    const byDate = {}
+    // Single pass in FIFO order: a queued mark for (date, student) overrides an earlier one for
+    // that same pair, and a queued delete for a date clears every mark queued for it so far.
+    const byDate = {} // meetingDate -> { studentId -> entry }
     for (const item of queue) {
       if (item.payload?.classOfferingId !== classOfferingId || item.payload?.period !== period) continue
-      if (item.op_type === QUEUE_OP.SAVE_ATTENDANCE) {
-        byDate[item.payload.meetingDate] = item.payload.rows
+      if (item.op_type === QUEUE_OP.MARK_ATTENDANCE) {
+        const { meetingDate, studentId, value } = item.payload
+        if (!byDate[meetingDate]) byDate[meetingDate] = {}
+        byDate[meetingDate][studentId] = { student_id: studentId, attendance_value: value, meeting_date: meetingDate }
       } else if (item.op_type === QUEUE_OP.DELETE_ATTENDANCE_MEETING) {
         delete byDate[item.payload.meetingDate]
       }
     }
-    return Object.values(byDate).flat().map(r => ({
-      student_id: r.student_id,
-      attendance_value: r.attendance_value,
-      meeting_date: r.meeting_date,
-    }))
+    return Object.values(byDate).flatMap(studentsMap => Object.values(studentsMap))
   } catch {
     return []
   }

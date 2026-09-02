@@ -114,10 +114,11 @@
 .attFilterBtn + .attFilterBtn { border-left: 1px solid #e5e7eb; }
 .attFilterBtn:hover { background: #f3f4f6; color: #374151; }
 
-.attFilterBtnAll  { background: #f3f4f6; color: #374151; }
-.attFilterBtnP    { background: #dcfce7; color: #15803d; }
-.attFilterBtnA    { background: #fee2e2; color: #b91c1c; }
-.attFilterBtnL    { background: #fef3c7; color: #d97706; }
+.attFilterBtnAll      { background: #f3f4f6; color: #374151; }
+.attFilterBtnP        { background: #dcfce7; color: #15803d; }
+.attFilterBtnA        { background: #fee2e2; color: #b91c1c; }
+.attFilterBtnL        { background: #fef3c7; color: #d97706; }
+.attFilterBtnUnmarked { background: #e5e7eb; color: #4b5563; }
 
 /* ── Search ─────────────────────────────────────────────────── */
 .searchWrap {
@@ -227,36 +228,28 @@
 .deleteBtn:hover:not(:disabled) { border-color: #6b7280; color: #374151; background: #f3f4f6; }
 .deleteBtn:disabled { opacity: 0.45; cursor: not-allowed; }
 
+.markAllBtn {
+  padding: 5px 13px;
+  border: 1px solid #15803d;
+  border-radius: 6px;
+  background: #dcfce7;
+  font-size: 0.73rem;
+  font-weight: 600;
+  font-family: inherit;
+  color: #15803d;
+  cursor: pointer;
+  transition: border-color 0.13s, color 0.13s, background 0.13s;
+  flex-shrink: 0;
+}
+.markAllBtn:hover:not(:disabled) { background: #bbf7d0; }
+.markAllBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
 /* ── Finalize attendance button ─────────────────────────────── */
 .meetingActionsGroup {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-left: auto;
-  flex-shrink: 0;
-}
-
-.finalizeBtn {
-  padding: 5px 13px;
-  border: 1px solid #1e3a8a;
-  border-radius: 6px;
-  background: #1e3a8a;
-  font-size: 0.73rem;
-  font-weight: 700;
-  font-family: inherit;
-  color: #ffffff;
-  cursor: pointer;
-  transition: background 0.13s, border-color 0.13s;
-  flex-shrink: 0;
-}
-.finalizeBtn:hover:not(:disabled) { background: #163172; border-color: #163172; }
-.finalizeBtn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-.finalizedNote {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #15803d;
-  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -440,14 +433,13 @@
 }
 .dateChipActive .dateChipDate { color: #ffffff; }
 
-.dateChipNew {
-  border-color: #1e3a8a;
-  color: #1e3a8a;
-  font-size: 0.73rem;
-  font-weight: 700;
-  background: #eff6ff;
+.dateChipDraft {
+  border: 1px dashed #9ca3af;
+  background: #f9fafb;
+  cursor: default;
 }
-.dateChipNew:hover { background: #dbeafe; }
+.dateChipDraft .dateChipNum  { color: #6b7280; }
+.dateChipDraft .dateChipDate { color: #6b7280; font-style: italic; }
 
 .dateChipAddNew {
   border-color: #e5e7eb;
@@ -524,6 +516,17 @@
   padding-left: 17px;
 }
 .rowSelected:hover { background: #dbeafe !important; }
+
+/* A confirmed (saved + notified) row gets a light tint matching its status, so progress through
+   the roster is visible at a glance — unmarked rows stay plain white until the teacher acts. */
+.rowPresent { background: #f0fdf4; }
+.rowPresent:hover { background: #e6fbec; }
+
+.rowAbsent { background: #fef2f2; }
+.rowAbsent:hover { background: #fee2e2; }
+
+.rowLate { background: #fffbeb; }
+.rowLate:hover { background: #fef3c7; }
 
 /* ── Columns ────────────────────────────────────────────────── */
 .colIdx  { display: flex; align-items: center; }

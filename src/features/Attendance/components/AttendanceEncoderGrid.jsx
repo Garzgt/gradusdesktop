@@ -3,11 +3,9 @@ import {
   fetchActiveStudents,
   fetchAttendanceForMeeting,
   fetchSavedMeetingDates,
-  saveAttendanceForMeeting,
+  markStudentAttendance,
   deleteAttendanceForMeeting,
-  finalizeAttendanceMeeting,
 } from '../services/attendanceService'
-import { getAutoSaveDelay } from '@/services/autoSaveDelay'
 import styles from './AttendanceEncoderGrid.module.css'
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -49,31 +47,27 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
   const [meetingNumber, setMeetingNumber] = useState(null)
   const [loadingStudents, setLoadingStudents] = useState(false)
   const [loadingEntries, setLoadingEntries]   = useState(false)
-  const [autoSaving, setAutoSaving] = useState(false)
-  const [saved, setSaved]           = useState(false)
   const [error, setError]           = useState(null)
   const [selectedIdx, setSelectedIdx]   = useState(null)
   const [savedDates, setSavedDates]     = useState([])
   const [datesRefreshKey, setDatesRefreshKey] = useState(0)
+  const [entriesRefreshKey, setEntriesRefreshKey] = useState(0)
   const [searchQuery, setSearchQuery]   = useState('')
   const [filterValue, setFilterValue]   = useState(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deleting, setDeleting]           = useState(false)
   const [newConfirm, setNewConfirm]       = useState(false)
-  const [finalizeConfirm, setFinalizeConfirm] = useState(false)
-  const [finalizing, setFinalizing]           = useState(false)
-  const [finalizeNote, setFinalizeNote]       = useState('')
+  const [markAllConfirm, setMarkAllConfirm] = useState(false)
 
   const gridRef = useRef(null)
   const rowRefs = useRef([])
   const filteredStudentsRef  = useRef([])
-  const autoSaveTimer        = useRef(null)
-  const latestAttendanceMap  = useRef({})
   const latestStudents       = useRef([])
   const latestMeetingNumber  = useRef(null)
   const savedDatesRef        = useRef([])
 
-  // Load students on offering change
+  // Load students on offering change — students start UNMARKED (no entry in attendanceMap) until
+  // each one is individually confirmed; nothing defaults to Present anymore.
   useEffect(() => {
     if (!classOfferingId) { setStudents([]); setAttendanceMap({}); setSelectedIdx(null); setSearchQuery(''); setFilterValue(null); return }
     let cancelled = false
@@ -84,9 +78,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
         if (cancelled) return
         setStudents(data)
         setSelectedIdx(null)
-        const map = {}
-        data.forEach(s => { map[s.studentId] = ATT_VALUES.P })
-        setAttendanceMap(map)
+        setAttendanceMap({})
       })
       .catch(() => { if (!cancelled) setError('Failed to load students.') })
       .finally(() => { if (!cancelled) setLoadingStudents(false) })
@@ -106,7 +98,9 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
       .catch(() => {})
   }, [classOfferingId, period, datesRefreshKey])
 
-  // Load existing entries and auto-compute meeting number
+  // Load existing entries and auto-compute meeting number. A date with no saved entries yet
+  // (brand-new meeting) starts with an entirely empty attendanceMap — nobody is Present until
+  // the teacher actually confirms them.
   useEffect(() => {
     if (!classOfferingId || students.length === 0) return
     let cancelled = false
@@ -118,12 +112,11 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
       if (cancelled) return
 
       const map = {}
-      students.forEach(s => { map[s.studentId] = ATT_VALUES.P })
       entries.forEach(e => { map[e.student_id] = Number(e.attendance_value) })
       setAttendanceMap(map)
 
       if (entries.length > 0 && entries[0].meeting_number >= 1) {
-        // Date already saved — reuse its meeting number
+        // Date already has at least one confirmed student — reuse its meeting number
         setMeetingNumber(entries[0].meeting_number)
       } else {
         // New date — derive meeting number from savedDates ref (avoids re-render loop)
@@ -136,10 +129,8 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     load()
       .catch(() => {
         if (cancelled) return
-        // Offline: entries can't be loaded — reset map to all-P defaults
-        const map = {}
-        students.forEach(s => { map[s.studentId] = ATT_VALUES.P })
-        setAttendanceMap(map)
+        // Offline with no cache — nothing to show, same empty starting point as a new meeting
+        setAttendanceMap({})
         const dates = savedDatesRef.current
         const savedEntry = dates.find(d => d.date === meetingDate)
         setMeetingNumber(savedEntry ? savedEntry.meetingNumber : dates.length + 1)
@@ -147,25 +138,19 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
       .finally(() => { if (!cancelled) setLoadingEntries(false) })
 
     return () => { cancelled = true }
-  }, [classOfferingId, meetingDate, period, students])
+  }, [classOfferingId, meetingDate, period, students, entriesRefreshKey])
 
-  // Keep refs in sync with latest state for use inside setTimeout
-  useEffect(() => { latestAttendanceMap.current = attendanceMap }, [attendanceMap])
+  // Keep refs in sync with latest state for use inside async callbacks
   useEffect(() => { latestStudents.current = students }, [students])
   useEffect(() => { latestMeetingNumber.current = meetingNumber }, [meetingNumber])
   useEffect(() => { savedDatesRef.current = savedDates }, [savedDates])
 
-  // Clear pending auto-save and confirms when date or period changes
+  // Clear pending confirms when date or period changes
   useEffect(() => {
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     setDeleteConfirm(false)
     setNewConfirm(false)
-    setFinalizeConfirm(false)
-    setFinalizeNote('')
+    setMarkAllConfirm(false)
   }, [meetingDate, period])
-
-  // Cleanup timer on unmount
-  useEffect(() => () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }, [])
 
   // Scroll selected row into view when idx changes via keyboard
   useEffect(() => {
@@ -174,42 +159,29 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     }
   }, [selectedIdx])
 
-  const doAutoSave = useCallback(async () => {
-    const sts = latestStudents.current
-    const map = latestAttendanceMap.current
-    const mn  = latestMeetingNumber.current
-    console.log('[DEBUG doAutoSave] meetingDate:', meetingDate, 'meetingNumber:', mn, 'students:', sts.length, 'attendanceMap:', map)
-    if (sts.length === 0 || mn === null || !classOfferingId) {
-      console.log('[DEBUG doAutoSave] EARLY RETURN — nothing saved')
-      return
-    }
-    setAutoSaving(true)
+  // Marks one student, saves it, and notifies them immediately (only if it actually changed —
+  // see markStudentAttendance's own comment) — this is the single action that replaced the old
+  // "everyone defaults to Present, then click Finalize Attendance to notify" flow. Fires the
+  // network call in the background (not awaited by the caller) so rapid P/A/L/Enter presses
+  // through a whole roster feel instant instead of waiting on a round trip per student.
+  const confirmStudent = useCallback((studentId, value) => {
+    setAttendanceMap(prev => ({ ...prev, [studentId]: value }))
     setError(null)
-    try {
-      const entries = sts.map(s => ({
-        studentId: s.studentId,
-        attendanceValue: map[s.studentId] ?? ATT_VALUES.P,
-      }))
-      await saveAttendanceForMeeting({ classOfferingId, meetingDate, period, meetingNumber: mn, entries, createdBy: userId })
-      console.log('[DEBUG doAutoSave] saved entries for meetingDate:', meetingDate)
-      setSaved(true)
-      setDatesRefreshKey(k => k + 1)
-      setTimeout(() => setSaved(false), 2500)
-    } catch (e) {
-      setError(`Save failed: ${e.message}`)
-    } finally {
-      setAutoSaving(false)
-    }
+    const mn = latestMeetingNumber.current ?? 1
+    markStudentAttendance({ classOfferingId, studentId, meetingDate, period, meetingNumber: mn, value, createdBy: userId })
+      .then(result => {
+        if (!result?.queued) setDatesRefreshKey(k => k + 1)
+      })
+      .catch(e => setError(`Save failed: ${e.message}`))
   }, [classOfferingId, meetingDate, period, userId])
 
-  function setStudentValue(studentId, value) {
-    setAttendanceMap(prev => ({ ...prev, [studentId]: value }))
-    setSaved(false)
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    autoSaveTimer.current = setTimeout(doAutoSave, getAutoSaveDelay(700))
+  function advanceSelection(fromIdx) {
+    const filtered = filteredStudentsRef.current
+    if (filtered.length === 0) return
+    setSelectedIdx(Math.min(fromIdx + 1, filtered.length - 1))
   }
 
-  // Keyboard handler: arrows to navigate, P/A/L to mark attendance
+  // Keyboard handler: arrows to navigate, P/A/L/Enter to confirm attendance and advance
   const handleKeyDown = useCallback((e) => {
     const filtered = filteredStudentsRef.current
     if (filtered.length === 0) return
@@ -229,24 +201,12 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     } else if (selectedIdx !== null) {
       const studentId = filtered[selectedIdx]?.studentId
       if (!studentId) return
-      if (e.key === 'p' || e.key === 'P') { e.preventDefault(); setStudentValue(studentId, 10) }
-      else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); setStudentValue(studentId, 0) }
-      else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); setStudentValue(studentId, 5) }
-      else if (e.key === 'ArrowRight') {
-        e.preventDefault()
-        const cycle = [10, 0, 5]
-        const cur = attendanceMap[studentId] ?? 10
-        const idx = cycle.indexOf(cur)
-        setStudentValue(studentId, cycle[(idx + 1) % 3])
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault()
-        const cycle = [10, 0, 5]
-        const cur = attendanceMap[studentId] ?? 10
-        const idx = cycle.indexOf(cur)
-        setStudentValue(studentId, cycle[(idx + 2) % 3])
-      }
+      if (e.key === 'Enter') { e.preventDefault(); confirmStudent(studentId, ATT_VALUES.P); advanceSelection(selectedIdx) }
+      else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); confirmStudent(studentId, ATT_VALUES.P); advanceSelection(selectedIdx) }
+      else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); confirmStudent(studentId, ATT_VALUES.A); advanceSelection(selectedIdx) }
+      else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); confirmStudent(studentId, ATT_VALUES.L); advanceSelection(selectedIdx) }
     }
-  }, [selectedIdx, attendanceMap, readOnly])
+  }, [selectedIdx, readOnly, confirmStudent])
 
   async function handleDeleteMeeting() {
     if (!classOfferingId || deleting) return
@@ -256,6 +216,12 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
       await deleteAttendanceForMeeting(classOfferingId, meetingDate, period)
       setDeleteConfirm(false)
       setDatesRefreshKey(k => k + 1)
+      // setMeetingDate(TODAY) below is a no-op (and skips the reload effect) when meetingDate is
+      // already TODAY — the common case, since deleting almost always happens on today's own
+      // meeting — which is exactly why the marked rows/colors used to stay stuck after deleting.
+      // Clear the local state directly instead of relying on a date change to trigger it.
+      setAttendanceMap({})
+      setSelectedIdx(null)
       setMeetingDate(TODAY)
     } catch (e) {
       setError(`Delete failed: ${e.message}`)
@@ -264,79 +230,31 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
     }
   }
 
-  async function handleFinalizeMeeting() {
-    if (!classOfferingId || finalizing) return
-    setFinalizing(true)
-    setError(null)
-    try {
-      // Always save the current on-screen state before finalizing — not only when a debounced
-      // save (setStudentValue/autoSaveTimer) happens to be pending. A brand-new meeting where
-      // every student is left at the default "P" (nothing ever clicked) never schedules that
-      // timer at all, so there'd be nothing yet in the DB for finalizeAttendanceMeeting to diff
-      // against, and it would wrongly report "no changes" even though nothing was ever saved.
-      if (autoSaveTimer.current) {
-        clearTimeout(autoSaveTimer.current)
-        autoSaveTimer.current = null
-      }
-      await doAutoSave()
-      const result = await finalizeAttendanceMeeting({ classOfferingId, meetingDate, period, userId })
-      setFinalizeConfirm(false)
-      if (result?.queued) {
-        setFinalizeNote('Queued — students will be notified once back online.')
-      } else {
-        const changed = result?.changedCount ?? 0
-        const notified = result?.notifiedCount ?? 0
-        if (changed === 0) {
-          setFinalizeNote('No attendance changes to notify.')
-        } else if (notified === 0) {
-          setFinalizeNote('Attendance recorded, but 0 students have a linked Mobile account yet.')
-        } else if (notified < changed) {
-          setFinalizeNote(`Notified ${notified} of ${changed} students (others have no linked Mobile account yet).`)
-        } else {
-          setFinalizeNote(`Notified ${notified} student${notified === 1 ? '' : 's'}.`)
-        }
-      }
-      setTimeout(() => setFinalizeNote(''), 6000)
-    } catch (e) {
-      setError(`Finalize failed: ${e.message}`)
-    } finally {
-      setFinalizing(false)
-    }
+  // Marks every enrolled student Present in one go — goes through the exact same per-student
+  // confirmStudent path each individual P/A/L press uses, so a student already marked Present
+  // correctly gets no duplicate notification (see markStudentAttendanceOnline's changed check);
+  // only students who were unmarked or marked something else actually get notified.
+  function handleMarkAllPresent() {
+    if (readOnly) return
+    for (const s of students) confirmStudent(s.studentId, ATT_VALUES.P)
+    setMarkAllConfirm(false)
   }
 
-  async function handleNewConfirm() {
-    if (!classOfferingId || latestStudents.current.length === 0) {
-      setMeetingDate(TODAY)
-      setNewConfirm(false)
-      return
-    }
-    const alreadySaved = savedDates.some(d => d.date === TODAY)
-    if (alreadySaved) {
-      setMeetingDate(TODAY)
-      setNewConfirm(false)
-      return
-    }
-    try {
-      const newMeetingNumber = savedDates.length + 1
-      const entries = latestStudents.current.map(s => ({
-        studentId:       s.studentId,
-        attendanceValue: ATT_VALUES.P,
-      }))
-      await saveAttendanceForMeeting({
-        classOfferingId,
-        meetingDate: TODAY,
-        period,
-        meetingNumber: newMeetingNumber,
-        entries,
-        createdBy: userId,
-      })
-      setDatesRefreshKey(k => k + 1)
-    } catch (e) {
-      setError(`Failed to create meeting: ${e.message}`)
-    } finally {
-      setMeetingDate(TODAY)
-      setNewConfirm(false)
-    }
+  // "+ New" just points the encoder at today's date — it no longer writes anything to the
+  // database itself. The entry-loading effect above naturally shows an empty (all-unmarked)
+  // meeting for a date with no saved rows yet, and a provisional meeting number derived purely
+  // from savedDates, same as manually typing a new date into the Date field would.
+  function handleNewConfirm() {
+    // setMeetingDate(TODAY) alone is a no-op (skips the reload effect) whenever meetingDate is
+    // already TODAY — the common case, since this button is specifically "new meeting (today)."
+    // Bumping entriesRefreshKey forces that effect to re-run regardless, so it always re-syncs
+    // with whatever's actually in the database for today (empty, or already marked) instead of
+    // either silently doing nothing or wrongly assuming today must be empty. A dedicated key
+    // (not datesRefreshKey, which also bumps after every single mark) so this doesn't flash the
+    // loading skeleton on every P/A/L/Enter confirm — only on this deliberate, occasional click.
+    setMeetingDate(TODAY)
+    setEntriesRefreshKey(k => k + 1)
+    setNewConfirm(false)
   }
 
   const isSavedMeeting = savedDates.some(d => d.date === meetingDate)
@@ -347,15 +265,20 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
       const name = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ').toLowerCase()
       if (!name.includes(_q) && !(s.studentNumber ?? '').toLowerCase().includes(_q)) return false
     }
-    if (filterValue !== null && (attendanceMap[s.studentId] ?? ATT_VALUES.P) !== filterValue) return false
+    if (filterValue === 'unmarked') {
+      if (attendanceMap[s.studentId] !== undefined) return false
+    } else if (filterValue !== null && attendanceMap[s.studentId] !== filterValue) {
+      return false
+    }
     return true
   })
   filteredStudentsRef.current = filteredStudents
 
   const loading = loadingStudents || loadingEntries
-  const totalP = students.filter(s => (attendanceMap[s.studentId] ?? ATT_VALUES.P) === 10).length
-  const totalL = students.filter(s => (attendanceMap[s.studentId] ?? ATT_VALUES.P) === 5).length
-  const totalA = students.filter(s => (attendanceMap[s.studentId] ?? ATT_VALUES.P) === 0).length
+  const totalP = students.filter(s => attendanceMap[s.studentId] === 10).length
+  const totalL = students.filter(s => attendanceMap[s.studentId] === 5).length
+  const totalA = students.filter(s => attendanceMap[s.studentId] === 0).length
+  const totalUnmarked = students.filter(s => attendanceMap[s.studentId] === undefined).length
 
   if (!classOfferingId) return null
 
@@ -370,7 +293,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
             type="date"
             className={styles.dateInput}
             value={meetingDate}
-            onChange={e => { setMeetingDate(e.target.value); setSaved(false) }}
+            onChange={e => setMeetingDate(e.target.value)}
           />
         </div>
 
@@ -381,7 +304,7 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
               <button
                 key={p}
                 className={`${styles.periodBtn} ${period === p ? styles.periodBtnActive : ''}`}
-                onClick={() => { setPeriod(p); setSaved(false) }}
+                onClick={() => setPeriod(p)}
               >
                 {p === 'midterm' ? 'Midterm' : 'Final'}
               </button>
@@ -399,10 +322,11 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
         <div className={styles.controlGroup}>
           <label className={styles.controlLabel}>Filter</label>
           <div className={styles.attFilterGroup}>
-            {[{ v: null, label: 'All' }, { v: 10, label: 'P' }, { v: 0, label: 'A' }, { v: 5, label: 'L' }].map(({ v, label }) => (
+            {[{ v: null, label: 'All' }, { v: 10, label: 'P' }, { v: 0, label: 'A' }, { v: 5, label: 'L' }, { v: 'unmarked', label: '—' }].map(({ v, label }) => (
               <button
                 key={label}
-                className={`${styles.attFilterBtn} ${filterValue === v ? styles[`attFilterBtn${label}`] : ''}`}
+                className={`${styles.attFilterBtn} ${filterValue === v ? styles[`attFilterBtn${label === '—' ? 'Unmarked' : label}`] : ''}`}
+                title={label === '—' ? 'Unmarked' : undefined}
                 onClick={() => { setFilterValue(prev => prev === v ? null : v); setSelectedIdx(null) }}
               >
                 {label}
@@ -438,7 +362,17 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
         </span>
         {savedDates.length === 0 ? (
           <div className={styles.emptyDatesRow}>
-            <span className={styles.savedDatesEmpty}>No meetings saved yet</span>
+            {meetingNumber === null ? (
+              <span className={styles.savedDatesEmpty}>No meetings saved yet</span>
+            ) : (
+              // Nothing's actually saved to this date yet (no student confirmed) — show it as a
+              // draft chip so the teacher can see they're working on M{n} {date} instead of it
+              // looking like nothing happened, matching what a real chip becomes once saved.
+              <span className={`${styles.dateChip} ${styles.dateChipDraft}`} title="Not yet saved — mark a student to save this meeting">
+                <span className={styles.dateChipNum}>M{meetingNumber}</span>
+                <span className={styles.dateChipDate}>{formatDateShort(meetingDate)}</span>
+              </span>
+            )}
             {readOnly ? null : !newConfirm ? (
               <button
                 className={styles.dateChip}
@@ -457,20 +391,28 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
           </div>
         ) : (
           <div className={styles.savedDatesScroll}>
-            {savedDates.map(({ date, meetingNumber }) => (
+            {savedDates.map(({ date, meetingNumber: savedMeetingNumber }) => (
               <button
                 key={date}
                 className={`${styles.dateChip} ${date === meetingDate ? styles.dateChipActive : ''}`}
                 onClick={() => { setMeetingDate(date); setNewConfirm(false); setDeleteConfirm(false) }}
                 title={date}
               >
-                <span className={styles.dateChipNum}>M{meetingNumber}</span>
+                <span className={styles.dateChipNum}>M{savedMeetingNumber}</span>
                 <span className={styles.dateChipDate}>{formatDateShort(date)}</span>
               </button>
             ))}
+            {!savedDates.some(d => d.date === meetingDate) && meetingNumber !== null && (
+              // Same draft-chip treatment as the empty-list branch above — the meeting currently
+              // being viewed hasn't had anyone confirmed yet, so it's not in savedDates at all.
+              <span className={`${styles.dateChip} ${styles.dateChipDraft}`} title="Not yet saved — mark a student to save this meeting">
+                <span className={styles.dateChipNum}>M{meetingNumber}</span>
+                <span className={styles.dateChipDate}>{formatDateShort(meetingDate)}</span>
+              </span>
+            )}
             {readOnly ? null : !newConfirm ? (
               <button
-                className={`${styles.dateChip} ${!savedDates.some(d => d.date === meetingDate) ? styles.dateChipNew : styles.dateChipAddNew}`}
+                className={`${styles.dateChip} ${styles.dateChipAddNew}`}
                 onClick={() => { setNewConfirm(true); setDeleteConfirm(false) }}
                 title="New meeting (today)"
               >
@@ -496,57 +438,51 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
           </div>
         )}
 
-        {!readOnly && isSavedMeeting && (
+        {!readOnly && students.length > 0 && (
           <div className={styles.meetingActionsGroup}>
-            {finalizeNote && <span className={styles.finalizedNote}>{finalizeNote}</span>}
-
-            {!finalizeConfirm ? (
+            {!markAllConfirm ? (
               <button
-                className={styles.finalizeBtn}
-                onClick={() => { setFinalizeConfirm(true); setDeleteConfirm(false) }}
-                disabled={finalizing || autoSaving}
-                title="Notify all students of their attendance for this date"
+                className={styles.markAllBtn}
+                onClick={() => { setMarkAllConfirm(true); setDeleteConfirm(false) }}
               >
-                Finalize Attendance
+                Mark All Present
               </button>
             ) : (
               <div className={styles.newConfirmGroup}>
-                <span className={styles.newConfirmLabel}>Notify all students of today's attendance?</span>
-                <button className={styles.deleteCancelBtn} onClick={() => setFinalizeConfirm(false)} disabled={finalizing}>
-                  Cancel
-                </button>
-                <button className={styles.newConfirmBtn} onClick={handleFinalizeMeeting} disabled={finalizing}>
-                  {finalizing ? 'Finalizing…' : 'Confirm'}
-                </button>
+                <span className={styles.newConfirmLabel}>Mark every student Present?</span>
+                <button className={styles.deleteCancelBtn} onClick={() => setMarkAllConfirm(false)}>Cancel</button>
+                <button className={styles.newConfirmBtn} onClick={handleMarkAllPresent}>Confirm</button>
               </div>
             )}
 
-            {!deleteConfirm ? (
-              <button
-                className={styles.deleteBtn}
-                onClick={() => { setDeleteConfirm(true); setFinalizeConfirm(false) }}
-                disabled={deleting || autoSaving}
-              >
-                Delete Meeting
-              </button>
-            ) : (
-              <div className={styles.deleteConfirmGroup}>
-                <span className={styles.deleteConfirmLabel}>Delete this meeting?</span>
+            {isSavedMeeting && (
+              !deleteConfirm ? (
                 <button
-                  className={styles.deleteCancelBtn}
-                  onClick={() => setDeleteConfirm(false)}
+                  className={styles.deleteBtn}
+                  onClick={() => { setDeleteConfirm(true); setMarkAllConfirm(false) }}
                   disabled={deleting}
                 >
-                  Cancel
+                  Delete Meeting
                 </button>
-                <button
-                  className={styles.deleteConfirmBtn}
-                  onClick={handleDeleteMeeting}
-                  disabled={deleting}
-                >
-                  {deleting ? 'Deleting…' : 'Yes, Delete'}
-                </button>
-              </div>
+              ) : (
+                <div className={styles.deleteConfirmGroup}>
+                  <span className={styles.deleteConfirmLabel}>Delete this meeting?</span>
+                  <button
+                    className={styles.deleteCancelBtn}
+                    onClick={() => setDeleteConfirm(false)}
+                    disabled={deleting}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className={styles.deleteConfirmBtn}
+                    onClick={handleDeleteMeeting}
+                    disabled={deleting}
+                  >
+                    {deleting ? 'Deleting…' : 'Yes, Delete'}
+                  </button>
+                </div>
+              )
             )}
           </div>
         )}
@@ -579,17 +515,18 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
               <span className={styles.colNum}>Student No.</span>
               <span className={styles.colName}>Full Name</span>
               <span className={styles.colAtt}>Attendance</span>
-              <span className={styles.colHint}>↑↓ ← → P · A · L</span>
+              <span className={styles.colHint}>↑↓ nav · Enter/P/A/L confirm + notify</span>
             </div>
 
             {filteredStudents.map((s, i) => {
-              const val        = attendanceMap[s.studentId] ?? ATT_VALUES.P
+              const val        = attendanceMap[s.studentId]
               const isSelected = selectedIdx === i
+              const rowStatusClass = val === 10 ? styles.rowPresent : val === 0 ? styles.rowAbsent : val === 5 ? styles.rowLate : ''
               return (
                 <div
                   key={s.studentId}
                   ref={el => { rowRefs.current[i] = el }}
-                  className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
+                  className={`${styles.row} ${isSelected ? styles.rowSelected : ''} ${rowStatusClass}`}
                   onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
                 >
                   <span className={styles.colIdx}>
@@ -609,7 +546,13 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
                         <button
                           key={v}
                           className={`${styles.attBtn} ${val === v ? styles[`attBtn${ATT_LABELS[v]}`] : ''}`}
-                          onClick={e => { e.stopPropagation(); if (!readOnly) setStudentValue(s.studentId, v) }}
+                          onClick={e => {
+                            e.stopPropagation()
+                            if (readOnly) return
+                            setSelectedIdx(i)
+                            confirmStudent(s.studentId, v)
+                            advanceSelection(i)
+                          }}
                           disabled={readOnly}
                           title={readOnly ? undefined : (v === 10 ? 'Present (P)' : v === 5 ? 'Late (L)' : 'Absent (A)')}
                         >
@@ -639,6 +582,11 @@ export default function AttendanceEncoderGrid({ classOfferingId, userId, readOnl
                 <span className={styles.summaryDot} style={{ background: '#b91c1c' }} />
                 <span className={styles.summaryLabel}>Absent</span>
                 <span className={styles.summaryCount}>{totalA}</span>
+              </span>
+              <span className={styles.summaryItem}>
+                <span className={styles.summaryDot} style={{ background: '#9ca3af' }} />
+                <span className={styles.summaryLabel}>Unmarked</span>
+                <span className={styles.summaryCount}>{totalUnmarked}</span>
               </span>
               <span className={styles.summaryTotal}>
                 {searchQuery ? `${filteredStudents.length} of ${students.length} students` : `${students.length} students`}
