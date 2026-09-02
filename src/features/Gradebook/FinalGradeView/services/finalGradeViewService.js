@@ -4,8 +4,54 @@ import { writeOrQueue } from '@/services/offlineQueue'
 import { QUEUE_OP } from '@/constants/syncStatus'
 import { getIsOnline } from '@/services/networkStatus'
 import { fetchActiveStudents } from '@/features/Attendance/services/attendanceService'
+import { notifyStudents } from '@/services/notificationService'
 
 export { fetchActiveStudents }
+
+// Best-effort, mirrors notifyGradePosted's class-label lookup exactly. Reuses the shared
+// grade_finalize_notifications log (same table Scores/SOG/Finalize Grades already log into) with
+// a dedicated 'grade_incentive' item_key, so a re-save with the exact same value notifies nobody
+// — only a genuine change does.
+async function notifyGradeIncentiveChange(classOfferingId, studentId, value) {
+  try {
+    const { data: existingLog } = await supabase
+      .from('grade_finalize_notifications')
+      .select('notified_value')
+      .eq('class_offering_id', classOfferingId)
+      .eq('student_id', studentId)
+      .eq('item_key', 'grade_incentive')
+      .maybeSingle()
+    const prevValue = existingLog?.notified_value
+    const newValue = String(value)
+    if (prevValue !== undefined && prevValue === newValue) return 0
+
+    const { error: logErr } = await supabase
+      .from('grade_finalize_notifications')
+      .upsert(
+        { class_offering_id: classOfferingId, student_id: studentId, item_key: 'grade_incentive', notified_value: newValue },
+        { onConflict: 'class_offering_id,student_id,item_key' }
+      )
+    if (logErr) throw logErr
+
+    const { data: cls } = await supabase
+      .from('class_offerings')
+      .select('subjects(subject_code, title), sections(section_code)')
+      .eq('id', classOfferingId)
+      .maybeSingle()
+    const sub = cls?.subjects
+    const sec = cls?.sections
+    const label = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'your class'
+
+    return await notifyStudents([studentId], {
+      notificationType: 'general',
+      title: 'Incentive Points Updated',
+      message: `Your final grade incentive points for ${label} are now ${newValue}.`,
+      metadata: { class_offering_id: classOfferingId },
+    })
+  } catch {
+    return 0 /* non-fatal, matches notifyGradePosted's own try/catch */
+  }
+}
 
 export async function fetchFinalGradeData(classOfferingId) {
   return readOrCache(`final_grade_data_${classOfferingId}`, async () => {
@@ -69,12 +115,14 @@ export async function applyGradeIncentiveUpdate(classOfferingId, studentId, valu
     .eq('student_id', studentId)
     .select('id')
   if (error) throw error
-  if (data.length > 0) return
+  if (data.length === 0) {
+    const { error: insErr } = await supabase
+      .from('grades')
+      .insert({ class_offering_id: classOfferingId, student_id: studentId, incentive_points: value })
+    if (insErr) throw insErr
+  }
 
-  const { error: insErr } = await supabase
-    .from('grades')
-    .insert({ class_offering_id: classOfferingId, student_id: studentId, incentive_points: value })
-  if (insErr) throw insErr
+  await notifyGradeIncentiveChange(classOfferingId, studentId, value)
 }
 
 export async function saveGradeIncentive(classOfferingId, studentId, value) {

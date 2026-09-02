@@ -11,6 +11,7 @@ import {
 } from '@/features/Attendance/services/attendanceService'
 import { getComponentsFromQueue } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
 import { lookupEquivalent } from '../../utils/gradeCompute'
+import { notifyStudents } from '@/services/notificationService'
 
 export { fetchActiveStudents }
 
@@ -69,6 +70,51 @@ export async function saveIncentive(classOfferingId, period, studentId, value) {
   )
 }
 
+// Best-effort, mirrors notifyGradePosted's class-label lookup exactly. Reuses the shared
+// grade_finalize_notifications log (same table the Scores tab and Finalize Grades already log
+// into) with a dedicated item_key per period, so a re-save with the exact same incentive value
+// notifies nobody — only a genuine change does.
+async function notifyIncentiveChange(classOfferingId, period, studentId, value, itemKey, itemLabel) {
+  try {
+    const { data: existingLog } = await supabase
+      .from('grade_finalize_notifications')
+      .select('notified_value')
+      .eq('class_offering_id', classOfferingId)
+      .eq('student_id', studentId)
+      .eq('item_key', itemKey)
+      .maybeSingle()
+    const prevValue = existingLog?.notified_value
+    const newValue = String(value)
+    if (prevValue !== undefined && prevValue === newValue) return 0
+
+    const { error: logErr } = await supabase
+      .from('grade_finalize_notifications')
+      .upsert(
+        { class_offering_id: classOfferingId, student_id: studentId, item_key: itemKey, notified_value: newValue },
+        { onConflict: 'class_offering_id,student_id,item_key' }
+      )
+    if (logErr) throw logErr
+
+    const { data: cls } = await supabase
+      .from('class_offerings')
+      .select('subjects(subject_code, title), sections(section_code)')
+      .eq('id', classOfferingId)
+      .maybeSingle()
+    const sub = cls?.subjects
+    const sec = cls?.sections
+    const label = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'your class'
+
+    return await notifyStudents([studentId], {
+      notificationType: 'general',
+      title: 'Incentive Points Updated',
+      message: `Your ${itemLabel} incentive points for ${label} are now ${newValue}.`,
+      metadata: { class_offering_id: classOfferingId },
+    })
+  } catch {
+    return 0 /* non-fatal, matches notifyGradePosted's own try/catch */
+  }
+}
+
 // UPDATE alone silently matches zero rows (no error) if this student has no grade_components
 // row yet for the period — e.g. added to the roster before any score was ever saved there.
 // grade_components has no unique constraint to upsert against, so fall back to an insert.
@@ -81,12 +127,15 @@ export async function applyIncentiveUpdate(classOfferingId, period, studentId, v
     .eq('student_id', studentId)
     .select('student_id')
   if (error) throw error
-  if (data.length > 0) return
+  if (data.length === 0) {
+    const { error: insErr } = await supabase
+      .from('grade_components')
+      .insert({ class_offering_id: classOfferingId, student_id: studentId, period, incentive_points: value })
+    if (insErr) throw insErr
+  }
 
-  const { error: insErr } = await supabase
-    .from('grade_components')
-    .insert({ class_offering_id: classOfferingId, student_id: studentId, period, incentive_points: value })
-  if (insErr) throw insErr
+  const periodLabel = period === 'midterm' ? 'Midterm' : 'Final Term'
+  await notifyIncentiveChange(classOfferingId, period, studentId, value, `${period}_incentive`, periodLabel)
 }
 
 async function fetchIsLocked(classOfferingId) {

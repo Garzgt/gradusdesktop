@@ -273,8 +273,16 @@ export default function SogPage({ classOfferingId, readOnly = false }) {
                         step="0.01"
                         value={incentive || ''}
                         placeholder="0"
+                        data-rowidx={i}
                         onClick={e => e.stopPropagation()}
                         onChange={e => { e.stopPropagation(); handleIncentiveChange(s.studentId, e.target.value) }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            const next = gridRef.current?.querySelector(`input[data-rowidx="${i + 1}"]`)
+                            if (next) { next.focus(); setSelectedIdx(i + 1) }
+                          }
+                        }}
                       />
                     ) : <span className={styles.dash}>—</span>}
                   </div>
