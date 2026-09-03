@@ -67,14 +67,16 @@ export async function notifyStudents(studentIds, { notificationType, title, mess
 // per-student score breakdown) instead of one shared message for everyone — still just one
 // batched user_id lookup + one batched insert regardless of how many students are in the list.
 export async function notifyStudentsIndividually(items) {
+  console.log('[ACHIEVER-DEBUG] notifyStudentsIndividually called with items:', items)
   try {
-    if (!items?.length) return 0
+    if (!items?.length) { console.log('[ACHIEVER-DEBUG] notifyStudentsIndividually: empty items, returning 0'); return 0 }
     const studentIds = items.map(i => i.studentId)
     const { data: students, error } = await supabase
       .from('students')
       .select('id, user_id')
       .in('id', studentIds)
     if (error) throw error
+    console.log('[ACHIEVER-DEBUG] notifyStudentsIndividually students lookup:', students)
     const userIdByStudent = {}
     for (const s of students ?? []) if (s.user_id) userIdByStudent[s.id] = s.user_id
 
@@ -87,7 +89,8 @@ export async function notifyStudentsIndividually(items) {
         message: i.message,
         metadata: i.metadata ?? null,
       }))
-    if (recipients.length === 0) return 0
+    console.log('[ACHIEVER-DEBUG] notifyStudentsIndividually recipients (after filtering for linked user_id):', recipients)
+    if (recipients.length === 0) { console.log('[ACHIEVER-DEBUG] notifyStudentsIndividually: no recipients with linked accounts, returning 0'); return 0 }
 
     const rows = recipients.map(({ userId, notificationType, title, message, metadata }) => ({
       recipient_user_id: userId,
@@ -98,10 +101,11 @@ export async function notifyStudentsIndividually(items) {
     }))
     const { error: insErr } = await supabase.from('notifications').insert(rows)
     if (insErr) throw insErr
+    console.log('[ACHIEVER-DEBUG] notifyStudentsIndividually: notifications insert succeeded, rows:', rows.length)
     await sendPushNotifications(recipients)
     return rows.length
   } catch (err) {
-    console.warn('[notifyStudentsIndividually] failed (non-fatal):', err.message)
+    console.error('[ACHIEVER-DEBUG] notifyStudentsIndividually threw:', err)
     return 0
   }
 }

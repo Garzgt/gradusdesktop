@@ -2,7 +2,7 @@ import { supabase } from '@/config/supabase'
 import { QUEUE_OP } from '@/constants/syncStatus'
 import { applyIncentiveUpdate } from '@/features/Gradebook/Sog/services/sogService'
 import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/services/finalGradeViewService'
-import { splitGradeRowsForPosting, notifyGradePosted } from '@/features/GradePosting/services/gradePostingService'
+import { splitGradeRowsForPosting, notifyGradePosted, snapshotHonorsBeforePost, notifyNewAchievers } from '@/features/GradePosting/services/gradePostingService'
 import { syncGradeComponentsAttendance, markStudentAttendanceOnline } from '@/features/Attendance/services/attendanceService'
 import { runScoreNotification } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
 
@@ -108,6 +108,8 @@ export async function processQueueItem({ op_type, payload }) {
   }
   else if (op_type === QUEUE_OP.POST_GRADES) {
     const { classOfferingId, userId, now, gradeRows } = payload
+    const studentIds = gradeRows.map(r => r.studentId)
+    const { termId, termLabel, beforeHonorMap } = await snapshotHonorsBeforePost(classOfferingId, studentIds)
     const { toInsert, toUpdate } = await splitGradeRowsForPosting(classOfferingId, gradeRows, now, userId)
     const [r1, r2, r3] = await Promise.all([
       supabase.from('grade_components')
@@ -142,7 +144,8 @@ export async function processQueueItem({ op_type, payload }) {
         after_value:        { status: 'posted', student_count: toInsert.length + toUpdate.length },
       })
     } catch { /* audit log failure shouldn't block finalizing */ }
-    await notifyGradePosted(classOfferingId, gradeRows.map(r => r.studentId))
+    await notifyGradePosted(classOfferingId, studentIds)
+    await notifyNewAchievers(termId, termLabel, studentIds, beforeHonorMap)
   }
   else if (op_type === QUEUE_OP.UNPOST_GRADES) {
     const { classOfferingId, userId } = payload

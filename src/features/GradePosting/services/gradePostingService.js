@@ -187,6 +187,7 @@ async function buildFinalGradeNotificationPlan(classOfferingId, studentIds, clas
 // enum audit. Only students whose overall final grade actually changed since the last time this
 // class notified them get a fresh notification.
 export async function notifyGradePosted(classOfferingId, studentIds) {
+  console.log('[ACHIEVER-DEBUG] notifyGradePosted called with:', { classOfferingId, studentIds })
   try {
     const { data: cls } = await supabase
       .from('class_offerings')
@@ -198,6 +199,7 @@ export async function notifyGradePosted(classOfferingId, studentIds) {
     const classLabel = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'your class'
 
     const { toNotify, logUpserts } = await buildFinalGradeNotificationPlan(classOfferingId, studentIds, classLabel)
+    console.log('[ACHIEVER-DEBUG] notifyGradePosted toNotify:', toNotify)
 
     if (logUpserts.length > 0) {
       const { error } = await supabase
@@ -206,17 +208,95 @@ export async function notifyGradePosted(classOfferingId, studentIds) {
       if (error) throw error
     }
 
-    await notifyStudentsIndividually(toNotify.map(({ studentId, title, message }) => ({
+    const sentCount = await notifyStudentsIndividually(toNotify.map(({ studentId, title, message }) => ({
       studentId,
       notificationType: 'grade_posted',
       title,
       message,
       metadata: { class_offering_id: classOfferingId },
     })))
-  } catch { /* non-fatal, matches the existing grade_audit_logs try/catch right above it */ }
+    console.log('[ACHIEVER-DEBUG] notifyGradePosted -> notifyStudentsIndividually returned:', sentCount)
+  } catch (err) { console.error('[ACHIEVER-DEBUG] notifyGradePosted threw:', err) }
+}
+
+const HONOR_LABELS = {
+  presidents_list: "President's List",
+  deans_list:      "Dean's List",
+}
+
+// Only presidents_list/deans_list (auto_award_honors) are covered here — top25_university
+// is a whole-cohort recalculation on every post (many students can shift in/out of the
+// ranking at once), which is a different diffing problem and out of scope for this notifier.
+async function fetchHonorSnapshot(termId, studentIds) {
+  if (!termId || !studentIds?.length) return {}
+  const { data, error } = await supabase
+    .from('academic_honors')
+    .select('student_id, honor_type, gwa')
+    .eq('term_id', termId)
+    .in('student_id', studentIds)
+    .in('honor_type', ['presidents_list', 'deans_list'])
+  if (error) throw error
+  const map = {}
+  for (const row of data ?? []) map[row.student_id] = { honorType: row.honor_type, gwa: row.gwa }
+  return map
+}
+
+// auto_award_honors() deletes+reinserts the academic_honors row on every qualifying re-post,
+// even when the honor_type hasn't actually changed — so diffing on row identity would re-notify
+// on every correction. Comparing honor_type before vs. after this specific post instead means a
+// student only gets notified on a genuine new award or an upgrade (e.g. Dean's -> President's),
+// never on a re-post that leaves their standing unchanged.
+export async function notifyNewAchievers(termId, termLabel, studentIds, beforeMap) {
+  console.log('[ACHIEVER-DEBUG] notifyNewAchievers called with:', { termId, termLabel, studentIds, beforeMap })
+  try {
+    const afterMap = await fetchHonorSnapshot(termId, studentIds)
+    console.log('[ACHIEVER-DEBUG] afterMap:', afterMap)
+    const toNotify = studentIds
+      .filter(id => afterMap[id] && afterMap[id].honorType !== beforeMap[id]?.honorType)
+      .map(id => {
+        const { honorType, gwa } = afterMap[id]
+        const label = HONOR_LABELS[honorType]
+        return {
+          studentId: id,
+          notificationType: 'achiever_awarded',
+          title: 'Congratulations, Achiever!',
+          message: `You've earned a spot on the ${label} for ${termLabel} with a GWA of ${Number(gwa).toFixed(4)}. Generate your certificate in My Recognition.`,
+          metadata: { term_id: termId, honor_type: honorType },
+        }
+      })
+    console.log('[ACHIEVER-DEBUG] toNotify list:', toNotify)
+    if (toNotify.length === 0) {
+      console.log('[ACHIEVER-DEBUG] Nothing to notify — no honor_type change detected for any student.')
+      return
+    }
+    const sentCount = await notifyStudentsIndividually(toNotify)
+    console.log('[ACHIEVER-DEBUG] notifyStudentsIndividually returned:', sentCount)
+  } catch (err) {
+    console.error('[ACHIEVER-DEBUG] notifyNewAchievers threw:', err)
+  }
+}
+
+// Exported so syncRunner's offline-queue replay of POST_GRADES can run the identical before/after
+// honor diff as the direct online path — whichever path a given post happens to take depending on
+// connectivity at that moment must never silently skip the achiever notification.
+export async function snapshotHonorsBeforePost(classOfferingId, studentIds) {
+  console.log('[ACHIEVER-DEBUG] snapshotHonorsBeforePost called with:', { classOfferingId, studentIds })
+  const { data: offeringRow, error: offErr } = await supabase
+    .from('class_offerings')
+    .select('term_id, academic_terms(school_year, semester)')
+    .eq('id', classOfferingId)
+    .maybeSingle()
+  if (offErr) console.error('[ACHIEVER-DEBUG] class_offerings lookup failed:', offErr)
+  const termId = offeringRow?.term_id ?? null
+  const term = offeringRow?.academic_terms
+  const termLabel = term ? `${term.semester === 1 ? '1st Sem' : '2nd Sem'} ${term.school_year}` : 'this term'
+  const beforeHonorMap = await fetchHonorSnapshot(termId, studentIds)
+  console.log('[ACHIEVER-DEBUG] snapshotHonorsBeforePost result:', { termId, termLabel, beforeHonorMap })
+  return { termId, termLabel, beforeHonorMap }
 }
 
 export async function postGrades(classOfferingId, userId, gradeRows) {
+  console.log('[ACHIEVER-DEBUG] postGrades ENTERED with:', { classOfferingId, userId, studentCount: gradeRows?.length })
   const now = new Date().toISOString()
   patchPostedStatus(classOfferingId, 'posted', now, gradeRows)
 
@@ -224,6 +304,9 @@ export async function postGrades(classOfferingId, userId, gradeRows) {
     QUEUE_OP.POST_GRADES,
     { classOfferingId, userId, now, gradeRows },
     async () => {
+      const studentIds = gradeRows.map(r => r.studentId)
+      const { termId, termLabel, beforeHonorMap } = await snapshotHonorsBeforePost(classOfferingId, studentIds)
+
       const { toInsert, toUpdate } = await splitGradeRowsForPosting(classOfferingId, gradeRows, now, userId)
       const [r1, r2, r3] = await Promise.all([
         supabase.from('grade_components')
@@ -261,7 +344,10 @@ export async function postGrades(classOfferingId, userId, gradeRows) {
           after_value:        { status: 'posted', student_count: toInsert.length + toUpdate.length },
         })
       } catch { /* audit log failure shouldn't block finalizing */ }
-      await notifyGradePosted(classOfferingId, gradeRows.map(r => r.studentId))
+      console.log('[ACHIEVER-DEBUG] postGrades: writes done, about to call notifyGradePosted then notifyNewAchievers')
+      await notifyGradePosted(classOfferingId, studentIds)
+      await notifyNewAchievers(termId, termLabel, studentIds, beforeHonorMap)
+      console.log('[ACHIEVER-DEBUG] postGrades: both notify calls completed without throwing')
     }
   )
 }
