@@ -72,6 +72,18 @@ const IconAlertTriangle = () => (
     <line x1="12" y1="17" x2="12.01" y2="17"/>
   </svg>
 )
+const IconAppLinked = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="5" y="2" width="14" height="20" rx="2"/>
+    <path d="M9 16l2 2 4-5"/>
+  </svg>
+)
+const IconAppUnlinked = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="5" y="2" width="14" height="20" rx="2"/>
+    <line x1="12" y1="18" x2="12.01" y2="18"/>
+  </svg>
+)
 const IconHistory = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
@@ -81,29 +93,6 @@ const IconHistory = () => (
 )
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function majorityBatchYear(students) {
-  const counts = {}
-  for (const row of students) {
-    if (!row.is_active) continue
-    const batch = String(row.students?.student_number ?? '').slice(0, 4)
-    if (!/^\d{4}$/.test(batch)) continue
-    counts[batch] = (counts[batch] ?? 0) + 1
-  }
-  let top = null, max = 0
-  for (const [year, n] of Object.entries(counts)) {
-    if (n > max) { max = n; top = year }
-  }
-  return top
-}
-
-function computeYearLevel(studentNumber, majorBatch, subjectYear) {
-  if (!subjectYear) return null
-  const batch = String(studentNumber ?? '').slice(0, 4)
-  if (!/^\d{4}$/.test(batch) || !majorBatch) return subjectYear
-  const diff = parseInt(majorBatch) - parseInt(batch)
-  return Math.min(Math.max(subjectYear + diff, 1), 4)
-}
-
 function fullName(s) {
   if (!s) return '—'
   const parts = [s.last_name, s.first_name]
@@ -257,7 +246,6 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
   const activeCount  = students.filter(s => s.is_active).length
   const removedCount = students.filter(s => !s.is_active).length
 
-  const batchYear   = majorityBatchYear(students)
   const subjectYear = selectedAssignment.subjects?.year_level ?? null
 
   const q = searchQuery.trim().toLowerCase()
@@ -268,8 +256,12 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
       if (!name.includes(q) && !(s.student_number ?? '').toLowerCase().includes(q)) return false
     }
     if (typeFilter !== 'all') {
-      const batch = String(s.student_number ?? '').slice(0, 4)
-      const isReg = batchYear && /^\d{4}$/.test(batch) ? batch === batchYear : null
+      // "Regular" for this class means the subject's own year level matches the student's
+      // actual stored current_year_level -- the same on-schedule definition used everywhere
+      // else in the system (auto_award_honors, get_student_rankings), not a batch-number guess.
+      const isReg = subjectYear != null && s.current_year_level != null
+        ? s.current_year_level === subjectYear
+        : null
       if (typeFilter === 'regular'   && isReg !== true)  return false
       if (typeFilter === 'irregular' && isReg !== false) return false
     }
@@ -407,7 +399,9 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
                 <span className={styles.colIndex}>#</span>
                 <span className={styles.colStudentNo}>Student No.</span>
                 <span className={styles.colName}>Full Name</span>
+                <span className={styles.colApp}>App</span>
                 <span className={styles.colSex}>Sex</span>
+                <span className={styles.colContact}>Contact</span>
                 <span className={styles.colProgram}>Program</span>
                 <span className={styles.colYear}>Year</span>
                 <span className={styles.colType}>Type</span>
@@ -421,9 +415,10 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
                 const s          = row.students ?? {}
                 const isActive   = row.is_active
                 const isConfirming = confirmRow?.id === row.id
-                const batch      = String(s.student_number ?? '').slice(0, 4)
-                const isRegular  = batchYear && /^\d{4}$/.test(batch) ? batch === batchYear : null
-                const displayYear = computeYearLevel(s.student_number, batchYear, subjectYear)
+                const isRegular  = subjectYear != null && s.current_year_level != null
+                  ? s.current_year_level === subjectYear
+                  : null
+                const displayYear = s.current_year_level ?? null
 
                 // ── Inline confirm row ──────────────────────────────────────
                 if (isConfirming) {
@@ -491,8 +486,16 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
                     <span className={styles.colName}>
                       <span className={styles.studentName}>{fullName(s)}</span>
                     </span>
+                    <span className={styles.colApp} title={s.user_id ? 'Registered on the mobile app' : 'Has not registered on the mobile app yet'}>
+                      {s.user_id
+                        ? <span className={styles.appLinked}><IconAppLinked /></span>
+                        : <span className={styles.appUnlinked}><IconAppUnlinked /></span>}
+                    </span>
                     <span className={styles.colSex}>
                       <span className={styles.sexLabel}>{s.sex ?? '—'}</span>
+                    </span>
+                    <span className={styles.colContact}>
+                      <span className={styles.contactText} title={s.contact_number ?? ''}>{s.contact_number ?? '—'}</span>
                     </span>
                     <span className={styles.colProgram}>
                       {s.programs?.code
@@ -503,7 +506,9 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
                       {displayYear ? `Year ${displayYear}` : '—'}
                     </span>
                     <span className={styles.colType}>
-                      {isRegular === null ? (
+                      {s.is_transferee ? (
+                        <span className={`${styles.typeBadge} ${styles.typeTransferee}`}>Transferee</span>
+                      ) : isRegular === null ? (
                         <span className={styles.muted}>—</span>
                       ) : isRegular ? (
                         <span className={`${styles.typeBadge} ${styles.typeRegular}`}>Regular</span>

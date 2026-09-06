@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { lookupEquivalent } from '../utils/gradeCompute'
+import { lookupEquivalent, roundTo4 } from '../utils/gradeCompute'
 import { fetchActiveStudents, fetchFinalGradeData, saveGradeIncentive } from './services/finalGradeViewService'
 import { exportGradesheet } from './services/exportService'
 import styles from './FinalGradeViewPage.module.css'
@@ -32,18 +32,22 @@ function SkeletonRows({ count = 5 }) {
 // preview that includes all three incentive slots: midterm/final (entered in SOG, stored per-
 // period on grade_components) and gradeIncentive (entered right on this page, stored as a
 // draft grades row via saveGradeIncentive — see the "Grade Incentive" column below).
+//
+// midGrade/finGrade returned here already have their period's incentive folded in (matching
+// what SOG's own "Grade" column shows, and what GradePostingPage.jsx now also computes/stores)
+// — the raw, pre-incentive term_grade_numeric is never displayed on its own.
 function computeStudentFinalGrade(midRow, finRow, postedRow, draftGradeIncentive = 0) {
-  const midGrade = midRow?.term_grade_numeric !== null && midRow?.term_grade_numeric !== undefined
+  const midRaw = midRow?.term_grade_numeric !== null && midRow?.term_grade_numeric !== undefined
     ? Number(midRow.term_grade_numeric)
     : null
-  const finGrade = finRow?.term_grade_numeric !== null && finRow?.term_grade_numeric !== undefined
+  const finRaw = finRow?.term_grade_numeric !== null && finRow?.term_grade_numeric !== undefined
     ? Number(finRow.term_grade_numeric)
     : null
 
   if (postedRow) {
     return {
-      midGrade:    postedRow.midterm_points    != null ? Number(postedRow.midterm_points)    : midGrade,
-      finGrade:    postedRow.final_term_points != null ? Number(postedRow.final_term_points) : finGrade,
+      midGrade:    postedRow.midterm_points    != null ? Number(postedRow.midterm_points)    : midRaw,
+      finGrade:    postedRow.final_term_points != null ? Number(postedRow.final_term_points) : finRaw,
       finalPoints: postedRow.final_points      != null ? Number(postedRow.final_points)      : null,
       equivalent:  postedRow.equivalent_grade  != null ? Number(postedRow.equivalent_grade)  : null,
       remarks:     postedRow.remarks === 'DROPPED' ? 'DROPPED' : postedRow.remarks ?? 'INC',
@@ -55,18 +59,21 @@ function computeStudentFinalGrade(midRow, finRow, postedRow, draftGradeIncentive
     || finRow?.term_grade_label === 'FA' || finRow?.term_grade_label === 'DRP'
 
   if (isDropped) {
-    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'DROPPED', gradeIncentive: 0 }
+    return { midGrade: midRaw, finGrade: finRaw, finalPoints: null, equivalent: null, remarks: 'DROPPED', gradeIncentive: 0 }
   }
 
-  if (midGrade === null || finGrade === null) {
-    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'INC', gradeIncentive: 0 }
+  if (midRaw === null || finRaw === null) {
+    return { midGrade: midRaw, finGrade: finRaw, finalPoints: null, equivalent: null, remarks: 'INC', gradeIncentive: 0 }
   }
 
   const midIncentive = Number(midRow?.incentive_points) || 0
   const finIncentive = Number(finRow?.incentive_points) || 0
   const gradeIncentive = Number(draftGradeIncentive) || 0
-  const finalPoints = (midGrade + midIncentive) * 0.5 + (finGrade + finIncentive) * 0.5 + gradeIncentive
-  const equivalent  = lookupEquivalent(Math.round(finalPoints))
+  const midGrade = midRaw + midIncentive
+  const finGrade = finRaw + finIncentive
+  const rawFinalPoints = midGrade * 0.5 + finGrade * 0.5 + gradeIncentive
+  const equivalent  = lookupEquivalent(Math.round(rawFinalPoints))
+  const finalPoints = roundTo4(rawFinalPoints)
   const remarks     = equivalent >= 5.00 ? 'FAILED' : 'PASSED'
 
   return { midGrade, finGrade, finalPoints, equivalent, remarks, gradeIncentive }

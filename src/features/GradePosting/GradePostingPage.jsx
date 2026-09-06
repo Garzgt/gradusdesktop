@@ -23,6 +23,11 @@ function fullName(s) {
 // page — I/N (mid/fin) are entered in Midterm/Final SOG, and V (gradeIncentive) is entered on
 // the Final Grade tab. This page just displays whatever's already been decided and locks it in
 // when posted, so there's exactly one place to edit each value, not several that could disagree.
+//
+// midGrade/finGrade returned here already have their period's incentive folded in (matching what
+// SOG's own "Grade" column shows) — the raw, pre-incentive term_grade_numeric is never displayed
+// or stored anywhere on its own. midIncentive/finIncentive are still returned separately purely
+// for the informational "Mid./Final Incentive" columns, not because the grade excludes them.
 function computeFinalGrade(midRow, finRow, gradeIncentive = 0) {
   const midLabel = midRow?.term_grade_label
   const finLabel = finRow?.term_grade_label
@@ -38,16 +43,18 @@ function computeFinalGrade(midRow, finRow, gradeIncentive = 0) {
     }
   }
 
-  const midGrade = midRow?.term_grade_numeric != null ? Number(midRow.term_grade_numeric) : null
-  const finGrade = finRow?.term_grade_numeric != null ? Number(finRow.term_grade_numeric) : null
+  const midRaw = midRow?.term_grade_numeric != null ? Number(midRow.term_grade_numeric) : null
+  const finRaw = finRow?.term_grade_numeric != null ? Number(finRow.term_grade_numeric) : null
 
-  if (midGrade === null || finGrade === null) {
-    return { midGrade, finGrade, finalPoints: null, equivalent: null, remarks: 'INC', midLabel: null, finLabel: null }
+  if (midRaw === null || finRaw === null) {
+    return { midGrade: midRaw, finGrade: finRaw, finalPoints: null, equivalent: null, remarks: 'INC', midLabel: null, finLabel: null }
   }
 
   const midIncentive = Number(midRow?.incentive_points) || 0
   const finIncentive = Number(finRow?.incentive_points) || 0
-  const rawFinalPoints = (midGrade + midIncentive) * 0.5 + (finGrade + finIncentive) * 0.5 + (Number(gradeIncentive) || 0)
+  const midGrade = midRaw + midIncentive
+  const finGrade = finRaw + finIncentive
+  const rawFinalPoints = midGrade * 0.5 + finGrade * 0.5 + (Number(gradeIncentive) || 0)
   // lookupEquivalent rounds to an integer for the official discrete table either way, so basing
   // it on the un-rounded raw value vs. the clean 4-decimal one changes nothing there — only the
   // stored/returned finalPoints itself needs the clean rounding (see roundTo4's own comment).

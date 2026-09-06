@@ -118,21 +118,54 @@ export async function importClasslist({ classOfferingId, students, teacherUserId
   const batchId  = crypto.randomUUID()
   const warnings = []
 
-  // ── Majority-batch year calculation ───────────────────────
-  const batchCounts = {}
-  for (const row of students) {
-    const b = String(row.studentNumber).slice(0, 4)
-    if (/^\d{4}$/.test(b)) batchCounts[b] = (batchCounts[b] ?? 0) + 1
-  }
-  let majorBatch = null, maxBatchCount = 0
-  for (const [yr, cnt] of Object.entries(batchCounts)) {
-    if (cnt > maxBatchCount) { maxBatchCount = cnt; majorBatch = yr }
-  }
+  // ── Year level from each student's own cohort, not a per-file guess ──────
+  // Derived from the student's own student number (first 4 digits = the year they enrolled)
+  // against the term this class actually belongs to — e.g. cohort 2023 in term 2026-2027 is
+  // year (2026-2023)+1 = 4. This is deterministic per student regardless of which class or
+  // which other students happen to be in this particular import file, unlike the previous
+  // "majority batch in this file" heuristic, which could compute a different year for the same
+  // student on every re-import depending on file composition — that's what silently drifted
+  // students' year levels out of sync with reality. Falls back to the class's own declared
+  // yearLevel when the term's school_year or the student's own number can't be parsed.
+  const { data: offeringTerm } = await supabase
+    .from('class_offerings')
+    .select('academic_terms(school_year)')
+    .eq('id', classOfferingId)
+    .maybeSingle()
+  const termStartYear = offeringTerm?.academic_terms?.school_year
+    ? parseInt(offeringTerm.academic_terms.school_year.slice(0, 4), 10)
+    : null
+
+  // Transferees/shifters flagged `is_transferee` at registration have a student number that
+  // reflects the year PSU admitted them, not their real academic standing — the cohort-math
+  // formula would compute a wrong year for them (e.g. a transferee entering directly at 3rd
+  // year would otherwise get computed as 1st year from their PSU admission-year number).
+  // Instead, they get the same formula applied to their own `effective_cohort_year` (computed
+  // once at registration from their self-reported year level) instead of their student number --
+  // so they keep auto-advancing every term exactly like a regular student, just from a personal
+  // baseline instead of one read off their number. A transferee who hasn't registered yet at
+  // import time has no flag or baseline to use here -- they get treated as regular for this one
+  // import, and their own later registration is what corrects the value going forward (see
+  // setup_student_profile's ON CONFLICT override for is_transferee = true).
+  const studentNumbers = students.map(row => row.studentNumber)
+  const { data: existingStudents } = await supabase
+    .from('students')
+    .select('student_number, is_transferee, effective_cohort_year, current_year_level')
+    .in('student_number', studentNumbers)
+  const existingByNumber = {}
+  for (const s of (existingStudents ?? [])) existingByNumber[s.student_number] = s
+
   function studentYear(studentNumber) {
-    if (!yearLevel || !majorBatch) return yearLevel ?? null
+    const known = existingByNumber[studentNumber]
+    if (known?.is_transferee) {
+      if (known.effective_cohort_year && termStartYear) {
+        return Math.min(Math.max((termStartYear - known.effective_cohort_year) + 1, 1), 4)
+      }
+      return known.current_year_level ?? null
+    }
     const b = String(studentNumber).slice(0, 4)
-    if (!/^\d{4}$/.test(b)) return yearLevel
-    return Math.min(Math.max(yearLevel + (parseInt(majorBatch) - parseInt(b)), 1), 4)
+    if (!termStartYear || !/^\d{4}$/.test(b)) return yearLevel ?? null
+    return Math.min(Math.max((termStartYear - parseInt(b, 10)) + 1, 1), 4)
   }
 
   // ── Parse all names up front ───────────────────────────────
@@ -301,12 +334,15 @@ export async function fetchRosterStudents(classOfferingIds) {
         added_at,
         students (
           id,
+          user_id,
           student_number,
           first_name,
           middle_name,
           last_name,
           sex,
+          contact_number,
           current_year_level,
+          is_transferee,
           programs ( code )
         )
       `)

@@ -114,7 +114,10 @@ export default function SogPage({ classOfferingId, readOnly = false }) {
     if (isDropped) {
       remarks = label
     } else if (grade !== null) {
-      equiv = lookupEquivalent(grade)
+      // Math.round, not lookupEquivalent's own internal floor directly on the raw grade — matches
+      // Finalize Grades/Final Grade tab's lookupEquivalent(Math.round(...)) convention, so the
+      // same underlying number produces the same equivalent grade on every page, not just this one.
+      equiv = lookupEquivalent(Math.round(grade))
       remarks = equiv >= 5.00 ? 'FAILED' : 'PASSED'
     }
     return { att, attPct, rawGrade, incentive, grade, equiv, remarks }

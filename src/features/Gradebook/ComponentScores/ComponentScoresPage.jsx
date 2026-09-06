@@ -266,14 +266,10 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   useEffect(() => { latestStudents.current = students }, [students])
   useEffect(() => { latestAttPcts.current = attPcts }, [attPcts])
 
-  // Clear pending auto-save and notify feedback when period changes
+  // Clear leftover notify feedback when period changes
   useEffect(() => {
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     setNotifyNote('')
   }, [period])
-
-  // Cleanup on unmount
-  useEffect(() => () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }, [])
 
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
@@ -347,6 +343,24 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
       setAutoSaving(false)
     }
   }, [classOfferingId, period])
+
+  // Flush (not just cancel) any pending debounced save whenever this component is about to stop
+  // tracking the current period — either the teacher switched Midterm/Final right here, or
+  // GradebookPage unmounted this whole component by navigating to a different sub-tab (Midterm,
+  // Final Term, Final Grade, SOG). Previously this just cleared the timer, which silently
+  // discarded whatever score was just typed if the teacher navigated away within the 600ms
+  // debounce window instead of waiting for it to autosave. Tied to doAutoSave's own identity
+  // (which changes whenever classOfferingId/period does) so each period's flush always uses the
+  // closure that was actually valid for it, not a stale one from a different period.
+  useEffect(() => {
+    return () => {
+      if (autoSaveTimer.current) {
+        clearTimeout(autoSaveTimer.current)
+        autoSaveTimer.current = null
+        doAutoSave()
+      }
+    }
+  }, [doAutoSave])
 
   async function handleMaxSave() {
     if (maxSaving || !classOfferingId || readOnly || settings?.isLocked) return

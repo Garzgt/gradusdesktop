@@ -223,12 +223,14 @@ export async function exportSog(classOfferingId, period, students, totalMeetings
     if (isDropped) {
       remarks = label
     } else if (grade !== null) {
-      equiv = lookupEquivalent(grade)
+      // Math.round to match Finalize Grades/Final Grade tab's lookupEquivalent(Math.round(...))
+      // convention — same underlying number, same equivalent grade on every page and export.
+      equiv = lookupEquivalent(Math.round(grade))
       remarks = equiv >= 5.00 ? 'FAILED' : 'PASSED'
     }
     const mid = s.middleName ? ` ${s.middleName[0]}.` : ''
     const fullName = `${s.lastName}, ${s.firstName}${mid}`.toUpperCase()
-    return { num: idx + 1, studentNumber: s.studentNumber, fullName, p: att.p, a: att.a, l: att.l, meetings: totalMeetings, attPct, grade, equiv, remarks }
+    return { num: idx + 1, studentNumber: s.studentNumber, fullName, p: att.p, a: att.a, l: att.l, meetings: totalMeetings, attPct, incentive, grade, equiv, remarks }
   })
 
   const wb = new ExcelJS.Workbook()
@@ -238,7 +240,7 @@ export async function exportSog(classOfferingId, period, students, totalMeetings
 
   // Title block (rows 1-4)
   const merge = (row, value, opts = {}) => {
-    ws.mergeCells(`A${row}:K${row}`)
+    ws.mergeCells(`A${row}:L${row}`)
     const cell = ws.getCell(`A${row}`)
     cell.value = value
     cell.alignment = { horizontal: 'center', vertical: 'middle' }
@@ -254,7 +256,7 @@ export async function exportSog(classOfferingId, period, students, totalMeetings
   ws.addRow([]) // row 5 blank
 
   // Header row (row 6)
-  const hdr = ws.addRow(['#', 'Student No.', 'Full Name', 'P', 'A', 'L', 'Meetings', 'Att%', 'Grade', 'Equiv.', 'Remarks'])
+  const hdr = ws.addRow(['#', 'Student No.', 'Full Name', 'P', 'A', 'L', 'Meetings', 'Att%', 'Incentive', 'Grade', 'Equiv.', 'Remarks'])
   hdr.height = 20
   hdr.eachCell(cell => {
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }
@@ -277,24 +279,26 @@ export async function exportSog(classOfferingId, period, students, totalMeetings
       r.l,
       r.meetings,
       `${r.attPct.toFixed(1)}%`,
+      r.incentive || '',
       r.grade !== null ? Number(r.grade.toFixed(2)) : '',
       r.equiv !== null ? Number(r.equiv.toFixed(2)) : '',
       r.remarks,
     ])
     dr.height = 18
     // Center all except name
-    for (let c = 1; c <= 11; c++) {
+    for (let c = 1; c <= 12; c++) {
       dr.getCell(c).alignment = { horizontal: c === 3 ? 'left' : 'center', vertical: 'middle' }
     }
-    // Grade & equiv 2dp
-    if (r.grade !== null) dr.getCell(9).numFmt = '0.00'
-    if (r.equiv !== null) dr.getCell(10).numFmt = '0.00'
+    // Incentive, grade & equiv 2dp
+    if (r.incentive) dr.getCell(9).numFmt = '0.00'
+    if (r.grade !== null) dr.getCell(10).numFmt = '0.00'
+    if (r.equiv !== null) dr.getCell(11).numFmt = '0.00'
     // Att% color
     if (r.attPct <= 40)       dr.getCell(8).font = { bold: true, color: { argb: 'FFB91C1C' } }
     else if (r.attPct < 70)   dr.getCell(8).font = { color: { argb: 'FFD97706' } }
     // Remarks color
     const rc = REMARK_COLOR[r.remarks] ?? 'FF6B7280'
-    dr.getCell(11).font = { bold: true, color: { argb: rc } }
+    dr.getCell(12).font = { bold: true, color: { argb: rc } }
   }
 
   // Column widths
@@ -306,9 +310,10 @@ export async function exportSog(classOfferingId, period, students, totalMeetings
   ws.getColumn(6).width  = 6
   ws.getColumn(7).width  = 12
   ws.getColumn(8).width  = 10
-  ws.getColumn(9).width  = 10
+  ws.getColumn(9).width  = 11
   ws.getColumn(10).width = 10
-  ws.getColumn(11).width = 12
+  ws.getColumn(11).width = 10
+  ws.getColumn(12).width = 12
 
   // Summary row
   ws.addRow([])
@@ -321,7 +326,7 @@ export async function exportSog(classOfferingId, period, students, totalMeetings
   if (drpFa)         parts.push(`DRP/FA: ${drpFa}`)
   parts.push(`Total: ${students.length}`)
   const sumRow = ws.addRow([parts.join('   ')])
-  ws.mergeCells(`A${sumRow.number}:K${sumRow.number}`)
+  ws.mergeCells(`A${sumRow.number}:L${sumRow.number}`)
   sumRow.getCell(1).font = { size: 9, color: { argb: 'FF6B7280' } }
 
   // Write and download

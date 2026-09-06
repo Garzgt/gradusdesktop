@@ -323,7 +323,7 @@
 /* ── Table head ───────────────────────────────────────────── */
 .tableHead {
   display: grid;
-  grid-template-columns: 36px 120px 1fr 52px 88px 68px 88px 78px 88px 72px 28px;
+  grid-template-columns: 36px 120px 1fr 48px 52px 108px 88px 68px 88px 78px 88px 72px 28px;
   align-items: center;
   padding: 7px 20px;
   background: #f9fafb;
@@ -354,7 +354,7 @@
 /* ── Rows ─────────────────────────────────────────────────── */
 .row {
   display: grid;
-  grid-template-columns: 36px 120px 1fr 52px 88px 68px 88px 78px 88px 72px 28px;
+  grid-template-columns: 36px 120px 1fr 48px 52px 108px 88px 68px 88px 78px 88px 72px 28px;
   align-items: center;
   padding: 10px 20px;
   border-bottom: 1px solid #f3f4f6;
@@ -383,7 +383,9 @@
 .colIndex    { display: flex; align-items: center; }
 .colStudentNo{ display: flex; align-items: center; }
 .colName     { display: flex; align-items: center; min-width: 0; }
+.colApp      { display: flex; align-items: center; justify-content: center; }
 .colSex      { display: flex; align-items: center; justify-content: center; }
+.colContact  { display: flex; align-items: center; min-width: 0; }
 .colProgram  { display: flex; align-items: center; }
 .colYear     { display: flex; align-items: center; }
 .colType     { display: flex; align-items: center; }
@@ -391,6 +393,22 @@
 .colStatus   { display: flex; align-items: center; }
 
 .muted { color: #d1d5db; font-size: 0.75rem; }
+
+.appLinked {
+  display: flex;
+  color: #16a34a;
+}
+.appUnlinked {
+  display: flex;
+  color: #d1d5db;
+}
+.contactText {
+  font-size: 0.72rem;
+  color: #4b5563;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .typeBadge {
   font-size: 0.63rem;
@@ -412,6 +430,12 @@
   background: #fffbeb;
   color: #92400e;
   border: 1px solid #fde68a;
+}
+
+.typeTransferee {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
 }
 
 .indexBadge {
