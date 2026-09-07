@@ -131,7 +131,7 @@ export default function AddStudentModal({ selectedAssignment, activeOfferingId, 
                   <input className={styles.input} type="text" value={middleName} onChange={e => setMiddleName(e.target.value)} placeholder="Santos (optional)" disabled={adding} />
                 </div>
                 <div className={styles.fieldGroup}>
-                  <label className={styles.fieldLabel}>Sex <span className={styles.req}>*</span></label>
+                  <label className={styles.fieldLabel}>Gender <span className={styles.req}>*</span></label>
                   <select className={styles.select} value={sex} onChange={e => setSex(e.target.value)} disabled={adding}>
                     <option value="">— Select —</option>
                     <option value="M">Male</option>

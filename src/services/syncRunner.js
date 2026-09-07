@@ -5,6 +5,7 @@ import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/s
 import { splitGradeRowsForPosting, notifyGradePosted, snapshotHonorsBeforePost, notifyNewAchievers } from '@/features/GradePosting/services/gradePostingService'
 import { syncGradeComponentsAttendance, markStudentAttendanceOnline } from '@/features/Attendance/services/attendanceService'
 import { runScoreNotification } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
+import { updateStudentOnline } from '@/features/ClassRoster/services/classRosterService'
 
 export async function processQueueItem({ op_type, payload }) {
   if (op_type === QUEUE_OP.SAVE_COMPONENTS) {
@@ -79,11 +80,7 @@ export async function processQueueItem({ op_type, payload }) {
   }
   else if (op_type === QUEUE_OP.UPDATE_STUDENT) {
     const { studentId, fields } = payload
-    const { error } = await supabase
-      .from('students')
-      .update(fields)
-      .eq('id', studentId)
-    if (error) throw error
+    await updateStudentOnline(studentId, fields)
   }
   else if (op_type === QUEUE_OP.DELETE_ATTENDANCE_MEETING) {
     const { classOfferingId, meetingDate, period } = payload

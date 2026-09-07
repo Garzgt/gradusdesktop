@@ -5,6 +5,7 @@ import {
   fetchTeacherRecord,
   fetchDashboardClasses,
 } from './services/dashboardService'
+import { fetchSchedulePublicationStatus } from '@/features/MyClasses/services/classesService'
 import styles from './DashboardPage.module.css'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -89,6 +90,7 @@ export default function DashboardPage() {
   const userId = session?.user?.id
 
   const [term, setTerm]           = useState(null)
+  const [isPublished, setIsPublished] = useState(false)
   const [offerings, setOfferings] = useState([])
   const [loading, setLoading]     = useState(true)
 
@@ -104,6 +106,19 @@ export default function DashboardPage() {
       const teacherRec = teacherRes.status === 'fulfilled' ? teacherRes.value : null
       setTerm(activeTerm)
 
+      // academic_terms.is_locked stopped meaning "schedule published" the same day it was
+      // repurposed to mean "grading closed" (see ActiveClassesPage's own fix for this) —
+      // publish status now lives in its own schedule_publications table. This page had never
+      // been updated to match, so it always read is_locked=false as "never published" and showed
+      // "Schedule not yet published" even after the super-admin actually published it.
+      if (activeTerm) {
+        fetchSchedulePublicationStatus(activeTerm.id)
+          .then(setIsPublished)
+          .catch(() => setIsPublished(false))
+      } else {
+        setIsPublished(false)
+      }
+
       if (activeTerm && teacherRec) {
         try {
           setOfferings(await fetchDashboardClasses(teacherRec.id, activeTerm.id))
@@ -117,10 +132,13 @@ export default function DashboardPage() {
   useEffect(() => { load() }, [load])
 
   const totalStudents      = offerings.reduce((s, o) => s + o.studentCount, 0)
-  const settingsConfigured = offerings.filter(o => o.opened && !o.needsSettings).length
+  // Per-section, not per-subject — a subject taught in 2 sections with only 1 configured used to
+  // count as 0 toward this stat (it only counted a subject once every one of its sections was
+  // done), so configuring a single section never visibly moved this number at all.
+  const totalOpenedSections     = offerings.reduce((s, o) => s + (o.opened ? o.sectionCount : 0), 0)
+  const settingsConfiguredCount = offerings.reduce((s, o) => s + o.configuredCount, 0)
   const lockedClasses      = offerings.filter(o => o.allLocked).length
   const firstName          = profile?.first_name ?? 'Teacher'
-  const isPublished        = !!term?.is_locked
 
   return (
     <div className={styles.page}>
@@ -146,7 +164,7 @@ export default function DashboardPage() {
         <div className={styles.statsRow}>
           <StatCard icon={<IconClasses />}  value={loading ? '—' : offerings.length}  label="My Classes"           sub="This term" />
           <StatCard icon={<IconStudents />} value={loading ? '—' : totalStudents}      label="Total Students"       sub="Across all sections" />
-          <StatCard icon={<IconCheck />}    value={loading ? '—' : settingsConfigured} label="Settings Done"        sub={`of ${offerings.length} classes`} highlight={settingsConfigured === offerings.length && offerings.length > 0} />
+          <StatCard icon={<IconCheck />}    value={loading ? '—' : settingsConfiguredCount} label="Settings Done"   sub={`of ${totalOpenedSections} sections`} highlight={settingsConfiguredCount === totalOpenedSections && totalOpenedSections > 0} />
           <StatCard icon={<IconLock />}     value={loading ? '—' : lockedClasses}      label="Locked Classes"       sub="Grades finalized" />
         </div>
 
@@ -190,7 +208,10 @@ export default function DashboardPage() {
                         {o.someLocked && (
                           <span className={styles.tagLocked}>{o.lockedCount}/{o.sectionCount} Locked</span>
                         )}
-                        {o.opened && o.needsSettings && o.studentCount > 0 && (
+                        {o.opened && o.someConfigured && o.studentCount > 0 && (
+                          <span className={styles.tagWarn}>{o.configuredCount}/{o.sectionCount} Configured</span>
+                        )}
+                        {o.opened && o.configuredCount === 0 && o.studentCount > 0 && (
                           <span className={styles.tagWarn}>No settings</span>
                         )}
                         {!o.opened && <span className={styles.tagWarn}>Not opened</span>}

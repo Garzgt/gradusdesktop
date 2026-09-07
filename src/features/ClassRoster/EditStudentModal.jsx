@@ -21,6 +21,12 @@ export default function EditStudentModal({ student, onSaved, onClose }) {
 
   const canSave = lastName.trim() && firstName.trim() && sex
 
+  // Student No. is intentionally not editable here — it's the global identity key a real student
+  // is matched on everywhere (classlist import, other classes' rosters, cross-app records), so
+  // "correcting" it here almost always either collides with that same student's own existing
+  // record elsewhere (if the new number is right) or silently detaches this record from them (if
+  // it isn't). The actual fix for a wrong number is: remove this student, then re-add them with
+  // the correct number via Add Student, which looks up and reuses the existing real record.
   async function handleSave() {
     if (!canSave || saving) return
     setSaving(true)
@@ -58,7 +64,7 @@ export default function EditStudentModal({ student, onSaved, onClose }) {
         {/* Body */}
         <div className={styles.dialogBody}>
 
-          {/* Student number — read-only */}
+          {/* Student number — read-only; see the comment above handleSave for why */}
           <div className={styles.studentNoRow}>
             <span className={styles.studentNoLabel}>Student No.</span>
             <span className={styles.studentNoValue}>{student.student_number}</span>
@@ -101,7 +107,7 @@ export default function EditStudentModal({ student, onSaved, onClose }) {
                 />
               </div>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Sex <span className={styles.req}>*</span></label>
+                <label className={styles.fieldLabel}>Gender <span className={styles.req}>*</span></label>
                 <select
                   className={styles.select}
                   value={sex}

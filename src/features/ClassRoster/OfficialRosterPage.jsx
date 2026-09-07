@@ -400,7 +400,7 @@ export default function OfficialRosterPage({ selectedAssignment, classOfferingId
                 <span className={styles.colStudentNo}>Student No.</span>
                 <span className={styles.colName}>Full Name</span>
                 <span className={styles.colApp}>App</span>
-                <span className={styles.colSex}>Sex</span>
+                <span className={styles.colSex}>Gender</span>
                 <span className={styles.colContact}>Contact</span>
                 <span className={styles.colProgram}>Program</span>
                 <span className={styles.colYear}>Year</span>

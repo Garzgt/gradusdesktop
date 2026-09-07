@@ -115,9 +115,15 @@ export async function fetchDashboardClasses(teacherId, termId) {
         scheduledSectionCount: scheduledBySubject.get(a.subject_id)?.size ?? 0,
         studentCount:          s.studentCount,
         lockedCount:           s.lockedCount,
+        configuredCount:       s.configuredCount,
         opened,
         allLocked:     opened && s.lockedCount === s.sectionCount,
         someLocked:    s.lockedCount > 0 && s.lockedCount < s.sectionCount,
+        // Mirrors allLocked/someLocked — without this middle state, a subject with 1 of 2
+        // sections configured showed the exact same "No settings" badge as a subject with zero,
+        // which reads as "nothing you did took effect" even though the first section saved fine.
+        allConfigured:  opened && s.configuredCount === s.sectionCount,
+        someConfigured: s.configuredCount > 0 && s.configuredCount < s.sectionCount,
         needsSettings: opened && s.configuredCount < s.sectionCount,
       }
     })

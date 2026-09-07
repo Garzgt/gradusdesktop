@@ -558,8 +558,60 @@ export async function restoreImportBatch(importBatchId) {
   if (error) throw error
 }
 
-export async function updateStudent(studentId, { firstName, middleName, lastName, sex }) {
+const EDIT_FIELD_LABELS = {
+  first_name:     'First Name',
+  middle_name:    'Middle Name',
+  last_name:      'Last Name',
+  sex:            'Gender',
+  student_number: 'Student No.',
+}
+
+// Shared between the direct online path below and syncRunner's replay of a queued edit — exported
+// so both apply the exact same update + diff + notify sequence, same reasoning as
+// markStudentAttendanceOnline. Reads the row BEFORE updating so it can tell the student exactly
+// which fields actually changed, and says nothing at all when a save left everything the same
+// (e.g. clicking Save Changes without editing anything).
+export async function updateStudentOnline(studentId, fields) {
+  const { data: before } = await supabase
+    .from('students')
+    .select('first_name, middle_name, last_name, sex, student_number')
+    .eq('id', studentId)
+    .maybeSingle()
+
+  const { error } = await supabase
+    .from('students')
+    .update(fields)
+    .eq('id', studentId)
+  if (error) {
+    // 23505 = unique_violation — student_number has a uniqueness constraint (it's the natural
+    // key classlist imports upsert against), so a typo'd correction that collides with another
+    // student's number needs a message a teacher can actually act on, not a raw Postgres error.
+    if (error.code === '23505') {
+      throw new Error(`Student No. "${fields.student_number}" is already used by another student.`)
+    }
+    throw error
+  }
+
+  if (!before) return
+  const changedLabels = []
+  for (const [key, label] of Object.entries(EDIT_FIELD_LABELS)) {
+    if (!(key in fields)) continue
+    if (String(before[key] ?? '') !== String(fields[key] ?? '')) changedLabels.push(label)
+  }
+  if (changedLabels.length === 0) return
+
+  try {
+    await notifyStudents([studentId], {
+      notificationType: 'general',
+      title: 'Profile Updated',
+      message: `Your student profile has been updated: ${changedLabels.join(', ')}.`,
+    })
+  } catch { /* non-fatal, matches every other notifier in this app */ }
+}
+
+export async function updateStudent(studentId, { studentNumber, firstName, middleName, lastName, sex }) {
   const fields = { first_name: firstName, middle_name: middleName || null, last_name: lastName, sex }
+  if (studentNumber !== undefined) fields.student_number = studentNumber
 
   // Patches the nested `students` sub-object (keyed by students.id, not class_students.id,
   // so this can't reuse the plain patchRosterCache helper above as-is).
@@ -579,13 +631,7 @@ export async function updateStudent(studentId, { firstName, middleName, lastName
   return writeOrQueue(
     QUEUE_OP.UPDATE_STUDENT,
     { studentId, fields },
-    async () => {
-      const { error } = await supabase
-        .from('students')
-        .update(fields)
-        .eq('id', studentId)
-      if (error) throw error
-    }
+    () => updateStudentOnline(studentId, fields)
   )
 }
 

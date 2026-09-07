@@ -225,7 +225,7 @@ export default function ClasslistImportModal({ selectedAssignment, selectedSecti
                 <span>#</span>
                 <span>Student No.</span>
                 <span>Name</span>
-                <span>Sex</span>
+                <span>Gender</span>
               </div>
               <div className={styles.previewBody}>
                 {parsed.students.map((s, i) => (

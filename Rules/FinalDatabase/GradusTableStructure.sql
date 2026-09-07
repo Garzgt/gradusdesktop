@@ -57,6 +57,8 @@ CREATE TABLE public.students (
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
   sex text CHECK (sex IS NULL OR (sex = ANY (ARRAY['F'::text, 'M'::text]))),
   import_source text NOT NULL DEFAULT 'self_registered'::text CHECK (import_source = ANY (ARRAY['self_registered'::text, 'classlist_import'::text, 'manual_add'::text])),
+  is_transferee boolean NOT NULL DEFAULT false,
+  effective_cohort_year integer,
   CONSTRAINT students_pkey PRIMARY KEY (id),
   CONSTRAINT students_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(user_id),
   CONSTRAINT students_program_id_fkey FOREIGN KEY (program_id) REFERENCES public.programs(id)
