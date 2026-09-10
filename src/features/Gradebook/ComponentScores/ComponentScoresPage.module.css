@@ -129,29 +129,94 @@
   border-radius: 6px; padding: 5px 12px; max-width: 280px; flex-shrink: 0;
 }
 
-/* ── Grid wrapper — both scrollbars are the point of this page ── */
+/* ── Grid wrapper — vertical scroll ONLY lives here. Horizontal scroll is delegated entirely to
+     .scrollBodyPaneOuter (and mirrored into .scrollHeaderPaneOuter via JS), so No./Student Name
+     can occupy their own always-visible pane instead of a `position: sticky` column that content
+     visibly passes underneath while scrolling right (the exact bug this replaced). ── */
 .gridWrap {
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   outline: none;
   background: #ffffff;
 }
 
-/* ── Sticky header block (4 rows, pinned as one unit while scrolling vertically) — an explicit
-     opaque background here is the fallback behind every row/cell inside it, so nothing scrolling
-     underneath can show through any sub-pixel gap at the sticky boundary. ── */
-.stickyHeaderGroup {
+/* ── Header section: sticky as a single unit against .gridWrap's real vertical scroll. Neither
+     this nor .frozenHeaderPane sets any overflow of its own, so there's no nested scroll
+     container to break the sticky-to-.gridWrap connection. ── */
+.headerSection {
   position: sticky;
   top: 0;
-  z-index: 4;
+  z-index: 10;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
   flex-shrink: 0;
-  min-width: max-content;
-  width: 100%;
   background: #ffffff;
+}
+
+.frozenHeaderPane {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: #ffffff;
+}
+
+.frozenPeriodRow {
+  display: grid;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+/* Fills whatever height .frozenPeriodRow doesn't use, so its bottom edge lines up with the
+   bottom of the score pane's group+date+label+max stack (both are stretched to the same total
+   height by .headerSection's align-items:stretch). */
+.frozenIdBlock {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+}
+
+.scrollHeaderPaneOuter {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.scrollHeaderPaneInner {
+  width: max-content;
+}
+
+/* ── Body section: frozen pane (fixed width, no scroll of its own) + the horizontally-scrolling
+     score pane, side by side. Both are driven by the same .gridWrap vertical scroll; row-for-row
+     height parity between the two comes from every row-level cell class sharing one $rowHeight
+     (see .row below), not from any cross-pane layout trick. ── */
+.bodySection {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.frozenBodyPane {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.scrollBodyPaneOuter {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.scrollBodyPaneInner {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
 }
 
 .periodRow,
@@ -159,13 +224,23 @@
 .dateRow,
 .labelRow,
 .maxRow,
-.row,
-.summaryFooter {
+.row {
   display: grid;
   align-items: stretch;
   min-width: max-content;
   width: 100%;
 }
+
+/* Every row (frozen pane or score pane) is pinned to the same height so the two panes' rows
+   always land on the same horizontal line — idxBadge (26px) + .colIdx's own padding is the
+   tallest natural content today, so this floor rarely even needs to stretch anything. */
+.row {
+  min-height: 44px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.row:hover { background: #f8faff; }
+.row:hover .classificationCell { background: #fde68a; }
 
 /* ── Excel-style gridlines — a clearly visible medium gray on every cell, not a faint hairline ── */
 .periodCell,
@@ -177,9 +252,7 @@
 .studentName,
 .classificationCell,
 .scoreCell,
-.gradeCell,
-.summaryLabelCell,
-.summaryAvgCell {
+.gradeCell {
   border: 1px solid #94a3b8;
 }
 
@@ -195,7 +268,6 @@
   border-top: none;
 }
 .periodCellActive { background: #e2e8f0; color: #1e293b; overflow: hidden; }
-.periodCellBlank  { background: #f9fafb; border-left: none; border-top: none; }
 
 .periodRepeatText {
   white-space: nowrap;
@@ -306,47 +378,10 @@
   border: 1px solid #1e3a8a;
 }
 
-/* ── Identity columns — background/divider only by default (header boxes still scroll away
-     horizontally with the rest of the sheet); .bodyStickyCol below opts specific body cells
-     back into frozen-left behavior. ── */
-.idSticky {
-  background: #ffffff;
-}
-.idStickyLast {
-  box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.18);
-}
-
-/* No. and Student Name stay pinned to the left edge while scrolling horizontally through the
-   Midterm/Final Term columns, so the teacher always knows which row they're looking at —
-   Classification intentionally isn't included, it scrolls away like every other column. */
-.bodyStickyCol {
-  position: sticky;
-  z-index: 3;
-}
-
-/* Header-only: the rows behind each identity column render as a borderless blank spacer... */
+/* Header-only: the rows behind a merged column (Classification, Grade, etc.) render as a
+   borderless blank spacer — the actual visible box is the overlay positioned on top of it. */
 .idHeaderSpacer {
   border: none;
-  background: #ffffff;
-}
-
-/* Rows 2-4 of the header, as a flex row: .stickyIdBlock (No.+Student Name) stays pinned to the
-   left edge during horizontal scroll — a plain `position:absolute` box couldn't also be sticky,
-   so this whole region switched from the identity-overlay trick to flex, where align-items:stretch
-   naturally gives the sticky block and Classification the same height as .scoreHeaderCol without
-   needing to know that height in advance. */
-.identityMergeWrap {
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-}
-
-.stickyIdBlock {
-  position: sticky;
-  left: 0;
-  z-index: 6;
-  display: flex;
-  flex-shrink: 0;
   background: #ffffff;
 }
 
@@ -369,9 +404,8 @@
   flex-shrink: 0;
 }
 
-/* The actual score header grid (group/date/label/max rows) — sized from the score-only column
-   set now that identity has its own flex slot, and the positioning context .gradeHeaderOverlay
-   needs (it used to anchor to .identityMergeWrap directly, before that became a flex row). */
+/* The score header's group/date/label/max rows, stacked — also the positioning context
+   .gradeHeaderOverlay needs. */
 .scoreHeaderCol {
   position: relative;
   display: flex;
@@ -424,21 +458,13 @@
 }
 
 /* ── Student rows ───────────────────────────────────────────── */
-.row {
-  cursor: pointer;
-  transition: background 0.1s;
-}
-.row:hover { background: #f8faff; }
-.row:hover .idSticky { background: #f8faff; }
-.row:hover .classificationCell { background: #fde68a; }
-
-
 .colIdx,
 .studentName {
   display: flex;
   align-items: center;
   padding: 8px 10px;
   font-size: 0.9rem;
+  background: #ffffff;
 }
 
 .colIdx { justify-content: center; padding: 8px; }
@@ -527,33 +553,6 @@
   font-variant-numeric: tabular-nums;
 }
 .gradeNa { font-size: 0.88rem; color: #b0b7c3; }
-
-/* ── Summary footer ─────────────────────────────────────────── */
-.summaryFooter {
-  border-top: 2px solid #94a3b8;
-  background: #f9fafb;
-  flex-shrink: 0;
-}
-
-.summaryLabelCell {
-  display: flex;
-  align-items: center;
-  padding: 10px 12px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #374151;
-}
-
-.summaryAvgCell {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  white-space: nowrap;
-}
-
-.summaryGrade { font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.summaryNa    { font-size: 0.9rem; color: #b0b7c3; }
 
 .autoSavingChip {
   font-size: 0.78rem; font-weight: 600; color: #1e3a8a;

@@ -126,24 +126,18 @@ function SkeletonRows({ count = 6 }) {
 }
 
 // ── Column model ────────────────────────────────────────────────────────────
-// One flat, ordered list of leaf columns drives the header AND every student row — three fixed
-// identity columns (shared, sticky), then one full group-set per period. Excel's broken
-// "delivery mode" Y:Z columns (literal #REF! formulas in the template) are intentionally not
-// reproduced here — see Rules/Desktop/teacher/Blank-GradeSheet-Implementation.md section 8-9.
-const IDENTITY_COLS = [
-  { id: 'no',             kind: 'idx',            label: 'No.',           width: 48 },
-  { id: 'name',           kind: 'name',           label: 'Student Name',  width: 260 },
-  { id: 'classification', kind: 'classification', label: 'Classification', width: 110 },
+// No. and Student Name live in their own always-visible, never-horizontally-scrolled pane (see
+// the frozen/scroll split in the component below) — everything else, Classification included,
+// scrolls together as one unit. Excel's broken "delivery mode" Y:Z columns (literal #REF!
+// formulas in the template) are intentionally not reproduced — see
+// Rules/Desktop/teacher/Blank-GradeSheet-Implementation.md section 8-9.
+const FROZEN_COLS = [
+  { id: 'no',   kind: 'idx',  label: 'No.',          width: 48 },
+  { id: 'name', kind: 'name', label: 'Student Name', width: 260 },
 ]
+const FROZEN_WIDTH = FROZEN_COLS.reduce((s, c) => s + c.width, 0)
 
-// Each identity column is its own sticky-left cell (not a merged block) wherever they show
-// distinct per-column content (item labels, student index/number/name) — CSS `position: sticky`
-// needs its own `left` offset per column since they don't share one continuous element there.
-const IDENTITY_LEFT = {}
-{
-  let acc = 0
-  for (const c of IDENTITY_COLS) { IDENTITY_LEFT[c.id] = acc; acc += c.width }
-}
+const CLASSIFICATION_COL = { id: 'classification', kind: 'classification', label: 'Classification', width: 110 }
 
 function periodLeafColumns(period, isLab) {
   const cols = []
@@ -233,9 +227,25 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [searchQuery, setSearchQuery] = useState('')
   const [zoom, setZoom] = useState(1)
 
-  const gridRef     = useRef(null)
-  const rowRefs      = useRef([])
-  const filteredRef   = useRef([])
+  const gridRef        = useRef(null)
+  const rowRefs         = useRef([])
+  const filteredRef      = useRef([])
+  const scrollHeaderRef = useRef(null)
+  const scrollBodyRef   = useRef(null)
+
+  // The header's horizontal position is a plain (non-scrolling) div whose scrollLeft is driven
+  // programmatically from the body's real scrollbar — this is what makes the two panes' headers
+  // and rows move together horizontally without relying on position:sticky for it (sticky can't
+  // reach through the body pane's own overflow-x:auto to track the *outer* page's scroll, which
+  // is exactly the bug a pure-CSS attempt at this ran into).
+  useEffect(() => {
+    const body = scrollBodyRef.current
+    const header = scrollHeaderRef.current
+    if (!body || !header) return
+    function onScroll() { header.scrollLeft = body.scrollLeft }
+    body.addEventListener('scroll', onScroll)
+    return () => body.removeEventListener('scroll', onScroll)
+  }, [])
 
   // Ctrl+scroll zoom, matching Excel — a plain React onWheel can't reliably preventDefault()
   // (wheel listeners are passive by default), so this attaches a real DOM listener instead, which
@@ -250,13 +260,16 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
       setZoom(z => {
         // Zooming out further than "the whole sheet, Final Term's last column included, fits
         // with no horizontal scroll left" is just wasted empty space — so the floor is whatever
-        // zoom level exactly fits the sheet's real (unzoomed) width into the current viewport,
-        // not a fixed percentage. el.scrollWidth already reflects the current `zoom` CSS value,
-        // so dividing it back out by `z` recovers the true, zoom-independent content width.
+        // zoom level exactly fits the sheet's real (unzoomed) width into the current viewport.
+        // Both el and the scroll pane are inside the zoomed subtree, so their measured
+        // scrollWidth/clientWidth already reflect the current `zoom` CSS value — dividing back
+        // out by `z` recovers the true, zoom-independent widths.
         let minZoom = 0.2
-        if (el.clientWidth > 0 && el.scrollWidth > 0 && z > 0) {
-          const naturalWidth = el.scrollWidth / z
-          minZoom = Math.max(0.2, Math.min(1, el.clientWidth / naturalWidth))
+        const scrollEl = scrollBodyRef.current
+        if (el.clientWidth > 0 && scrollEl && scrollEl.scrollWidth > 0 && z > 0) {
+          const naturalTotalWidth = FROZEN_WIDTH + scrollEl.scrollWidth / z
+          const naturalViewportWidth = el.clientWidth / z
+          minZoom = Math.max(0.2, Math.min(1, naturalViewportWidth / naturalTotalWidth))
         }
         const next = Math.round((z + step) * 100) / 100
         return Math.min(2, Math.max(minZoom, next))
@@ -322,43 +335,26 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(prev => prev === null ? 0 : Math.max(prev - 1, 0)) }
   }, [])
 
-  const columns = useMemo(() => [
-    ...IDENTITY_COLS,
+  // Everything except No./Student Name — Classification, the separator, and both periods' full
+  // column sets — lives in the horizontally-scrolling pane.
+  const scrollColumns = useMemo(() => [
+    CLASSIFICATION_COL,
     ...periodLeafColumns('midterm', isLab),
     SEPARATOR_COL,
     ...periodLeafColumns('final', isLab),
   ], [isLab])
-  const gridTemplateColumns = useMemo(() => columns.map(c => `${c.width}px`).join(' '), [columns])
+  const scrollGridTemplateColumns = useMemo(() => scrollColumns.map(c => `${c.width}px`).join(' '), [scrollColumns])
+  const frozenGridTemplateColumns = FROZEN_COLS.map(c => `${c.width}px`).join(' ')
 
-  // Left offset of every column (not just identity) relative to the row's own left edge — used
-  // to position the merged date+label overlay for every column that has no date sub-row of its
-  // own (Total Raw Score/Equiv./Percentage/Raw Score/etc.), matching the identity-column merge.
-  const colLeft = useMemo(() => {
-    const map = {}
-    let acc = 0
-    for (const c of columns) { map[c.id] = acc; acc += c.width }
-    return map
-  }, [columns])
-
-  const periodRuns = useMemo(() => collapseRuns(columns, c => c.period ?? ''), [columns])
-
-  // No./Student Name need to stay pinned to the left edge through rows 2-4 of the header too, not
-  // just the student rows below — but a `position: sticky` element can't also be the
-  // `position: absolute` box the old identity-merge trick relied on for spanning multiple row
-  // heights. So rows 2-4 (group/date/label/max) split into a flex row instead: a sticky flex item
-  // for No.+Student Name (stretched to the full header height by flex's own stretch behavior, no
-  // absolute positioning needed), a plain flex item for Classification (scrolls away like any
-  // other column), and the actual score grid as a third flex item — sized from this separate
-  // "score columns only" set so its own gridTemplateColumns no longer reserves space for identity.
-  const scoreColumns = useMemo(() => columns.slice(IDENTITY_COLS.length), [columns])
-  const scoreGridTemplateColumns = useMemo(() => scoreColumns.map(c => `${c.width}px`).join(' '), [scoreColumns])
   const scoreColLeft = useMemo(() => {
     const map = {}
     let acc = 0
-    for (const c of scoreColumns) { map[c.id] = acc; acc += c.width }
+    for (const c of scrollColumns) { map[c.id] = acc; acc += c.width }
     return map
-  }, [scoreColumns])
-  const scoreGroupRuns = useMemo(() => collapseRuns(scoreColumns, c => `${c.period ?? ''}:${c.group ?? ''}`), [scoreColumns])
+  }, [scrollColumns])
+
+  const periodRuns = useMemo(() => collapseRuns(scrollColumns, c => c.period ?? ''), [scrollColumns])
+  const scoreGroupRuns = useMemo(() => collapseRuns(scrollColumns, c => `${c.period ?? ''}:${c.group ?? ''}`), [scrollColumns])
 
   if (!classOfferingId) return null
 
@@ -398,14 +394,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
       </div>
 
       {/* ── Sheet ── */}
-      <div
-        ref={gridRef}
-        className={styles.gridWrap}
-        style={{ zoom }}
-        tabIndex={0}
-        onKeyDown={handleKeyDown}
-        onClick={() => gridRef.current?.focus()}
-      >
+      <div ref={gridRef} className={styles.gridWrap} style={{ zoom }} tabIndex={0} onKeyDown={handleKeyDown}>
         {loading ? (
           <SkeletonRows />
         ) : loadError ? (
@@ -424,316 +413,322 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           </div>
         ) : (
           <>
-            <div className={styles.stickyHeaderGroup}>
-
-              {/* Row 1 — period super-header. The blank space above the identity columns (no
-                  "MIDTERM"/"FINAL TERM" text applies there) doubles as the search box's home
-                  instead of sitting empty — sticky-left like the identity block right below it,
-                  so it stays reachable regardless of horizontal scroll position. */}
-              <div className={styles.periodRow} style={{ gridTemplateColumns }}>
-                {/* No. → search icon, Student Name → the actual input, each sticky-left at the
-                    same offset as its own column's sticky block right below it. */}
-                <div
-                  className={`${styles.periodCell} ${styles.idHeaderSpacer} ${styles.bodyStickyCol}`}
-                  style={{ gridColumn: `span 1`, left: IDENTITY_LEFT.no }}
-                >
-                  <span className={styles.searchIconWrap}><SearchIcon /></span>
-                </div>
-                <div
-                  className={`${styles.periodCell} ${styles.idHeaderSpacer} ${styles.bodyStickyCol}`}
-                  style={{ gridColumn: `span 1`, left: IDENTITY_LEFT.name }}
-                >
-                  <div className={styles.searchWrap}>
-                    <input
-                      type="text"
-                      className={styles.searchInput}
-                      placeholder="Search student…"
-                      value={searchQuery}
-                      onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
-                    />
-                    {searchQuery && (
-                      <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
-                    )}
+            {/* ── Header section — its own row, sticky as a whole against the page's real
+                vertical scroll (no nested-scroll-container ambiguity, since neither
+                .headerSection nor .frozenHeaderPane set any overflow of their own). ── */}
+            <div className={styles.headerSection}>
+              <div className={styles.frozenHeaderPane} style={{ width: FROZEN_WIDTH }}>
+                {/* No. → search icon, Student Name → the actual input */}
+                <div className={styles.frozenPeriodRow} style={{ gridTemplateColumns: frozenGridTemplateColumns }}>
+                  <div className={`${styles.periodCell} ${styles.idHeaderSpacer}`}>
+                    <span className={styles.searchIconWrap}><SearchIcon /></span>
+                  </div>
+                  <div className={`${styles.periodCell} ${styles.idHeaderSpacer}`}>
+                    <div className={styles.searchWrap}>
+                      <input
+                        type="text"
+                        className={styles.searchInput}
+                        placeholder="Search student…"
+                        value={searchQuery}
+                        onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
+                      />
+                      {searchQuery && (
+                        <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
+                      )}
+                    </div>
                   </div>
                 </div>
-                {/* Classification — no text of its own here, but shares the "MIDTERM" band's
-                    background so the two read as one continuous colored strip instead of a plain
-                    white gap sitting right before it. */}
-                <div className={`${styles.periodCell} ${styles.periodCellActive}`} style={{ gridColumn: `span 1` }} />
-
-                {periodRuns.filter(r => r.key).map(r => (
-                  r.key === 'sep' ? (
-                    <div key={r.sample.id + '_p'} className={styles.sepCell} style={{ gridColumn: `span ${r.span}` }} />
-                  ) : (
-                    <div
-                      key={r.sample.id + '_p'}
-                      className={`${styles.periodCell} ${styles.periodCellActive}`}
-                      style={{ gridColumn: `span ${r.span}` }}
-                    >
-                      <span className={styles.periodRepeatText}>
-                        {repeatedPeriodLabel(r.key === 'midterm' ? 'MIDTERM' : 'FINAL TERM')}
-                      </span>
-                    </div>
-                  )
-                ))}
+                <div className={styles.frozenIdBlock}>
+                  <div className={styles.idHeaderBox} style={{ width: FROZEN_COLS[0].width }}>{FROZEN_COLS[0].label}</div>
+                  <div className={styles.idHeaderBox} style={{ width: FROZEN_COLS[1].width }}>{FROZEN_COLS[1].label}</div>
+                </div>
               </div>
 
-              {/* Rows 2-4, as a flex row: a sticky block for No.+Student Name (stays put during
-                  horizontal scroll, same as the student rows below), a plain Classification box
-                  (scrolls away like any other column), then the actual score header grid. Matches
-                  Excel's B3:B6/C3:C6/D3:D6 starting at the same row "Quizzes" starts on — this
-                  whole flex row sits below the decorative "MIDTERM"/"FINAL TERM" row above it. */}
-              <div className={styles.identityMergeWrap}>
-                <div className={styles.stickyIdBlock} style={{ width: IDENTITY_LEFT.classification }}>
-                  <div className={styles.idHeaderBox} style={{ width: IDENTITY_COLS[0].width }}>{IDENTITY_COLS[0].label}</div>
-                  <div className={styles.idHeaderBox} style={{ width: IDENTITY_COLS[1].width }}>{IDENTITY_COLS[1].label}</div>
-                </div>
-                <div className={`${styles.idHeaderBox} ${styles.idHeaderBoxTan}`} style={{ width: IDENTITY_COLS[2].width }}>
-                  {IDENTITY_COLS[2].label}
-                </div>
-
-                <div className={styles.scoreHeaderCol}>
-                  {/* Row 2 — color-banded group header. Grade columns render a blank spacer —
-                      their label shows once via the full-height .gradeHeaderOverlay instead. */}
-                  <div className={styles.groupRow} style={{ gridTemplateColumns: scoreGridTemplateColumns }}>
-                    {scoreGroupRuns.map(r => {
-                      const c = r.sample
-                      if (c.kind === 'separator') {
-                        return <div key={c.id + '_g'} className={styles.sepCell} style={{ gridColumn: `span ${r.span}` }} />
-                      }
-                      if (c.group === 'grade') {
-                        return <div key={c.id + '_g'} className={`${styles.groupCell} ${styles.idHeaderSpacer}`} style={{ gridColumn: `span ${r.span}` }} />
-                      }
-                      return (
+              <div ref={scrollHeaderRef} className={styles.scrollHeaderPaneOuter}>
+                <div className={styles.scrollHeaderPaneInner}>
+                  {/* Row 1 — period super-header. Classification shares the "MIDTERM" band's
+                      background so the two read as one continuous colored strip. */}
+                  <div className={styles.periodRow} style={{ gridTemplateColumns: scrollGridTemplateColumns }}>
+                    {periodRuns.map(r => (
+                      r.key === 'sep' ? (
+                        <div key={r.sample.id + '_p'} className={styles.sepCell} style={{ gridColumn: `span ${r.span}` }} />
+                      ) : (
                         <div
-                          key={c.id + '_g'}
-                          className={styles.groupCell}
+                          key={r.sample.id + '_p'}
+                          className={`${styles.periodCell} ${styles.periodCellActive}`}
                           style={{ gridColumn: `span ${r.span}` }}
                         >
-                          {GROUP_LABEL[c.group]}
+                          {r.key && (
+                            <span className={styles.periodRepeatText}>
+                              {repeatedPeriodLabel(r.key === 'midterm' ? 'MIDTERM' : 'FINAL TERM')}
+                            </span>
+                          )}
                         </div>
                       )
-                    })}
+                    ))}
                   </div>
 
-                  {/* Rows 3 (date) + 3b (item label): only Q1-Q5/A1-A5 genuinely use both — a
-                      distinct date on top, "Q1" below, with the row border between them. Every
-                      other column (Total Raw Score/Equiv./Percentage/Raw Score/etc.) has nothing
-                      to put in two separate rows, so it gets ONE merged box instead (below),
-                      spanning both rows with its label centered — matching Excel's real
-                      behaviour (those columns are actually row-spanning merges there too, not
-                      two stacked cells) instead of showing the same label twice. */}
-                  <div className={styles.dateLabelWrap}>
-                    <div className={styles.dateRow} style={{ gridTemplateColumns: scoreGridTemplateColumns }}>
-                      {scoreColumns.map(c => {
-                        if (c.kind === 'separator') return <div key={c.id + '_d'} className={styles.sepCell} />
-                        if (!c.dateKey) return <div key={c.id + '_d'} className={`${styles.itemCell} ${styles.idHeaderSpacer}`} />
-                        const hook = periodHook[c.period]
+                  <div className={styles.scoreHeaderCol}>
+                    {/* Row 2 — color-banded group header. Grade columns render a blank spacer —
+                        their label shows once via the full-height .gradeHeaderOverlay instead. */}
+                    <div className={styles.groupRow} style={{ gridTemplateColumns: scrollGridTemplateColumns }}>
+                      {scoreGroupRuns.map(r => {
+                        const c = r.sample
+                        if (c.kind === 'separator') {
+                          return <div key={c.id + '_g'} className={styles.sepCell} style={{ gridColumn: `span ${r.span}` }} />
+                        }
+                        if (!c.period || c.group === 'grade') {
+                          return <div key={c.id + '_g'} className={`${styles.groupCell} ${styles.idHeaderSpacer}`} style={{ gridColumn: `span ${r.span}` }} />
+                        }
                         return (
-                          <div key={c.id + '_d'} className={styles.itemCell}>
+                          <div key={c.id + '_g'} className={styles.groupCell} style={{ gridColumn: `span ${r.span}` }}>
+                            {GROUP_LABEL[c.group]}
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    {/* Rows 3 (date) + 3b (item label): only Q1-Q5/A1-A5 genuinely use both — a
+                        distinct date on top, "Q1" below, with the row border between them. Every
+                        other column (Total Raw Score/Equiv./Percentage/Raw Score/etc., and
+                        Classification) has nothing to put in two separate rows, so it gets ONE
+                        merged box instead, spanning both rows with its label centered. */}
+                    <div className={styles.dateLabelWrap}>
+                      <div className={styles.dateRow} style={{ gridTemplateColumns: scrollGridTemplateColumns }}>
+                        {scrollColumns.map(c => {
+                          if (c.kind === 'separator') return <div key={c.id + '_d'} className={styles.sepCell} />
+                          if (!c.dateKey) return <div key={c.id + '_d'} className={`${styles.itemCell} ${styles.idHeaderSpacer}`} />
+                          const hook = periodHook[c.period]
+                          return (
+                            <div key={c.id + '_d'} className={styles.itemCell}>
+                              <input
+                                type="text"
+                                className={styles.dateInput}
+                                maxLength={12}
+                                placeholder="MM-DD"
+                                value={hook.dates[c.dateKey] ?? ''}
+                                disabled={!settings}
+                                readOnly={isLocked}
+                                onChange={e => hook.setDates(prev => ({ ...prev, [c.dateKey]: e.target.value }))}
+                                onBlur={hook.saveHeaderSettings}
+                                onClick={e => e.stopPropagation()}
+                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); hook.saveHeaderSettings() } }}
+                              />
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      <div className={styles.labelRow} style={{ gridTemplateColumns: scrollGridTemplateColumns }}>
+                        {scrollColumns.map(c => {
+                          if (c.kind === 'separator') return <div key={c.id + '_l'} className={styles.sepCell} />
+                          if (!c.dateKey) return <div key={c.id + '_l'} className={`${styles.itemCell} ${styles.idHeaderSpacer}`} />
+                          return (
+                            <div key={c.id + '_l'} className={styles.itemCell}>
+                              <span className={styles.itemLabel}>{c.label}</span>
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      {scrollColumns.filter(c => c.period && !c.dateKey && c.kind !== 'grade' && c.kind !== 'separator').map(c => (
+                        <div
+                          key={c.id + '_mrg'}
+                          className={`${styles.itemMergeOverlay} ${colBg(c.kind)} ${BLUE_KINDS.has(c.kind) ? styles.itemMergeOverlayBold : ''}`}
+                          style={{ left: scoreColLeft[c.id], width: c.width }}
+                        >
+                          {c.label}
+                        </div>
+                      ))}
+                      {/* Classification's own merged label (spans date+label rows) */}
+                      <div
+                        className={`${styles.itemMergeOverlay} ${styles.idHeaderBoxTan}`}
+                        style={{ left: scoreColLeft.classification, width: CLASSIFICATION_COL.width }}
+                      >
+                        {CLASSIFICATION_COL.label}
+                      </div>
+                    </div>
+
+                    {/* Row 4 — editable max-score row */}
+                    <div className={styles.maxRow} style={{ gridTemplateColumns: scrollGridTemplateColumns }}>
+                      {scrollColumns.map(c => {
+                        if (c.kind === 'separator') return <div key={c.id + '_m'} className={styles.sepCell} />
+                        if (c.kind === 'classification') return <div key={c.id + '_m'} className={styles.maxCellBlank} />
+                        const hook = periodHook[c.period]
+                        if (c.kind !== 'raw') {
+                          const val = maxRowComputed(c.kind, hook.localMaxes, settings)
+                          return (
+                            <div key={c.id + '_m'} className={`${styles.maxCellBlank} ${colBg(c.kind)}`}>
+                              {val !== null && (
+                                <span className={`${styles.maxComputedValue} ${BLUE_KINDS.has(c.kind) ? styles.maxComputedValueBold : ''}`}>
+                                  {val}
+                                </span>
+                              )}
+                            </div>
+                          )
+                        }
+                        const maxKey = c.maxKey ?? c.field
+                        return (
+                          <div key={c.id + '_m'} className={styles.maxCell}>
                             <input
-                              type="text"
-                              className={styles.dateInput}
-                              maxLength={12}
-                              placeholder="MM-DD"
-                              value={hook.dates[c.dateKey] ?? ''}
+                              type="number"
+                              className={styles.maxCellInput}
+                              min="0" step="1"
+                              value={hook.localMaxes[maxKey] || ''}
+                              placeholder=""
                               disabled={!settings}
                               readOnly={isLocked}
-                              onChange={e => hook.setDates(prev => ({ ...prev, [c.dateKey]: e.target.value }))}
+                              onChange={e => hook.setLocalMaxes(prev => ({ ...prev, [maxKey]: e.target.value === '' ? 0 : Number(e.target.value) }))}
                               onBlur={hook.saveHeaderSettings}
                               onClick={e => e.stopPropagation()}
-                              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); hook.saveHeaderSettings() } }}
+                              onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); hook.saveHeaderSettings() } }}
                             />
                           </div>
                         )
                       })}
                     </div>
 
-                    <div className={styles.labelRow} style={{ gridTemplateColumns: scoreGridTemplateColumns }}>
-                      {scoreColumns.map(c => {
-                        if (c.kind === 'separator') return <div key={c.id + '_l'} className={styles.sepCell} />
-                        if (!c.dateKey) return <div key={c.id + '_l'} className={`${styles.itemCell} ${styles.idHeaderSpacer}`} />
-                        return (
-                          <div key={c.id + '_l'} className={styles.itemCell}>
-                            <span className={styles.itemLabel}>{c.label}</span>
-                          </div>
-                        )
-                      })}
-                    </div>
-
-                    {scoreColumns.filter(c => !c.dateKey && c.kind !== 'grade' && c.kind !== 'separator').map(c => (
+                    {/* Grade column headers — full-height merge matching Excel's
+                        AG3:AG6/BI3:BI6 (one solid green box, not four stacked boxes). */}
+                    {scrollColumns.filter(c => c.kind === 'grade').map(c => (
                       <div
-                        key={c.id + '_mrg'}
-                        className={`${styles.itemMergeOverlay} ${colBg(c.kind)} ${BLUE_KINDS.has(c.kind) ? styles.itemMergeOverlayBold : ''}`}
+                        key={c.id + '_gradeOverlay'}
+                        className={styles.gradeHeaderOverlay}
                         style={{ left: scoreColLeft[c.id], width: c.width }}
                       >
                         {c.label}
                       </div>
                     ))}
                   </div>
-
-                  {/* Row 4 — editable max-score row */}
-                  <div className={styles.maxRow} style={{ gridTemplateColumns: scoreGridTemplateColumns }}>
-                    {scoreColumns.map(c => {
-                      if (c.kind === 'separator') return <div key={c.id + '_m'} className={styles.sepCell} />
-                      const hook = periodHook[c.period]
-                      if (c.kind !== 'raw') {
-                        const val = maxRowComputed(c.kind, hook.localMaxes, settings)
-                        return (
-                          <div key={c.id + '_m'} className={`${styles.maxCellBlank} ${colBg(c.kind)}`}>
-                            {val !== null && (
-                              <span className={`${styles.maxComputedValue} ${BLUE_KINDS.has(c.kind) ? styles.maxComputedValueBold : ''}`}>
-                                {val}
-                              </span>
-                            )}
-                          </div>
-                        )
-                      }
-                      const maxKey = c.maxKey ?? c.field
-                      return (
-                        <div key={c.id + '_m'} className={styles.maxCell}>
-                          <input
-                            type="number"
-                            className={styles.maxCellInput}
-                            min="0" step="1"
-                            value={hook.localMaxes[maxKey] || ''}
-                            placeholder=""
-                            disabled={!settings}
-                            readOnly={isLocked}
-                            onChange={e => hook.setLocalMaxes(prev => ({ ...prev, [maxKey]: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                            onBlur={hook.saveHeaderSettings}
-                            onClick={e => e.stopPropagation()}
-                            onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); hook.saveHeaderSettings() } }}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-
-                  {/* Grade column headers — full-height merge matching Excel's
-                      AG3:AG6/BI3:BI6 (one solid green box, not four stacked boxes). */}
-                  {scoreColumns.filter(c => c.kind === 'grade').map(c => (
-                    <div
-                      key={c.id + '_gradeOverlay'}
-                      className={styles.gradeHeaderOverlay}
-                      style={{ left: scoreColLeft[c.id], width: c.width }}
-                    >
-                      {c.label}
-                    </div>
-                  ))}
                 </div>
               </div>
             </div>
 
-            {/* ── Student rows ── */}
-            {filteredStudents.map((s, i) => {
-              const isSelected = selectedIdx === i
-              const midSc  = s.isPlaceholder ? ZERO_SCORE : (mid.scoreMap[s.studentId] ?? {})
-              const finSc  = s.isPlaceholder ? ZERO_SCORE : (fin.scoreMap[s.studentId] ?? {})
-              // undefined (not 0) so the Attendance Raw Score cell displays blank like Quiz/
-              // Activity — computeComponentBreakdown still resolves it to 0 either way (`?? 0`
-              // below), so Percentage/Grade come out identical to a real zero-attendance row.
-              const midAtt = s.isPlaceholder ? undefined : mid.attPcts[s.studentId]
-              const finAtt = s.isPlaceholder ? undefined : fin.attPcts[s.studentId]
-              const midB = mid.effectiveSettings ? computeComponentBreakdown(midSc, midAtt ?? 0, mid.effectiveSettings) : null
-              const finB = fin.effectiveSettings ? computeComponentBreakdown(finSc, finAtt ?? 0, fin.effectiveSettings) : null
-              const byPeriod = {
-                midterm: { sc: midSc, att: midAtt, b: midB },
-                final:   { sc: finSc, att: finAtt, b: finB },
-              }
+            {/* ── Body section — frozen No./Student Name pane + horizontally-scrolling score
+                pane, both driven by the same vertical scroll (this component's own overflow-y),
+                row-for-row height-matched via the shared .row min-height. ── */}
+            <div className={styles.bodySection}>
+              <div className={styles.frozenBodyPane} style={{ width: FROZEN_WIDTH }}>
+                {filteredStudents.map((s, i) => {
+                  const isSelected = selectedIdx === i
+                  return (
+                    <div
+                      key={s.studentId}
+                      ref={el => { rowRefs.current[i] = el }}
+                      className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
+                      style={{ gridTemplateColumns: frozenGridTemplateColumns }}
+                      onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
+                    >
+                      <span className={styles.colIdx}>
+                        <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>{i + 1}</span>
+                      </span>
+                      <span
+                        className={styles.studentName}
+                        title={s.isPlaceholder ? undefined : `${s.studentNumber ?? ''} — ${fullName(s)}`}
+                      >
+                        {s.isPlaceholder ? '' : fullName(s)}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
 
-              return (
-                <div
-                  key={s.studentId}
-                  ref={el => { rowRefs.current[i] = el }}
-                  className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
-                  style={{ gridTemplateColumns }}
-                  onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
-                >
-                  {columns.map(c => {
-                    if (c.kind === 'idx') {
-                      return (
-                        <span key={c.id} className={`${styles.colIdx} ${styles.idSticky} ${styles.bodyStickyCol}`} style={{ left: IDENTITY_LEFT.no }}>
-                          <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>{i + 1}</span>
-                        </span>
-                      )
+              <div ref={scrollBodyRef} className={styles.scrollBodyPaneOuter}>
+                <div className={styles.scrollBodyPaneInner}>
+                  {filteredStudents.map((s, i) => {
+                    const isSelected = selectedIdx === i
+                    const midSc  = s.isPlaceholder ? ZERO_SCORE : (mid.scoreMap[s.studentId] ?? {})
+                    const finSc  = s.isPlaceholder ? ZERO_SCORE : (fin.scoreMap[s.studentId] ?? {})
+                    // undefined (not 0) so the Attendance Raw Score cell displays blank like
+                    // Quiz/Activity — computeComponentBreakdown still resolves it to 0 either way
+                    // (`?? 0` below), so Percentage/Grade come out identical to a real
+                    // zero-attendance row.
+                    const midAtt = s.isPlaceholder ? undefined : mid.attPcts[s.studentId]
+                    const finAtt = s.isPlaceholder ? undefined : fin.attPcts[s.studentId]
+                    const midB = mid.effectiveSettings ? computeComponentBreakdown(midSc, midAtt ?? 0, mid.effectiveSettings) : null
+                    const finB = fin.effectiveSettings ? computeComponentBreakdown(finSc, finAtt ?? 0, fin.effectiveSettings) : null
+                    const byPeriod = {
+                      midterm: { sc: midSc, att: midAtt, b: midB },
+                      final:   { sc: finSc, att: finAtt, b: finB },
                     }
-                    if (c.kind === 'name') {
-                      return (
-                        <span
-                          key={c.id} className={`${styles.studentName} ${styles.idSticky} ${styles.bodyStickyCol}`} style={{ left: IDENTITY_LEFT.name }}
-                          title={s.isPlaceholder ? undefined : `${s.studentNumber ?? ''} — ${fullName(s)}`}
-                        >
-                          {s.isPlaceholder ? '' : fullName(s)}
-                        </span>
-                      )
-                    }
-                    if (c.kind === 'classification') {
-                      return (
-                        <span key={c.id} className={`${styles.classificationCell} ${styles.idSticky} ${styles.idStickyLast}`} style={{ left: IDENTITY_LEFT.classification }}>
-                          {isLab ? 'Lab' : 'Non-Lab'}
-                        </span>
-                      )
-                    }
-                    if (c.kind === 'separator') return <span key={c.id} className={styles.sepCell} />
 
-                    const { sc, att, b } = byPeriod[c.period]
+                    return (
+                      <div
+                        key={s.studentId}
+                        className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
+                        style={{ gridTemplateColumns: scrollGridTemplateColumns }}
+                        onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
+                      >
+                        {scrollColumns.map(c => {
+                          if (c.kind === 'classification') {
+                            return (
+                              <span key={c.id} className={styles.classificationCell}>
+                                {isLab ? 'Lab' : 'Non-Lab'}
+                              </span>
+                            )
+                          }
+                          if (c.kind === 'separator') return <span key={c.id} className={styles.sepCell} />
 
-                    if (c.kind === 'raw') {
-                      // Placeholder rows are display-only — never a real input to type into,
-                      // even though the Total/Equiv/Percentage columns beside it still compute
-                      // from ZERO_SCORE so this row shows the same "all-zero" numbers a real
-                      // student would if they were scored zero across the board.
-                      if (s.isPlaceholder) return <div key={c.id} className={styles.scoreCell} />
-                      const maxKey = c.maxKey ?? c.field
-                      const hook = periodHook[c.period]
-                      const max = hook.localMaxes[maxKey] || 0
-                      return (
-                        <div key={c.id} className={styles.scoreCell}>
-                          <ScoreInput
-                            value={sc[c.field]} max={max} field={c.field} period={c.period} rowIdx={i}
-                            locked={isLocked} gridRef={gridRef}
-                            onFocusRow={idx => setSelectedIdx(idx ?? i)}
-                            onChange={v => hook.updateScore(s.studentId, c.field, v)}
-                            onBlur={v => hook.blurScore(s.studentId, c.field, v, max)}
-                          />
-                        </div>
-                      )
-                    }
-                    if (c.kind === 'qTotal') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{b ? fmtTotal(b.qTotalScore, b.qTotalMax) : '—'}</ComputedCell></div>
-                    if (c.kind === 'qEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.qEquiv)}</ComputedCell></div>
-                    if (c.kind === 'qPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.qWt)}</ComputedCell></div>
-                    if (c.kind === 'aTotal') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{b ? fmtTotal(b.aTotalScore, b.aTotalMax) : '—'}</ComputedCell></div>
-                    if (c.kind === 'aEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.aEquiv)}</ComputedCell></div>
-                    if (c.kind === 'aPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.aWt)}</ComputedCell></div>
-                    if (c.kind === 'attRaw') return <div key={c.id} className={styles.scoreCell}><ComputedCell danger={att !== undefined && att <= 40} warn={att !== undefined && att > 40 && att < 70}>{att !== undefined ? att.toFixed(1) : '—'}</ComputedCell></div>
-                    if (c.kind === 'attPct') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.attWt)}</ComputedCell></div>
-                    if (c.kind === 'recPct') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.rWt)}</ComputedCell></div>
-                    if (c.kind === 'labEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.lEquiv)}</ComputedCell></div>
-                    if (c.kind === 'labPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.lWt)}</ComputedCell></div>
-                    if (c.kind === 'examEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.eEquiv)}</ComputedCell></div>
-                    if (c.kind === 'examPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.eWt)}</ComputedCell></div>
-                    if (c.kind === 'grade') {
-                      // Display-only floor matching the school's Excel convention: nothing below
-                      // 60 is ever shown as-is on this sheet, whether Midterm or Final Term. The
-                      // real computed value (b.termGrade) is untouched — this doesn't change what
-                      // gets saved, posted in Finalize Grades, or shown in Final Grade/SOG.
-                      const g = b?.termGrade
-                      const displayG = g != null ? Math.max(60, g) : null
-                      return (
-                        <div key={c.id} className={styles.gradeCell} style={displayG != null ? { background: gradeBg(displayG).bg } : undefined}>
-                          {displayG != null
-                            ? <span className={styles.gradeValue} style={{ color: gradeColor(displayG) }}>{displayG.toFixed(2)}</span>
-                            : <span className={styles.gradeNa}>—</span>}
-                        </div>
-                      )
-                    }
-                    return null
+                          const { sc, att, b } = byPeriod[c.period]
+
+                          if (c.kind === 'raw') {
+                            // Placeholder rows are display-only — never a real input to type
+                            // into, even though the Total/Equiv/Percentage columns beside it
+                            // still compute from ZERO_SCORE so this row shows the same
+                            // "all-zero" numbers a real student would if scored zero throughout.
+                            if (s.isPlaceholder) return <div key={c.id} className={styles.scoreCell} />
+                            const maxKey = c.maxKey ?? c.field
+                            const hook = periodHook[c.period]
+                            const max = hook.localMaxes[maxKey] || 0
+                            return (
+                              <div key={c.id} className={styles.scoreCell}>
+                                <ScoreInput
+                                  value={sc[c.field]} max={max} field={c.field} period={c.period} rowIdx={i}
+                                  locked={isLocked} gridRef={gridRef}
+                                  onFocusRow={idx => setSelectedIdx(idx ?? i)}
+                                  onChange={v => hook.updateScore(s.studentId, c.field, v)}
+                                  onBlur={v => hook.blurScore(s.studentId, c.field, v, max)}
+                                />
+                              </div>
+                            )
+                          }
+                          if (c.kind === 'qTotal') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{b ? fmtTotal(b.qTotalScore, b.qTotalMax) : '—'}</ComputedCell></div>
+                          if (c.kind === 'qEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.qEquiv)}</ComputedCell></div>
+                          if (c.kind === 'qPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.qWt)}</ComputedCell></div>
+                          if (c.kind === 'aTotal') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{b ? fmtTotal(b.aTotalScore, b.aTotalMax) : '—'}</ComputedCell></div>
+                          if (c.kind === 'aEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.aEquiv)}</ComputedCell></div>
+                          if (c.kind === 'aPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.aWt)}</ComputedCell></div>
+                          if (c.kind === 'attRaw') return <div key={c.id} className={styles.scoreCell}><ComputedCell danger={att !== undefined && att <= 40} warn={att !== undefined && att > 40 && att < 70}>{att !== undefined ? att.toFixed(1) : '—'}</ComputedCell></div>
+                          if (c.kind === 'attPct') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.attWt)}</ComputedCell></div>
+                          if (c.kind === 'recPct') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.rWt)}</ComputedCell></div>
+                          if (c.kind === 'labEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.lEquiv)}</ComputedCell></div>
+                          if (c.kind === 'labPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.lWt)}</ComputedCell></div>
+                          if (c.kind === 'examEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.eEquiv)}</ComputedCell></div>
+                          if (c.kind === 'examPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.eWt)}</ComputedCell></div>
+                          if (c.kind === 'grade') {
+                            // Display-only floor matching the school's Excel convention: nothing
+                            // below 60 is ever shown as-is on this sheet, Midterm or Final Term.
+                            // The real computed value (b.termGrade) is untouched — this doesn't
+                            // change what gets saved, posted in Finalize Grades, or shown in
+                            // Final Grade/SOG.
+                            const g = b?.termGrade
+                            const displayG = g != null ? Math.max(60, g) : null
+                            return (
+                              <div key={c.id} className={styles.gradeCell} style={displayG != null ? { background: gradeBg(displayG).bg } : undefined}>
+                                {displayG != null
+                                  ? <span className={styles.gradeValue} style={{ color: gradeColor(displayG) }}>{displayG.toFixed(2)}</span>
+                                  : <span className={styles.gradeNa}>—</span>}
+                              </div>
+                            )
+                          }
+                          return null
+                        })}
+                      </div>
+                    )
                   })}
                 </div>
-              )
-            })}
-
+              </div>
+            </div>
           </>
         )}
       </div>
