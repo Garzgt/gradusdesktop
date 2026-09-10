@@ -175,6 +175,9 @@ function periodLeafColumns(period, isLab) {
 // buffer column Excel uses to make the two halves of the sheet visually distinct at a glance.
 const SEPARATOR_COL = { id: 'sep', kind: 'separator', period: 'sep', group: 'sep', width: 44 }
 
+// Matches .row's min-height in module.css — Up/Down steps by exactly one row.
+const ROW_HEIGHT = 44
+
 function collapseRuns(cols, keyFn) {
   const runs = []
   for (const c of cols) {
@@ -232,20 +235,37 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const filteredRef      = useRef([])
   const scrollHeaderRef = useRef(null)
   const scrollBodyRef   = useRef(null)
+  const frozenBodyRef   = useRef(null)
 
-  // The header's horizontal position is a plain (non-scrolling) div whose scrollLeft is driven
-  // programmatically from the body's real scrollbar — this is what makes the two panes' headers
-  // and rows move together horizontally without relying on position:sticky for it (sticky can't
-  // reach through the body pane's own overflow-x:auto to track the *outer* page's scroll, which
-  // is exactly the bug a pure-CSS attempt at this ran into).
+  // scrollBodyPaneOuter is the ONE real scroll surface — both scrollbars live there, sized to
+  // the viewport (not to the full 70-row content), so the horizontal scrollbar is reachable right
+  // away instead of only appearing after scrolling all the way to the bottom. The header's
+  // horizontal position and the frozen pane's vertical position are both plain non-scrolling divs
+  // whose scrollLeft/scrollTop are driven programmatically from this one real scroll, rather than
+  // being separate scroll containers a browser might reposition independently.
   useEffect(() => {
     const body = scrollBodyRef.current
     const header = scrollHeaderRef.current
-    if (!body || !header) return
-    function onScroll() { header.scrollLeft = body.scrollLeft }
+    const frozenBody = frozenBodyRef.current
+    if (!body) return
+    function onScroll() {
+      if (header) header.scrollLeft = body.scrollLeft
+      if (frozenBody) frozenBody.scrollTop = body.scrollTop
+    }
     body.addEventListener('scroll', onScroll)
     return () => body.removeEventListener('scroll', onScroll)
-  }, [])
+    // Re-run once the grid actually mounts — the sheet renders a loading/empty state first, so on
+    // the very first mount these refs are still null and the effect would otherwise give up for
+    // good (empty deps only fire once, before the real grid with these refs ever exists).
+  }, [loading, loadError, students.length, searchQuery])
+
+  // Auto-focus the grid once it's actually rendered — without this, arrow-key scrolling/row
+  // navigation silently does nothing until the teacher clicks a row first (a click is what
+  // normally calls gridRef.current.focus()), since a tabIndex div with no focus never receives
+  // keydown events at all.
+  useEffect(() => {
+    if (!loading && !loadError && students.length > 0) gridRef.current?.focus()
+  }, [loading, loadError, students.length])
 
   // Ctrl+scroll zoom, matching Excel — a plain React onWheel can't reliably preventDefault()
   // (wheel listeners are passive by default), so this attaches a real DOM listener instead, which
@@ -291,6 +311,10 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     return () => { cancelled = true }
   }, [classOfferingId])
 
+  // rowRefs points at the score pane's rows (inside scrollBodyRef), not the frozen pane's — that
+  // way scrollIntoView's own "nearest scrolling ancestor" search lands on scrollBodyRef.current,
+  // the one real scroll surface, and the frozen pane + header follow along via the existing
+  // scroll-sync effect instead of scrolling independently out of sync.
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
       rowRefs.current[selectedIdx].scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -320,20 +344,18 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   }, [students])
 
   const _q = searchQuery.trim().toLowerCase()
+  // Placeholder rows never match search text (blank name/number) — without the isPlaceholder
+  // passthrough, typing anything hid every placeholder along with non-matching real students, and
+  // a class with few/no matches would blank out the entire sheet (header included) into the "No
+  // results" empty state instead of just filtering the student rows.
   const filteredStudents = _q
     ? displayStudents.filter(s => {
+        if (s.isPlaceholder) return true
         const name = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ').toLowerCase()
         return name.includes(_q) || (s.studentNumber ?? '').toLowerCase().includes(_q)
       })
     : displayStudents
   filteredRef.current = filteredStudents
-
-  const handleKeyDown = useCallback((e) => {
-    const list = filteredRef.current
-    if (list.length === 0) return
-    if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIdx(prev => prev === null ? 0 : Math.min(prev + 1, list.length - 1)) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(prev => prev === null ? 0 : Math.max(prev - 1, 0)) }
-  }, [])
 
   // Everything except No./Student Name — Classification, the separator, and both periods' full
   // column sets — lives in the horizontally-scrolling pane.
@@ -355,6 +377,37 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
 
   const periodRuns = useMemo(() => collapseRuns(scrollColumns, c => c.period ?? ''), [scrollColumns])
   const scoreGroupRuns = useMemo(() => collapseRuns(scrollColumns, c => `${c.period ?? ''}:${c.group ?? ''}`), [scrollColumns])
+
+  // Column left-edges in order, e.g. [0, 44, 130, ...] — Left/Right jumps to the next one in
+  // either direction instead of panning by a fixed pixel amount, so one press = one column.
+  const columnBoundaries = useMemo(() => scrollColumns.map(c => scoreColLeft[c.id]), [scrollColumns, scoreColLeft])
+
+  const handleKeyDown = useCallback((e) => {
+    const list = filteredRef.current
+    if (list.length === 0) return
+    // Plain panning, same as Left/Right below — not row selection. Selecting-and-scrollIntoView
+    // used to jump straight to whichever row became selected, which read as "jumping between
+    // students" instead of an actual scroll; ROW_HEIGHT-per-press matches how Left/Right steps by
+    // one column instead of a fixed pixel amount.
+    if (e.target === gridRef.current && e.key === 'ArrowDown') { e.preventDefault(); scrollBodyRef.current?.scrollBy({ top: ROW_HEIGHT, behavior: 'auto' }) }
+    else if (e.target === gridRef.current && e.key === 'ArrowUp') { e.preventDefault(); scrollBodyRef.current?.scrollBy({ top: -ROW_HEIGHT, behavior: 'auto' }) }
+    // Only pan the sheet when the grid wrapper itself has focus — if a score/date input is
+    // focused, e.target is that input, and Left/Right should move its text cursor as normal.
+    else if (e.target === gridRef.current && e.key === 'ArrowLeft') {
+      e.preventDefault()
+      const el = scrollBodyRef.current
+      if (!el) return
+      const prev = [...columnBoundaries].reverse().find(b => b < el.scrollLeft - 1)
+      el.scrollLeft = prev ?? 0
+    }
+    else if (e.target === gridRef.current && e.key === 'ArrowRight') {
+      e.preventDefault()
+      const el = scrollBodyRef.current
+      if (!el) return
+      const next = columnBoundaries.find(b => b > el.scrollLeft + 1)
+      if (next !== undefined) el.scrollLeft = next
+    }
+  }, [columnBoundaries])
 
   if (!classOfferingId) return null
 
@@ -490,9 +543,10 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
 
                     {/* Rows 3 (date) + 3b (item label): only Q1-Q5/A1-A5 genuinely use both — a
                         distinct date on top, "Q1" below, with the row border between them. Every
-                        other column (Total Raw Score/Equiv./Percentage/Raw Score/etc., and
-                        Classification) has nothing to put in two separate rows, so it gets ONE
-                        merged box instead, spanning both rows with its label centered. */}
+                        other column (Total Raw Score/Equiv./Percentage/Raw Score/etc.) has nothing
+                        to put in two separate rows, so it gets ONE merged box instead, spanning
+                        both rows with its label centered. Classification is handled separately,
+                        further down, as a full-height merge like the grade columns. */}
                     <div className={styles.dateLabelWrap}>
                       <div className={styles.dateRow} style={{ gridTemplateColumns: scrollGridTemplateColumns }}>
                         {scrollColumns.map(c => {
@@ -540,13 +594,6 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                           {c.label}
                         </div>
                       ))}
-                      {/* Classification's own merged label (spans date+label rows) */}
-                      <div
-                        className={`${styles.itemMergeOverlay} ${styles.idHeaderBoxTan}`}
-                        style={{ left: scoreColLeft.classification, width: CLASSIFICATION_COL.width }}
-                      >
-                        {CLASSIFICATION_COL.label}
-                      </div>
                     </div>
 
                     {/* Row 4 — editable max-score row */}
@@ -588,13 +635,23 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                       })}
                     </div>
 
+                    {/* Classification's own merged label — full-height like the grade columns
+                        below, spanning group+date+label+max rows (not just date+label), since
+                        it's a single merged column with no per-row content of its own. */}
+                    <div
+                      className={styles.gradeHeaderOverlay}
+                      style={{ left: scoreColLeft.classification, width: CLASSIFICATION_COL.width, background: '#fde68a' }}
+                    >
+                      {CLASSIFICATION_COL.label}
+                    </div>
+
                     {/* Grade column headers — full-height merge matching Excel's
                         AG3:AG6/BI3:BI6 (one solid green box, not four stacked boxes). */}
                     {scrollColumns.filter(c => c.kind === 'grade').map(c => (
                       <div
                         key={c.id + '_gradeOverlay'}
                         className={styles.gradeHeaderOverlay}
-                        style={{ left: scoreColLeft[c.id], width: c.width }}
+                        style={{ left: scoreColLeft[c.id], width: c.width, ...(c.period === 'final' ? { paddingRight: 16 } : null) }}
                       >
                         {c.label}
                       </div>
@@ -608,13 +665,12 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                 pane, both driven by the same vertical scroll (this component's own overflow-y),
                 row-for-row height-matched via the shared .row min-height. ── */}
             <div className={styles.bodySection}>
-              <div className={styles.frozenBodyPane} style={{ width: FROZEN_WIDTH }}>
+              <div ref={frozenBodyRef} className={styles.frozenBodyPane} style={{ width: FROZEN_WIDTH }}>
                 {filteredStudents.map((s, i) => {
                   const isSelected = selectedIdx === i
                   return (
                     <div
                       key={s.studentId}
-                      ref={el => { rowRefs.current[i] = el }}
                       className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
                       style={{ gridTemplateColumns: frozenGridTemplateColumns }}
                       onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
@@ -655,6 +711,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     return (
                       <div
                         key={s.studentId}
+                        ref={el => { rowRefs.current[i] = el }}
                         className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
                         style={{ gridTemplateColumns: scrollGridTemplateColumns }}
                         onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
