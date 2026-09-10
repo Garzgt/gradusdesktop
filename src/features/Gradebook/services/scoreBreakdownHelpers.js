@@ -3,8 +3,79 @@
 // own "Notify Students" button) — kept as pure, framework-agnostic helpers with no supabase
 // calls so both features can build their own read/diff/write flow around the same formatting.
 
+import { computeItemEquiv, transmuteWithMax, computeWeighted, roundTo4 } from '../utils/gradeCompute'
+
 export const QUIZ_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5']
 export const ACT_KEYS  = ['a1', 'a2', 'a3', 'a4', 'a5']
+
+function clampTo(v, max) {
+  if (v === null || v === undefined || v === '') return null
+  return Math.min(Number(max) || 0, Math.max(0, Number(v) || 0))
+}
+
+// The single source of per-component numbers for the Scores sheet — used for BOTH the live
+// on-screen display and the row that gets persisted (usePeriodScoreSheet's buildSaveRow), so the
+// two can no longer drift apart the way the old liveGrade()/buildSaveRow() pair in
+// ComponentScoresPage could. `sc` is one student's raw score object (q1..q5, a1..a5, recitation,
+// laboratory, majorExam), `attPct` their computed attendance %, `settings` the effective
+// settings object (weights + this period's max scores, classType, transmutationBase).
+export function computeComponentBreakdown(sc, attPct, settings) {
+  const isLab = settings.classType === 'lab'
+  const base  = settings.transmutationBase ?? 50
+
+  const qMaxes = QUIZ_KEYS.map((_, i) => Number(settings[`q${i + 1}Max`]) || 0)
+  const aMaxes = ACT_KEYS.map((_, i)  => Number(settings[`a${i + 1}Max`]) || 0)
+
+  const qScores = QUIZ_KEYS.map((k, i) => qMaxes[i] > 0 ? clampTo(sc?.[k], qMaxes[i]) : null)
+  const aScores = ACT_KEYS.map((k, i)  => aMaxes[i] > 0 ? clampTo(sc?.[k], aMaxes[i]) : null)
+
+  const qEquiv = computeItemEquiv(qScores.map(v => v ?? 0), qMaxes, base)
+  const aEquiv = computeItemEquiv(aScores.map(v => v ?? 0), aMaxes, base)
+
+  const qTotalMax   = qMaxes.reduce((s, m) => s + m, 0)
+  const qTotalScore = qScores.reduce((s, v) => s + (v ?? 0), 0)
+  const qRawPct     = qTotalMax > 0 ? (qTotalScore / qTotalMax) * 100 : null
+
+  const aTotalMax   = aMaxes.reduce((s, m) => s + m, 0)
+  const aTotalScore = aScores.reduce((s, v) => s + (v ?? 0), 0)
+  const aRawPct     = aTotalMax > 0 ? (aTotalScore / aTotalMax) * 100 : null
+
+  // Recitation/Lab/Major Exam behave exactly like an unconfigured quiz/activity slot when their
+  // max is 0 — no score can be entered and they contribute nothing to the term grade, rather
+  // than silently assuming a max of 100/30/100 the teacher never actually set.
+  const rMax = Number(settings.recitationMax) || 0
+  const lMax = Number(settings.labMax) || 0
+  const eMax = Number(settings.examMax) || 0
+
+  const rRaw = rMax > 0 ? clampTo(sc?.recitation, rMax) : null
+  const lRaw = (isLab && lMax > 0) ? clampTo(sc?.laboratory, lMax) : null
+  const eRaw = eMax > 0 ? clampTo(sc?.majorExam, eMax) : null
+
+  const lEquiv = isLab ? transmuteWithMax(lRaw, lMax, base) : null
+  const eEquiv = transmuteWithMax(eRaw, eMax, base)
+
+  const att   = attPct ?? 0
+  const attWt = computeWeighted(att, settings.weightAttendance)
+  const qWt   = qEquiv !== null ? computeWeighted(qEquiv, settings.weightQuizzes)   : 0
+  const aWt   = aEquiv !== null ? computeWeighted(aEquiv, settings.weightActivities) : 0
+  const rWt   = computeWeighted(rRaw ?? 0, settings.weightRecitation)
+  const lWt   = lEquiv !== null ? computeWeighted(lEquiv, settings.weightLaboratory) : 0
+  const eWt   = eEquiv !== null ? computeWeighted(eEquiv, settings.weightMajorExam)  : 0
+
+  let termGrade = attWt + qWt + aWt + rWt + eWt
+  if (isLab) termGrade += lWt
+  termGrade = roundTo4(termGrade)
+
+  return {
+    qScores, qEquiv, qRawPct, qWt, qTotalScore, qTotalMax,
+    aScores, aEquiv, aRawPct, aWt, aTotalScore, aTotalMax,
+    att, attWt,
+    rRaw, rWt,
+    lRaw, lEquiv, lWt: isLab ? lWt : null,
+    eRaw, eEquiv, eWt,
+    termGrade,
+  }
+}
 
 export function fmtScore(n) {
   if (n === null || n === undefined) return '—'
@@ -13,7 +84,8 @@ export function fmtScore(n) {
 }
 
 // Period-specific max overrides win when set (>0); otherwise fall back to the class-wide config.
-// Recitation/Lab/Exam default to 100/30/100 when neither is configured, matching ComponentScoresPage.
+// 0 means "not configured" for every component here, Recitation/Lab/Exam included — none of them
+// get an assumed default anymore, matching how an unconfigured quiz/activity slot already works.
 export function effectiveMaxes(periodSettings, classSettings) {
   const pick = (key) => {
     const p = Number(periodSettings?.[`${key}_max`]) || 0
@@ -23,9 +95,9 @@ export function effectiveMaxes(periodSettings, classSettings) {
   return {
     q: QUIZ_KEYS.map(pick),
     a: ACT_KEYS.map(pick),
-    recitation: Number(periodSettings?.recitation_max) || Number(classSettings?.recitation_max) || 100,
-    lab:        Number(periodSettings?.lab_max) || Number(classSettings?.lab_max) || 30,
-    exam:       Number(periodSettings?.exam_max) || Number(classSettings?.exam_max) || 100,
+    recitation: Number(periodSettings?.recitation_max) || Number(classSettings?.recitation_max) || 0,
+    lab:        Number(periodSettings?.lab_max) || Number(classSettings?.lab_max) || 0,
+    exam:       Number(periodSettings?.exam_max) || Number(classSettings?.exam_max) || 0,
   }
 }
 

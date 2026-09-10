@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { fetchGradingSettings } from './GradingSettings/services/gradingSettingsService'
 import GradingSettingsPage from './GradingSettings/GradingSettingsPage'
-import ComponentScoresPage from './ComponentScores/ComponentScoresPage'
 import MidtermComputationPage from './MidtermComputation/MidtermComputationPage'
 import FinalTermComputationPage from './FinalTermComputation/FinalTermComputationPage'
 import FinalGradeViewPage from './FinalGradeView/FinalGradeViewPage'
@@ -18,14 +17,18 @@ const IconGradebook = () => (
 
 const SUB_TABS = [
   { key: 'settings',    label: 'Settings'    },
-  { key: 'scores',      label: 'Scores'      },
+  { key: 'scores',      label: 'Scores ↗',   fullScreen: true },
   { key: 'midterm',     label: 'Midterm'     },
   { key: 'final-term',  label: 'Final Term'  },
   { key: 'final-grade', label: 'Final Grade' },
   { key: 'sog',         label: 'SOG'         },
 ]
 
-function normalizeSettings(data) {
+// Reused by TeacherDesktopNavigator, which fetches grading settings independently for the
+// full-screen Scores sheet (that page renders outside GradebookPage's own tree entirely, so it
+// can't share this component's state) — kept here as the one place the raw grade_sheet_settings
+// row shape gets normalized into camelCase.
+export function normalizeSettings(data) {
   if (!data) return null
   return {
     classType:        data.class_type,
@@ -41,15 +44,25 @@ function normalizeSettings(data) {
     a1Max: Number(data.a1_max) || 0, a2Max: Number(data.a2_max) || 0,
     a3Max: Number(data.a3_max) || 0, a4Max: Number(data.a4_max) || 0,
     a5Max: Number(data.a5_max) || 0,
-    recitationMax:     Number(data.recitation_max)    || 100,
-    labMax:            Number(data.lab_max)            || 30,
-    examMax:           Number(data.exam_max)           || 100,
+    recitationMax:     Number(data.recitation_max)    || 0,
+    labMax:            Number(data.lab_max)            || 0,
+    examMax:           Number(data.exam_max)           || 0,
     transmutationBase: Number(data.transmutation_base) || 50,
     isLocked:          data.is_locked                  ?? false,
   }
 }
 
-export default function GradebookPage({ classOfferingId, readOnly = false }) {
+// Weights must sum to 100 before any grade can mean anything — shared with
+// TeacherDesktopNavigator's full-screen Scores sheet so it blocks entry on the same condition.
+export function isSettingsConfigured(settings) {
+  if (!settings) return false
+  return Math.round(
+    settings.weightAttendance + settings.weightQuizzes + settings.weightActivities +
+    settings.weightRecitation + settings.weightLaboratory + settings.weightMajorExam
+  ) === 100
+}
+
+export default function GradebookPage({ classOfferingId, readOnly = false, onOpenScores }) {
   const [subTab, setSubTab]     = useState('settings')
   const [settings, setSettings] = useState(null)
   const [settingsKey, setSettingsKey] = useState(0)
@@ -68,10 +81,7 @@ export default function GradebookPage({ classOfferingId, readOnly = false }) {
   // unconfigured (or partially configured) weight split would just get silently discarded the
   // moment the teacher finishes Settings, so block entry until then. Settings itself stays
   // editable regardless — it's the only way out of this state.
-  const isConfigured = !!settings && Math.round(
-    settings.weightAttendance + settings.weightQuizzes + settings.weightActivities +
-    settings.weightRecitation + settings.weightLaboratory + settings.weightMajorExam
-  ) === 100
+  const isConfigured = isSettingsConfigured(settings)
   const gradingReadOnly = readOnly || !isConfigured
 
   if (!classOfferingId) {
@@ -106,7 +116,7 @@ export default function GradebookPage({ classOfferingId, readOnly = false }) {
             <button
               key={t.key}
               className={`${styles.subTab} ${subTab === t.key ? styles.subTabActive : ''}`}
-              onClick={() => setSubTab(t.key)}
+              onClick={() => t.fullScreen ? onOpenScores?.() : setSubTab(t.key)}
             >
               {t.label}
             </button>
@@ -128,15 +138,6 @@ export default function GradebookPage({ classOfferingId, readOnly = false }) {
               classOfferingId={classOfferingId}
               onSaved={() => setSettingsKey(k => k + 1)}
               readOnly={readOnly}
-            />
-          )}
-          {subTab === 'scores' && (
-            <ComponentScoresPage
-              key={classOfferingId}
-              classOfferingId={classOfferingId}
-              settings={settings}
-              onMaxesSaved={() => setSettingsKey(k => k + 1)}
-              readOnly={gradingReadOnly}
             />
           )}
           {subTab === 'midterm' && (

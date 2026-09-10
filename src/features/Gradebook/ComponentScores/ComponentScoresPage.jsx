@@ -1,23 +1,52 @@
-import { useState, useEffect, useRef, useCallback, Fragment } from 'react'
-import { computeItemEquiv, transmuteWithMax, computeWeighted, roundTo4 } from '../utils/gradeCompute'
-import {
-  fetchActiveStudents,
-  fetchComponentScores,
-  fetchAttendancePcts,
-  saveComponentScores,
-  notifyScoresForPeriod,
-} from './services/componentScoresService'
-import { fetchPeriodSettings, savePeriodSettings } from '../GradingSettings/services/gradingSettingsService'
-import { getAutoSaveDelay } from '@/services/autoSaveDelay'
-import { getCurrentUserId } from '@/services/currentUser'
-import { useCompactGrid } from '@/hooks/useCompactGrid'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { fetchActiveStudents } from './services/componentScoresService'
+import { computeComponentBreakdown } from '../services/scoreBreakdownHelpers'
+import { usePeriodScoreSheet } from './hooks/usePeriodScoreSheet'
 import styles from './ComponentScoresPage.module.css'
 
-const QUIZ_KEYS = ['q1','q2','q3','q4','q5']
-const ACT_KEYS  = ['a1','a2','a3','a4','a5']
+const QUIZ_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5']
+const ACT_KEYS  = ['a1', 'a2', 'a3', 'a4', 'a5']
+
+// Always show at least this many rows, padding with blank placeholder rows past however many
+// students are actually enrolled — matching a paper gradesheet's pre-ruled rows.
+const TARGET_ROW_COUNT = 70
+
+// Feeding explicit zeros (not null/blank) through computeComponentBreakdown for a placeholder
+// row is what makes Equiv./Transmuted Grades come out to exactly the transmutation base (50) and
+// Percentage come out to exactly half of each component's weight — the same formula every real
+// score already uses, just evaluated at a raw score of zero instead of left unset.
+const ZERO_SCORE = {
+  q1: 0, q2: 0, q3: 0, q4: 0, q5: 0,
+  a1: 0, a2: 0, a3: 0, a4: 0, a5: 0,
+  recitation: 0, laboratory: 0, majorExam: 0,
+}
+
+const GROUP_LABEL = {
+  quizzes: 'Quizzes', activity: 'Activity', attendance: 'Attendance',
+  recitation: 'Recitation', laboratory: 'Laboratory', majorExam: 'Major Exam',
+}
 
 function noArrows(e) {
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault()
+}
+
+// Excel repeats "M I D T E R M -----" a handful of times across the period band, rather than
+// showing the word once centered — so wherever the teacher has scrolled to within that wide
+// block, the label is still visible nearby. Deliberately few repetitions (not enough to overflow
+// any realistic band width) so the whole thing centers with clean margins on both sides instead
+// of ever getting clipped mid-word.
+function repeatedPeriodLabel(word) {
+  const spaced = word.split('').join(' ')
+  return Array(7).fill(spaced).join('  -----  ')
+}
+
+function SearchIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="11" cy="11" r="7" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  )
 }
 
 function fullName(s) {
@@ -25,251 +54,229 @@ function fullName(s) {
   return `${s.lastName}, ${s.firstName}${mid}`.toUpperCase()
 }
 
+// Matches Excel's own convention: passing grades get a solid pastel fill with black text,
+// failing grades get a strong red fill with white text (not dark-on-light like the passing tiers).
 function gradeColor(g) {
-  if (g >= 85) return '#15803d'
-  if (g >= 74) return '#d97706'
-  return '#b91c1c'
+  return g >= 74 ? '#000000' : '#ffffff'
 }
 
 function gradeBg(g) {
-  if (g >= 85) return { bg: '#dcfce7', border: '#86efac' }
-  if (g >= 74) return { bg: '#fef3c7', border: '#fde68a' }
-  return { bg: '#fee2e2', border: '#fca5a5' }
+  if (g >= 85) return { bg: '#86efac' }
+  if (g >= 74) return { bg: '#fde68a' }
+  return { bg: '#b91c1c' }
 }
 
-function SkeletonRows({ count = 5 }) {
+function fmt2(n) {
+  return n === null || n === undefined ? '—' : n.toFixed(2)
+}
+
+function fmtTotal(score, max) {
+  return max > 0 ? String(score) : '—'
+}
+
+// Excel shades entire columns by what kind of value they hold — gray for a totalled/transmuted
+// value, blue for a weighted percentage contribution — consistently through the item-label row,
+// the max-score row, AND every student row, not just the header. Raw-score input columns get no
+// tint at all (confirmed straight from the template's cell fills).
+const GRAY_KINDS = new Set(['qTotal', 'qEquiv', 'aTotal', 'aEquiv', 'labEquiv', 'examEquiv'])
+const BLUE_KINDS = new Set(['qPct', 'aPct', 'attPct', 'recPct', 'labPct', 'examPct'])
+function colBg(kind) {
+  if (GRAY_KINDS.has(kind)) return styles.colGray
+  if (BLUE_KINDS.has(kind)) return styles.colBlue
+  return ''
+}
+
+const PCT_WEIGHT_KEY = {
+  qPct: 'weightQuizzes', aPct: 'weightActivities', attPct: 'weightAttendance',
+  recPct: 'weightRecitation', labPct: 'weightLaboratory', examPct: 'weightMajorExam',
+}
+
+// Excel's max-score row isn't purely a settings row — J6/K6 etc. are real SUM/equiv formulas
+// evaluated against row 6's own values, so a "perfect score" total and equivalent (always 100,
+// since scoring 100% of the max transmutes to exactly 100) show up right there next to the max
+// inputs. Excel itself leaves Percentage blank there, but a max weighted contribution is more
+// useful to a teacher than a blank cell — a perfect score's weighted contribution always equals
+// that component's configured weight exactly (computeWeighted(100, w) === w), so show the weight
+// straight from Grading Settings as this column's "max."
+function maxRowComputed(kind, localMaxes, settings) {
+  if (kind === 'qTotal' || kind === 'qEquiv') {
+    const total = QUIZ_KEYS.reduce((s, k) => s + (Number(localMaxes[k]) || 0), 0)
+    if (total <= 0) return null
+    return kind === 'qTotal' ? String(total) : '100.00'
+  }
+  if (kind === 'aTotal' || kind === 'aEquiv') {
+    const total = ACT_KEYS.reduce((s, k) => s + (Number(localMaxes[k]) || 0), 0)
+    if (total <= 0) return null
+    return kind === 'aTotal' ? String(total) : '100.00'
+  }
+  if (kind === 'labEquiv') return (Number(localMaxes.lab) || 0) > 0 ? '100.00' : null
+  if (kind === 'examEquiv') return (Number(localMaxes.exam) || 0) > 0 ? '100.00' : null
+  // Attendance has no teacher-configured max at all (it's tracked automatically) — a perfect
+  // attendance record is always 100%, so this cell is a constant, matching Excel's own U6=100.
+  if (kind === 'attRaw') return '100.0'
+  const weightKey = PCT_WEIGHT_KEY[kind]
+  if (weightKey && settings?.[weightKey] != null) return Number(settings[weightKey]).toFixed(2)
+  return null
+}
+
+function SkeletonRows({ count = 6 }) {
   return Array.from({ length: count }).map((_, i) => (
-    <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.18 }} />
+    <div key={i} className={styles.skeletonRow} style={{ opacity: 1 - i * 0.14 }} />
   ))
 }
 
-function clampTo(v, max) {
-  if (v === null || v === undefined || v === '') return null
-  return Math.min(Number(max) || 100, Math.max(0, Number(v) || 0))
+// ── Column model ────────────────────────────────────────────────────────────
+// One flat, ordered list of leaf columns drives the header AND every student row — three fixed
+// identity columns (shared, sticky), then one full group-set per period. Excel's broken
+// "delivery mode" Y:Z columns (literal #REF! formulas in the template) are intentionally not
+// reproduced here — see Rules/Desktop/teacher/Blank-GradeSheet-Implementation.md section 8-9.
+const IDENTITY_COLS = [
+  { id: 'no',             kind: 'idx',            label: 'No.',           width: 48 },
+  { id: 'name',           kind: 'name',           label: 'Student Name',  width: 260 },
+  { id: 'classification', kind: 'classification', label: 'Classification', width: 110 },
+]
+
+// Each identity column is its own sticky-left cell (not a merged block) wherever they show
+// distinct per-column content (item labels, student index/number/name) — CSS `position: sticky`
+// needs its own `left` offset per column since they don't share one continuous element there.
+const IDENTITY_LEFT = {}
+{
+  let acc = 0
+  for (const c of IDENTITY_COLS) { IDENTITY_LEFT[c.id] = acc; acc += c.width }
 }
 
-function getQMaxes(settings) {
-  return QUIZ_KEYS.map((_, i) => Number(settings?.[`q${i+1}Max`]) || 0)
-}
-function getAMaxes(settings) {
-  return ACT_KEYS.map((_, i) => Number(settings?.[`a${i+1}Max`]) || 0)
-}
+function periodLeafColumns(period, isLab) {
+  const cols = []
+  QUIZ_KEYS.forEach((k, i) => cols.push({ id: `${period}_${k}`, period, group: 'quizzes', kind: 'raw', field: k, label: `Q${i + 1}`, dateKey: k, width: 62 }))
+  cols.push({ id: `${period}_qTotal`, period, group: 'quizzes', kind: 'qTotal', label: 'Total Raw Score', width: 92 })
+  cols.push({ id: `${period}_qEquiv`, period, group: 'quizzes', kind: 'qEquiv', label: 'Equiv.', width: 78 })
+  cols.push({ id: `${period}_qPct`,   period, group: 'quizzes', kind: 'qPct',   label: 'Percentage', width: 90 })
 
-function liveGrade(s, scoreMap, attPcts, settings) {
-  if (!settings) return null
-  const sc   = scoreMap[s.studentId] ?? {}
-  const att  = attPcts[s.studentId] ?? 0
-  const base = settings.transmutationBase ?? 50
+  ACT_KEYS.forEach((k, i) => cols.push({ id: `${period}_${k}`, period, group: 'activity', kind: 'raw', field: k, label: `A${i + 1}`, dateKey: k, width: 62 }))
+  cols.push({ id: `${period}_aTotal`, period, group: 'activity', kind: 'aTotal', label: 'Total Raw Score', width: 92 })
+  cols.push({ id: `${period}_aEquiv`, period, group: 'activity', kind: 'aEquiv', label: 'Equiv.', width: 78 })
+  cols.push({ id: `${period}_aPct`,   period, group: 'activity', kind: 'aPct',   label: 'Percentage', width: 90 })
 
-  const qMaxes  = getQMaxes(settings)
-  const aMaxes  = getAMaxes(settings)
-  const qScores = QUIZ_KEYS.map(k => Number(sc[k]) || 0)
-  const aScores = ACT_KEYS.map(k  => Number(sc[k]) || 0)
+  cols.push({ id: `${period}_attRaw`, period, group: 'attendance', kind: 'attRaw', label: 'Raw Score', width: 86 })
+  cols.push({ id: `${period}_attPct`, period, group: 'attendance', kind: 'attPct', label: 'Percentage', width: 90 })
 
-  const qEquiv = computeItemEquiv(qScores, qMaxes, base)
-  const aEquiv = computeItemEquiv(aScores, aMaxes, base)
-  const lEquiv = settings.classType === 'lab'
-    ? transmuteWithMax(sc.laboratory, settings.labMax, base)
-    : null
-  const eEquiv = transmuteWithMax(sc.majorExam, settings.examMax, base)
+  cols.push({ id: `${period}_recRaw`, period, group: 'recitation', kind: 'raw', field: 'recitation', maxKey: 'recitation', label: 'Raw Score', width: 86 })
+  cols.push({ id: `${period}_recPct`, period, group: 'recitation', kind: 'recPct', label: 'Percentage', width: 90 })
 
-  let total = computeWeighted(att, settings.weightAttendance)
-  if (qEquiv !== null) total += computeWeighted(qEquiv, settings.weightQuizzes)
-  if (aEquiv !== null) total += computeWeighted(aEquiv, settings.weightActivities)
-  total += computeWeighted(Number(sc.recitation) || 0, settings.weightRecitation)
-  if (settings.classType === 'lab' && lEquiv !== null) total += computeWeighted(lEquiv, settings.weightLaboratory)
-  if (eEquiv !== null) total += computeWeighted(eEquiv, settings.weightMajorExam)
-  return total
-}
-
-function buildSaveRow(s, scoreMap, attPcts, settings, classOfferingId, period) {
-  const sc   = scoreMap[s.studentId] ?? {}
-  const att  = attPcts[s.studentId] ?? 0
-  const base = settings.transmutationBase ?? 50
-
-  const qMaxes  = getQMaxes(settings)
-  const aMaxes  = getAMaxes(settings)
-
-  const qScores = QUIZ_KEYS.map((k, i) => qMaxes[i] > 0 ? clampTo(sc[k], qMaxes[i]) : null)
-  const aScores = ACT_KEYS.map((k,  i) => aMaxes[i] > 0 ? clampTo(sc[k], aMaxes[i]) : null)
-
-  const qEquiv = computeItemEquiv(qScores.map(v => v ?? 0), qMaxes, base)
-  const aEquiv = computeItemEquiv(aScores.map(v => v ?? 0), aMaxes, base)
-
-  const qTotalMax   = qMaxes.reduce((s, m) => s + m, 0)
-  const qTotalScore = qScores.reduce((s, v) => s + (v ?? 0), 0)
-  const qRawPct     = qTotalMax > 0 ? (qTotalScore / qTotalMax) * 100 : null
-
-  const aTotalMax   = aMaxes.reduce((s, m) => s + m, 0)
-  const aTotalScore = aScores.reduce((s, v) => s + (v ?? 0), 0)
-  const aRawPct     = aTotalMax > 0 ? (aTotalScore / aTotalMax) * 100 : null
-
-  const rRaw = clampTo(sc.recitation, settings.recitationMax ?? 100)
-  const lRaw = settings.classType === 'lab' ? clampTo(sc.laboratory, settings.labMax ?? 30) : null
-  const eRaw = clampTo(sc.majorExam, settings.examMax ?? 100)
-
-  const lEquiv = settings.classType === 'lab' ? transmuteWithMax(lRaw, settings.labMax ?? 30, base) : null
-  const eEquiv = transmuteWithMax(eRaw, settings.examMax ?? 100, base)
-
-  const attWt = computeWeighted(att, settings.weightAttendance)
-  const qWt   = qEquiv !== null ? computeWeighted(qEquiv, settings.weightQuizzes)   : 0
-  const aWt   = aEquiv !== null ? computeWeighted(aEquiv, settings.weightActivities) : 0
-  const rWt   = computeWeighted(rRaw ?? 0, settings.weightRecitation)
-  const lWt   = lEquiv !== null ? computeWeighted(lEquiv, settings.weightLaboratory) : 0
-  const eWt   = eEquiv !== null ? computeWeighted(eEquiv, settings.weightMajorExam)  : 0
-
-  let termGrade = attWt + qWt + aWt + rWt + eWt
-  if (settings.classType === 'lab') termGrade += lWt
-  termGrade = roundTo4(termGrade)
-
-  return {
-    class_offering_id: classOfferingId,
-    student_id:        s.studentId,
-    period,
-    q1_score: qScores[0], q2_score: qScores[1], q3_score: qScores[2],
-    q4_score: qScores[3], q5_score: qScores[4],
-    a1_score: aScores[0], a2_score: aScores[1], a3_score: aScores[2],
-    a4_score: aScores[3], a5_score: aScores[4],
-    quizzes_raw:           qRawPct,
-    quizzes_transmuted:    qEquiv,
-    quizzes_weighted:      qWt,
-    activities_raw:        aRawPct,
-    activities_transmuted: aEquiv,
-    activities_weighted:   aWt,
-    attendance_raw:        att,
-    attendance_computed:   att,
-    attendance_weighted:   attWt,
-    recitation_raw:        rRaw,
-    recitation_transmuted: null,
-    recitation_weighted:   rWt,
-    laboratory_raw:        lRaw,
-    laboratory_transmuted: lEquiv,
-    laboratory_weighted:   settings.classType === 'lab' ? lWt : null,
-    major_exam_raw:        eRaw,
-    major_exam_transmuted: eEquiv,
-    major_exam_weighted:   eWt,
-    term_grade_numeric:    termGrade,
-    term_grade_label:      att <= 40 ? (period === 'midterm' ? 'DRP' : 'FA') : 'NORMAL',
-    status: 'draft',
-    incentive_points:      sc.incentivePoints ?? 0,
+  if (isLab) {
+    cols.push({ id: `${period}_labRaw`,   period, group: 'laboratory', kind: 'raw',      field: 'laboratory', maxKey: 'lab', label: 'Raw Score', dateKey: 'lab', width: 86 })
+    cols.push({ id: `${period}_labEquiv`, period, group: 'laboratory', kind: 'labEquiv', label: 'Transmuted Grades', width: 96 })
+    cols.push({ id: `${period}_labPct`,   period, group: 'laboratory', kind: 'labPct',   label: 'Percentage', width: 90 })
   }
+
+  cols.push({ id: `${period}_examRaw`,   period, group: 'majorExam', kind: 'raw',       field: 'majorExam', maxKey: 'exam', label: 'Raw Score', dateKey: 'exam', width: 86 })
+  cols.push({ id: `${period}_examEquiv`, period, group: 'majorExam', kind: 'examEquiv', label: 'Transmuted Grades', width: 96 })
+  cols.push({ id: `${period}_examPct`,   period, group: 'majorExam', kind: 'examPct',   label: 'Percentage', width: 90 })
+
+  cols.push({ id: `${period}_grade`, period, group: 'grade', kind: 'grade', label: period === 'midterm' ? 'Midterm Grade' : 'Final Term Grade', width: 120 })
+  return cols
 }
 
-export default function ComponentScoresPage({ classOfferingId, settings, onMaxesSaved, readOnly = false }) {
-  const [period, setPeriod]       = useState('midterm')
+// A solid dark divider column between the Midterm and Final Term blocks, matching the blue
+// buffer column Excel uses to make the two halves of the sheet visually distinct at a glance.
+const SEPARATOR_COL = { id: 'sep', kind: 'separator', period: 'sep', group: 'sep', width: 44 }
+
+function collapseRuns(cols, keyFn) {
+  const runs = []
+  for (const c of cols) {
+    const key = keyFn(c)
+    const last = runs[runs.length - 1]
+    if (last && last.key === key) last.span += 1
+    else runs.push({ key, span: 1, sample: c })
+  }
+  return runs
+}
+
+// ── Small presentational pieces ─────────────────────────────────────────────
+function ScoreInput({ value, max, field, period, rowIdx, locked, gridRef, onFocusRow, onChange, onBlur }) {
+  if (!(max > 0)) return <span className={styles.scoreNa} />
+  return (
+    <input
+      type="number" min="0" max={max} step="0.01"
+      className={styles.scoreInput}
+      value={value !== null && value !== undefined ? value : ''}
+      readOnly={locked}
+      data-rowidx={rowIdx} data-field={field} data-period={period}
+      onChange={locked ? undefined : e => onChange(e.target.value)}
+      onBlur={locked ? undefined : e => onBlur(e.target.value)}
+      onClick={e => { e.stopPropagation(); onFocusRow?.() }}
+      onKeyDown={e => {
+        noArrows(e)
+        if (!locked && e.key === 'Enter') {
+          e.preventDefault()
+          const next = gridRef.current?.querySelector(`input[data-rowidx="${rowIdx + 1}"][data-field="${field}"][data-period="${period}"]`)
+          if (next) { next.focus(); onFocusRow?.(rowIdx + 1) }
+        }
+      }}
+    />
+  )
+}
+
+function ComputedCell({ children, danger, warn, bold }) {
+  return (
+    <span className={`${styles.computedValue} ${bold ? styles.computedBold : ''} ${danger ? styles.computedDanger : warn ? styles.computedWarn : ''}`}>
+      {children}
+    </span>
+  )
+}
+
+export default function ComponentScoresPage({ classOfferingId, settings, onMaxesSaved, readOnly = false, onBack, classLabel }) {
   const [students, setStudents]   = useState([])
-  const [scoreMap, setScoreMap]   = useState({})
-  const [attPcts, setAttPcts]     = useState({})
   const [loading, setLoading]     = useState(false)
-  const [autoSaving, setAutoSaving] = useState(false)
-  const [saved, setSaved]           = useState(false)
-  const [error, setError]           = useState(null)
+  const [loadError, setLoadError] = useState(null)
   const [selectedIdx, setSelectedIdx] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [notifyNote, setNotifyNote]       = useState('')
+  const [zoom, setZoom] = useState(1)
 
-  const [localMaxes, setLocalMaxes] = useState({
-    q1:0, q2:0, q3:0, q4:0, q5:0,
-    a1:0, a2:0, a3:0, a4:0, a5:0,
-    recitation:0, lab:0, exam:0,
-  })
-  const [maxSaved, setMaxSaved]   = useState(false)
-  const [maxSaving, setMaxSaving] = useState(false)
+  const gridRef     = useRef(null)
+  const rowRefs      = useRef([])
+  const filteredRef   = useRef([])
 
-  const [gridRef, compact] = useCompactGrid(1130)
-  const rowRefs    = useRef([])
-  const filteredRef = useRef([])
-  const autoSaveTimer          = useRef(null)
-  const maxSaveInFlight        = useRef(null)
-  const latestScoreMap         = useRef({})
-  const latestStudents         = useRef([])
-  const latestAttPcts          = useRef({})
-  const latestEffectiveSettings = useRef(null)
-
-  // Load students
+  // Ctrl+scroll zoom, matching Excel — a plain React onWheel can't reliably preventDefault()
+  // (wheel listeners are passive by default), so this attaches a real DOM listener instead, which
+  // is the only way to stop the browser's own page-zoom from also firing alongside ours.
   useEffect(() => {
-    if (!classOfferingId) { setStudents([]); setScoreMap({}); setAttPcts({}); return }
+    const el = gridRef.current
+    if (!el) return
+    function handleWheel(e) {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const step = e.deltaY < 0 ? 0.1 : -0.1
+      setZoom(z => {
+        // Zooming out further than "the whole sheet, Final Term's last column included, fits
+        // with no horizontal scroll left" is just wasted empty space — so the floor is whatever
+        // zoom level exactly fits the sheet's real (unzoomed) width into the current viewport,
+        // not a fixed percentage. el.scrollWidth already reflects the current `zoom` CSS value,
+        // so dividing it back out by `z` recovers the true, zoom-independent content width.
+        let minZoom = 0.2
+        if (el.clientWidth > 0 && el.scrollWidth > 0 && z > 0) {
+          const naturalWidth = el.scrollWidth / z
+          minZoom = Math.max(0.2, Math.min(1, el.clientWidth / naturalWidth))
+        }
+        const next = Math.round((z + step) * 100) / 100
+        return Math.min(2, Math.max(minZoom, next))
+      })
+    }
+    el.addEventListener('wheel', handleWheel, { passive: false })
+    return () => el.removeEventListener('wheel', handleWheel)
+  }, [])
+
+  useEffect(() => {
+    if (!classOfferingId) { setStudents([]); return }
     let cancelled = false
     setLoading(true)
-    setError(null)
+    setLoadError(null)
     fetchActiveStudents(classOfferingId)
       .then(data => { if (!cancelled) { setStudents(data); setSelectedIdx(null) } })
-      .catch(() => { if (!cancelled) setError('Failed to load students.') })
+      .catch(() => { if (!cancelled) setLoadError('Failed to load students.') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [classOfferingId])
-
-  // Load attendance + saved scores when period/students change
-  useEffect(() => {
-    if (!classOfferingId || students.length === 0) return
-    let cancelled = false
-    Promise.allSettled([
-      fetchAttendancePcts(classOfferingId, period),
-      fetchComponentScores(classOfferingId, period),
-    ])
-      .then(([attResult, scoresResult]) => {
-        if (cancelled) return
-
-        // Graceful fallback: use empty data when a piece isn't cached offline
-        const { pcts } = attResult.status === 'fulfilled' ? attResult.value : { pcts: {} }
-        const rows     = scoresResult.status === 'fulfilled' ? scoresResult.value : []
-
-        setAttPcts(pcts)
-        const map = {}
-        students.forEach(s => {
-          map[s.studentId] = { q1:null,q2:null,q3:null,q4:null,q5:null, a1:null,a2:null,a3:null,a4:null,a5:null, recitation:null, laboratory:null, majorExam:null, incentivePoints:0 }
-        })
-        rows.forEach(r => {
-          map[r.student_id] = {
-            q1: r.q1_score, q2: r.q2_score, q3: r.q3_score, q4: r.q4_score, q5: r.q5_score,
-            a1: r.a1_score, a2: r.a2_score, a3: r.a3_score, a4: r.a4_score, a5: r.a5_score,
-            recitation: r.recitation_raw,
-            laboratory: r.laboratory_raw,
-            majorExam:  r.major_exam_raw,
-            // Not editable on this page (set via SOG) — carried through so re-saving scores
-            // here doesn't wipe it back to 0 via the delete-then-insert in saveComponentScores.
-            incentivePoints: Number(r.incentive_points) || 0,
-          }
-        })
-        setScoreMap(map)
-        setSaved(false)
-        setSelectedIdx(null)
-        setError(null)
-      })
-    return () => { cancelled = true }
-  }, [classOfferingId, period, students])
-
-  // Load period-specific max scores whenever period or class changes
-  useEffect(() => {
-    if (!classOfferingId) return
-    fetchPeriodSettings(classOfferingId, period)
-      .then(data => {
-        if (data) {
-          setLocalMaxes({
-            q1: data.q1_max ?? 0, q2: data.q2_max ?? 0,
-            q3: data.q3_max ?? 0, q4: data.q4_max ?? 0, q5: data.q5_max ?? 0,
-            a1: data.a1_max ?? 0, a2: data.a2_max ?? 0,
-            a3: data.a3_max ?? 0, a4: data.a4_max ?? 0, a5: data.a5_max ?? 0,
-            recitation: data.recitation_max ?? 0,
-            lab:        data.lab_max        ?? 0,
-            exam:       data.exam_max       ?? 0,
-          })
-        } else {
-          setLocalMaxes({ q1:0,q2:0,q3:0,q4:0,q5:0, a1:0,a2:0,a3:0,a4:0,a5:0, recitation:0, lab:0, exam:0 })
-        }
-      })
-      .catch(() => { /* offline with no cache — keep current values */ })
-  }, [classOfferingId, period])
-
-  // Keep refs in sync with latest state for use inside setTimeout
-  useEffect(() => { latestScoreMap.current = scoreMap }, [scoreMap])
-  useEffect(() => { latestStudents.current = students }, [students])
-  useEffect(() => { latestAttPcts.current = attPcts }, [attPcts])
-
-  // Clear leftover notify feedback when period changes
-  useEffect(() => {
-    setNotifyNote('')
-  }, [period])
 
   useEffect(() => {
     if (selectedIdx !== null && rowRefs.current[selectedIdx]) {
@@ -277,13 +284,35 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     }
   }, [selectedIdx])
 
+  const isLab    = settings?.classType === 'lab'
+  const isLocked = !!settings?.isLocked || readOnly
+
+  const mid = usePeriodScoreSheet({ classOfferingId, period: 'midterm', students, settings, readOnly: isLocked, onMaxesSaved })
+  const fin = usePeriodScoreSheet({ classOfferingId, period: 'final',   students, settings, readOnly: isLocked, onMaxesSaved })
+  const periodHook = { midterm: mid, final: fin }
+
+  // Paper gradesheets always come pre-ruled with a fixed number of rows regardless of how many
+  // seats are actually filled — these display-only rows recreate that: no real student_id, never
+  // sent to usePeriodScoreSheet (which only ever sees the real `students` array), never
+  // save-able. Their score cells intentionally aren't rendered as inputs at all further down.
+  const displayStudents = useMemo(() => {
+    const padCount = TARGET_ROW_COUNT - students.length
+    if (padCount <= 0) return students
+    const placeholders = Array.from({ length: padCount }, (_, i) => ({
+      studentId: `__placeholder_${i}`,
+      studentNumber: '', firstName: '', middleName: '', lastName: '',
+      isPlaceholder: true,
+    }))
+    return [...students, ...placeholders]
+  }, [students])
+
   const _q = searchQuery.trim().toLowerCase()
   const filteredStudents = _q
-    ? students.filter(s => {
+    ? displayStudents.filter(s => {
         const name = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ').toLowerCase()
         return name.includes(_q) || (s.studentNumber ?? '').toLowerCase().includes(_q)
       })
-    : students
+    : displayStudents
   filteredRef.current = filteredStudents
 
   const handleKeyDown = useCallback((e) => {
@@ -293,181 +322,57 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(prev => prev === null ? 0 : Math.max(prev - 1, 0)) }
   }, [])
 
-  function updateScore(studentId, field, raw) {
-    const val = raw === '' ? null : Number(raw)
-    setScoreMap(prev => ({ ...prev, [studentId]: { ...(prev[studentId] ?? {}), [field]: val } }))
-    setSaved(false)
-  }
+  const columns = useMemo(() => [
+    ...IDENTITY_COLS,
+    ...periodLeafColumns('midterm', isLab),
+    SEPARATOR_COL,
+    ...periodLeafColumns('final', isLab),
+  ], [isLab])
+  const gridTemplateColumns = useMemo(() => columns.map(c => `${c.width}px`).join(' '), [columns])
 
-  function blurScore(studentId, field, raw, max) {
-    if (raw !== '' && raw !== null) {
-      const clamped = Math.min(Number(max) || 100, Math.max(0, parseFloat(raw) || 0))
-      setScoreMap(prev => ({ ...prev, [studentId]: { ...(prev[studentId] ?? {}), [field]: clamped } }))
-    }
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    autoSaveTimer.current = setTimeout(doAutoSave, getAutoSaveDelay(600))
-  }
+  // Left offset of every column (not just identity) relative to the row's own left edge — used
+  // to position the merged date+label overlay for every column that has no date sub-row of its
+  // own (Total Raw Score/Equiv./Percentage/Raw Score/etc.), matching the identity-column merge.
+  const colLeft = useMemo(() => {
+    const map = {}
+    let acc = 0
+    for (const c of columns) { map[c.id] = acc; acc += c.width }
+    return map
+  }, [columns])
 
-  const doAutoSave = useCallback(async () => {
-    const sts     = latestStudents.current
-    const map     = latestScoreMap.current
-    const pcts    = latestAttPcts.current
-    const effSett = latestEffectiveSettings.current
-    if (sts.length === 0 || !effSett || !classOfferingId) return
-    setAutoSaving(true)
-    setError(null)
-    try {
-      const rows = sts.map(s => buildSaveRow(s, map, pcts, effSett, classOfferingId, period))
-      await saveComponentScores(classOfferingId, period, rows)
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
+  const periodRuns = useMemo(() => collapseRuns(columns, c => c.period ?? ''), [columns])
 
-      // Automatic notify — replaces the old manual "Notify Students" button. Reuses the exact
-      // same diff-and-notify pipeline (notifyScoresForPeriod), which already only notifies
-      // students whose scores genuinely changed since they were last notified, and already skips
-      // blank/unentered values (see buildPeriodItemCandidates' null-guards) — so leaving an
-      // untouched cell, or re-saving with nothing new, silently notifies nobody. Non-fatal: the
-      // score save itself already succeeded above, so a notify hiccup shouldn't surface as an
-      // error to the teacher.
-      try {
-        if (maxSaveInFlight.current) await maxSaveInFlight.current
-        const result = await notifyScoresForPeriod(classOfferingId, period, getCurrentUserId())
-        if (!result?.queued && (result?.notifiedCount ?? 0) > 0) {
-          setNotifyNote(`Notified ${result.notifiedCount} student${result.notifiedCount === 1 ? '' : 's'} of new scores.`)
-          setTimeout(() => setNotifyNote(''), 4000)
-        }
-      } catch { /* non-fatal */ }
-    } catch (e) {
-      setError(`Save failed: ${e.message}`)
-    } finally {
-      setAutoSaving(false)
-    }
-  }, [classOfferingId, period])
-
-  // Flush (not just cancel) any pending debounced save whenever this component is about to stop
-  // tracking the current period — either the teacher switched Midterm/Final right here, or
-  // GradebookPage unmounted this whole component by navigating to a different sub-tab (Midterm,
-  // Final Term, Final Grade, SOG). Previously this just cleared the timer, which silently
-  // discarded whatever score was just typed if the teacher navigated away within the 600ms
-  // debounce window instead of waiting for it to autosave. Tied to doAutoSave's own identity
-  // (which changes whenever classOfferingId/period does) so each period's flush always uses the
-  // closure that was actually valid for it, not a stale one from a different period.
-  useEffect(() => {
-    return () => {
-      if (autoSaveTimer.current) {
-        clearTimeout(autoSaveTimer.current)
-        autoSaveTimer.current = null
-        doAutoSave()
-      }
-    }
-  }, [doAutoSave])
-
-  async function handleMaxSave() {
-    if (maxSaving || !classOfferingId || readOnly || settings?.isLocked) return
-    setMaxSaving(true)
-    // Tracked in a ref (not just the `maxSaving` state) so doAutoSave's automatic notify step can
-    // await this exact in-flight write — state updates aren't visible synchronously to a save
-    // that lands right after this blur fires.
-    const task = (async () => {
-      try {
-        await savePeriodSettings(classOfferingId, period, localMaxes)
-        setMaxSaved(true)
-        setTimeout(() => setMaxSaved(false), 2000)
-        onMaxesSaved?.()
-      } catch (e) {
-        setError(`Max save failed: ${e.message}`)
-      } finally {
-        setMaxSaving(false)
-        maxSaveInFlight.current = null
-      }
-    })()
-    maxSaveInFlight.current = task
-    await task
-  }
-
-  const isLab    = settings?.classType === 'lab'
-  const isLocked = !!settings?.isLocked || readOnly
-
-  const effectiveSettings = settings ? {
-    ...settings,
-    q1Max: localMaxes.q1, q2Max: localMaxes.q2, q3Max: localMaxes.q3,
-    q4Max: localMaxes.q4, q5Max: localMaxes.q5,
-    a1Max: localMaxes.a1, a2Max: localMaxes.a2, a3Max: localMaxes.a3,
-    a4Max: localMaxes.a4, a5Max: localMaxes.a5,
-    recitationMax: localMaxes.recitation || 100,
-    labMax:        localMaxes.lab        || 30,
-    examMax:       localMaxes.exam       || 100,
-  } : null
-  latestEffectiveSettings.current = effectiveSettings
-
-  const qMaxes = QUIZ_KEYS.map((_, i) => Number(localMaxes[`q${i+1}`]) || 0)
-  const aMaxes = ACT_KEYS.map((_, i)  => Number(localMaxes[`a${i+1}`]) || 0)
-
-  // Grid: # | StudentNo | [Name] | Q1..Q5 | A1..A5 | Att | Rec | [Lab] | Exam | Grade
-  //
-  // In compact (narrow-window) mode every column stays a fixed pixel width — there's no room
-  // to spare. Otherwise, only Full Name used to be flexible (1fr), so on a wide/full-screen
-  // window ALL the extra space piled up in that one column while every score cell stayed
-  // pinned at its tiny minimum — the exact "squeezed" look this fixes. Making every score
-  // column minmax(min, 1fr) instead lets them share that leftover space too, so the whole
-  // grading area gains breathing room on a wide screen instead of just the name column.
-  //
-  // Q1..Q5/A1..A5 are the one exception, in BOTH modes: always a plain fixed 48px, never
-  // dependent on qMaxes[i]/aMaxes[i]. Those come from localMaxes, which updates on every
-  // keystroke in the max-score row — so a width that depended on "is this slot configured yet"
-  // would visibly jump the instant you typed a non-zero digit into a previously-empty slot, mid
-  // keystroke. They only ever hold 1-3 digits or a dash either way, so there's nothing to gain
-  // by varying their width, unlike Name/Att/Rec/Exam/Grade where extra room is actually useful.
-  const fixedLeft  = compact
-    ? '28px 1fr'
-    : '28px 92px minmax(170px, 340px)'
-  const quizCols   = QUIZ_KEYS.map(() => '48px').join(' ')
-  const actCols    = ACT_KEYS.map(()  => '48px').join(' ')
-  const rightCols  = compact
-    ? (isLab ? '62px 62px 62px 62px 76px' : '62px 62px 62px 76px')
-    : (isLab
-        ? 'minmax(70px, 1fr) minmax(70px, 1fr) minmax(70px, 1fr) minmax(70px, 1fr) minmax(84px, 1.3fr)'
-        : 'minmax(70px, 1fr) minmax(70px, 1fr) minmax(70px, 1fr) minmax(84px, 1.3fr)')
-  const gridCols   = `${fixedLeft} ${quizCols} ${actCols} ${rightCols}`
-
-  const classAvg = students.length > 0
-    ? students.reduce((s, st) => s + (liveGrade(st, scoreMap, attPcts, effectiveSettings) ?? 0), 0) / students.length
-    : null
+  // No./Student Name need to stay pinned to the left edge through rows 2-4 of the header too, not
+  // just the student rows below — but a `position: sticky` element can't also be the
+  // `position: absolute` box the old identity-merge trick relied on for spanning multiple row
+  // heights. So rows 2-4 (group/date/label/max) split into a flex row instead: a sticky flex item
+  // for No.+Student Name (stretched to the full header height by flex's own stretch behavior, no
+  // absolute positioning needed), a plain flex item for Classification (scrolls away like any
+  // other column), and the actual score grid as a third flex item — sized from this separate
+  // "score columns only" set so its own gridTemplateColumns no longer reserves space for identity.
+  const scoreColumns = useMemo(() => columns.slice(IDENTITY_COLS.length), [columns])
+  const scoreGridTemplateColumns = useMemo(() => scoreColumns.map(c => `${c.width}px`).join(' '), [scoreColumns])
+  const scoreColLeft = useMemo(() => {
+    const map = {}
+    let acc = 0
+    for (const c of scoreColumns) { map[c.id] = acc; acc += c.width }
+    return map
+  }, [scoreColumns])
+  const scoreGroupRuns = useMemo(() => collapseRuns(scoreColumns, c => `${c.period ?? ''}:${c.group ?? ''}`), [scoreColumns])
 
   if (!classOfferingId) return null
 
   return (
-    <div className={styles.encoder}>
+    <div className={styles.sheet}>
 
-      {/* ── Controls ── */}
-      <div className={styles.controls}>
-        <div className={styles.searchWrap}>
-          <input
-            type="text"
-            className={styles.searchInput}
-            placeholder="Search student…"
-            value={searchQuery}
-            onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
-          />
-          {searchQuery && (
-            <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
-          )}
-        </div>
-
-        <div className={styles.controlGroup}>
-          <label className={styles.controlLabel}>Period</label>
-          <div className={styles.periodToggle}>
-            {[['midterm','Midterm'],['final','Final']].map(([p, label]) => (
-              <button
-                key={p}
-                className={`${styles.periodBtn} ${period === p ? styles.periodBtnActive : ''}`}
-                onClick={() => { setPeriod(p); setSaved(false) }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+      {/* ── Top bar ── */}
+      <div className={styles.topBar}>
+        {onBack && (
+          <button className={styles.backBtn} onClick={onBack}>
+            <span className={styles.backArrow}>←</span> Back to Gradebook
+          </button>
+        )}
+        {classLabel && <span className={styles.classLabel}>{classLabel}</span>}
 
         {settings ? (
           <span className={styles.settingsBadge}>
@@ -477,23 +382,36 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           <span className={styles.noSettingsBadge}>Configure Grading Settings first</span>
         )}
 
-        {notifyNote && <span className={styles.notifyResultNote}>{notifyNote}</span>}
-
         {readOnly && <span className={styles.lockedBanner}>Archived class — read-only</span>}
         {!readOnly && isLocked && <span className={styles.lockedBanner}>Grades are locked — go to Settings to unlock</span>}
-        {error && <span className={styles.errorChip}>{error}</span>}
+        {(mid.maxSaved || fin.maxSaved) && <span className={styles.savedChip}>✓ Max scores saved</span>}
+        {(mid.autoSaving || fin.autoSaving) && <span className={styles.autoSavingChip}>Saving…</span>}
+        {(mid.saved || fin.saved) && <span className={styles.savedChip}>✓ Saved</span>}
+        {(mid.notifyNote || fin.notifyNote) && <span className={styles.notifyResultNote}>{mid.notifyNote || fin.notifyNote}</span>}
+        {(mid.error || fin.error) && <span className={styles.errorChip}>{mid.error || fin.error}</span>}
+
+        {zoom !== 1 && (
+          <button className={styles.zoomBadge} onClick={() => setZoom(1)} title="Reset zoom">
+            {Math.round(zoom * 100)}% ↺
+          </button>
+        )}
       </div>
 
-      {/* ── Grid ── */}
+      {/* ── Sheet ── */}
       <div
         ref={gridRef}
         className={styles.gridWrap}
+        style={{ zoom }}
         tabIndex={0}
         onKeyDown={handleKeyDown}
         onClick={() => gridRef.current?.focus()}
       >
         {loading ? (
-          <SkeletonRows count={6} />
+          <SkeletonRows />
+        ) : loadError ? (
+          <div className={styles.emptyState}>
+            <span className={styles.emptyTitle}>{loadError}</span>
+          </div>
         ) : students.length === 0 ? (
           <div className={styles.emptyState}>
             <span className={styles.emptyTitle}>No students enrolled</span>
@@ -506,184 +424,222 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           </div>
         ) : (
           <>
-            {/* ── Header + Max Score row, pinned together while scrolling ── */}
             <div className={styles.stickyHeaderGroup}>
-            {/* ── Header ── */}
-            <div className={styles.tableHead} style={{ gridTemplateColumns: gridCols }}>
-              <span className={styles.colIdx}>#</span>
-              {!compact && <span>Student No.</span>}
-              <span>Full Name</span>
-              {QUIZ_KEYS.map((_, i) => (
-                <span key={i} className={`${styles.centerHead} ${i === 0 ? styles.groupStart : ''}`}>
-                  Q{i+1}
-                  {qMaxes[i] > 0 && <small>/{qMaxes[i]}</small>}
-                </span>
-              ))}
-              {ACT_KEYS.map((_, i) => (
-                <span key={i} className={`${styles.centerHead} ${i === 0 ? styles.groupStart : ''}`}>
-                  A{i+1}
-                  {aMaxes[i] > 0 && <small>/{aMaxes[i]}</small>}
-                </span>
-              ))}
-              <span className={`${styles.centerHead} ${styles.groupStart}`}>
-                Att.<small>({settings?.weightAttendance ?? 0}%)</small>
-              </span>
-              <span className={styles.centerHead}>
-                Rec.<small>/{localMaxes.recitation || 100}</small>
-              </span>
-              {isLab && (
-                <span className={styles.centerHead}>
-                  Lab<small>/{localMaxes.lab || 30}</small>
-                </span>
-              )}
-              <span className={styles.centerHead}>
-                Exam<small>/{localMaxes.exam || 100}</small>
-              </span>
-              <span className={`${styles.centerHead} ${styles.gradeHeadSticky}`}>Grade</span>
-            </div>
 
-            {/* ── Max Score Row ── */}
-            <div className={styles.maxRow} style={{ gridTemplateColumns: gridCols }}>
-              {/* Label spans # + Full Name [+ Student No.] columns */}
-              <span className={styles.maxRowLabel} style={{ gridColumn: compact ? '1 / 3' : '1 / 4' }}>
-                {maxSaved && <span className={styles.maxSavedChip}>✓ Saved</span>}
-              </span>
-
-              {QUIZ_KEYS.map((_, i) => (
-                <div key={i} className={`${styles.maxCell} ${i === 0 ? styles.groupStartCell : ''}`}>
-                  <input
-                    type="number"
-                    className={styles.maxCellInput}
-                    min="0" step="1"
-                    value={localMaxes[`q${i+1}`] || ''}
-                    placeholder="—"
-                    disabled={!settings}
-                    readOnly={isLocked}
-                    onChange={e => setLocalMaxes(prev => ({ ...prev, [`q${i+1}`]: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                    onBlur={handleMaxSave}
-                    onClick={e => e.stopPropagation()}
-                    onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
-                  />
+              {/* Row 1 — period super-header. The blank space above the identity columns (no
+                  "MIDTERM"/"FINAL TERM" text applies there) doubles as the search box's home
+                  instead of sitting empty — sticky-left like the identity block right below it,
+                  so it stays reachable regardless of horizontal scroll position. */}
+              <div className={styles.periodRow} style={{ gridTemplateColumns }}>
+                {/* No. → search icon, Student Name → the actual input, each sticky-left at the
+                    same offset as its own column's sticky block right below it. */}
+                <div
+                  className={`${styles.periodCell} ${styles.idHeaderSpacer} ${styles.bodyStickyCol}`}
+                  style={{ gridColumn: `span 1`, left: IDENTITY_LEFT.no }}
+                >
+                  <span className={styles.searchIconWrap}><SearchIcon /></span>
                 </div>
-              ))}
-
-              {ACT_KEYS.map((_, i) => (
-                <div key={i} className={`${styles.maxCell} ${i === 0 ? styles.groupStartCell : ''}`}>
-                  <input
-                    type="number"
-                    className={styles.maxCellInput}
-                    min="0" step="1"
-                    value={localMaxes[`a${i+1}`] || ''}
-                    placeholder="—"
-                    disabled={!settings}
-                    readOnly={isLocked}
-                    onChange={e => setLocalMaxes(prev => ({ ...prev, [`a${i+1}`]: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                    onBlur={handleMaxSave}
-                    onClick={e => e.stopPropagation()}
-                    onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
-                  />
-                </div>
-              ))}
-
-              {/* Attendance — no max */}
-              <div className={`${styles.maxCell} ${styles.groupStartCell}`} />
-
-              {/* Recitation max */}
-              <div className={styles.maxCell}>
-                <input
-                  type="number"
-                  className={styles.maxCellInput}
-                  min="1" step="1"
-                  value={localMaxes.recitation || ''}
-                  placeholder="100"
-                  disabled={!settings}
-                  readOnly={isLocked}
-                  onChange={e => setLocalMaxes(prev => ({ ...prev, recitation: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                  onBlur={handleMaxSave}
-                  onClick={e => e.stopPropagation()}
-                  onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
-                />
-              </div>
-
-              {/* Lab max (lab only) */}
-              {isLab && (
-                <div className={styles.maxCell}>
-                  <input
-                    type="number"
-                    className={styles.maxCellInput}
-                    min="1" step="1"
-                    value={localMaxes.lab || ''}
-                    placeholder="30"
-                    disabled={!settings}
-                    readOnly={isLocked}
-                    onChange={e => setLocalMaxes(prev => ({ ...prev, lab: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                    onBlur={handleMaxSave}
-                    onClick={e => e.stopPropagation()}
-                    onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
-                  />
-                </div>
-              )}
-
-              {/* Exam max */}
-              <div className={styles.maxCell}>
-                <input
-                  type="number"
-                  className={styles.maxCellInput}
-                  min="1" step="1"
-                  value={localMaxes.exam || ''}
-                  placeholder="100"
-                  disabled={!settings}
-                  readOnly={isLocked}
-                  onChange={e => setLocalMaxes(prev => ({ ...prev, exam: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                  onBlur={handleMaxSave}
-                  onClick={e => e.stopPropagation()}
-                  onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); handleMaxSave() } }}
-                />
-              </div>
-
-              {/* Grade column — blank */}
-              <span className={styles.gradeMaxSticky} />
-            </div>
-            </div>
-
-            {filteredStudents.map((s, i) => {
-              const isSelected = selectedIdx === i
-              const sc  = scoreMap[s.studentId] ?? {}
-              const att = attPcts[s.studentId]
-              const grade = liveGrade(s, scoreMap, attPcts, effectiveSettings)
-              const attWt = effectiveSettings ? computeWeighted(att ?? 0, effectiveSettings.weightAttendance) : null
-
-              const itemInput = (field, max, isGroupStart = false) => {
-                const raw = sc[field]
-                return (
-                  <div className={`${styles.scoreCell} ${isGroupStart ? styles.groupStartCell : ''}`}>
-                    {max > 0 ? (
-                      <input
-                        type="number"
-                        className={`${styles.scoreInput} ${isSelected ? styles.scoreInputSelected : ''} ${isLocked ? styles.scoreInputLocked : ''}`}
-                        min="0" max={max} step="0.01"
-                        value={raw !== null && raw !== undefined ? raw : ''}
-                        placeholder="—"
-                        readOnly={isLocked}
-                        data-rowidx={i}
-                        data-field={field}
-                        onChange={isLocked ? undefined : e => updateScore(s.studentId, field, e.target.value)}
-                        onBlur={isLocked ? undefined : e => blurScore(s.studentId, field, e.target.value, max)}
-                        onClick={e => { e.stopPropagation(); setSelectedIdx(i) }}
-                        onKeyDown={e => {
-                          noArrows(e)
-                          if (!isLocked && e.key === 'Enter') {
-                            e.preventDefault()
-                            const next = gridRef.current?.querySelector(`input[data-rowidx="${i+1}"][data-field="${field}"]`)
-                            if (next) { next.focus(); setSelectedIdx(i + 1) }
-                          }
-                        }}
-                      />
-                    ) : (
-                      <span className={styles.scoreNa}>—</span>
+                <div
+                  className={`${styles.periodCell} ${styles.idHeaderSpacer} ${styles.bodyStickyCol}`}
+                  style={{ gridColumn: `span 1`, left: IDENTITY_LEFT.name }}
+                >
+                  <div className={styles.searchWrap}>
+                    <input
+                      type="text"
+                      className={styles.searchInput}
+                      placeholder="Search student…"
+                      value={searchQuery}
+                      onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
+                    />
+                    {searchQuery && (
+                      <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
                     )}
                   </div>
-                )
+                </div>
+                {/* Classification — no text of its own here, but shares the "MIDTERM" band's
+                    background so the two read as one continuous colored strip instead of a plain
+                    white gap sitting right before it. */}
+                <div className={`${styles.periodCell} ${styles.periodCellActive}`} style={{ gridColumn: `span 1` }} />
+
+                {periodRuns.filter(r => r.key).map(r => (
+                  r.key === 'sep' ? (
+                    <div key={r.sample.id + '_p'} className={styles.sepCell} style={{ gridColumn: `span ${r.span}` }} />
+                  ) : (
+                    <div
+                      key={r.sample.id + '_p'}
+                      className={`${styles.periodCell} ${styles.periodCellActive}`}
+                      style={{ gridColumn: `span ${r.span}` }}
+                    >
+                      <span className={styles.periodRepeatText}>
+                        {repeatedPeriodLabel(r.key === 'midterm' ? 'MIDTERM' : 'FINAL TERM')}
+                      </span>
+                    </div>
+                  )
+                ))}
+              </div>
+
+              {/* Rows 2-4, as a flex row: a sticky block for No.+Student Name (stays put during
+                  horizontal scroll, same as the student rows below), a plain Classification box
+                  (scrolls away like any other column), then the actual score header grid. Matches
+                  Excel's B3:B6/C3:C6/D3:D6 starting at the same row "Quizzes" starts on — this
+                  whole flex row sits below the decorative "MIDTERM"/"FINAL TERM" row above it. */}
+              <div className={styles.identityMergeWrap}>
+                <div className={styles.stickyIdBlock} style={{ width: IDENTITY_LEFT.classification }}>
+                  <div className={styles.idHeaderBox} style={{ width: IDENTITY_COLS[0].width }}>{IDENTITY_COLS[0].label}</div>
+                  <div className={styles.idHeaderBox} style={{ width: IDENTITY_COLS[1].width }}>{IDENTITY_COLS[1].label}</div>
+                </div>
+                <div className={`${styles.idHeaderBox} ${styles.idHeaderBoxTan}`} style={{ width: IDENTITY_COLS[2].width }}>
+                  {IDENTITY_COLS[2].label}
+                </div>
+
+                <div className={styles.scoreHeaderCol}>
+                  {/* Row 2 — color-banded group header. Grade columns render a blank spacer —
+                      their label shows once via the full-height .gradeHeaderOverlay instead. */}
+                  <div className={styles.groupRow} style={{ gridTemplateColumns: scoreGridTemplateColumns }}>
+                    {scoreGroupRuns.map(r => {
+                      const c = r.sample
+                      if (c.kind === 'separator') {
+                        return <div key={c.id + '_g'} className={styles.sepCell} style={{ gridColumn: `span ${r.span}` }} />
+                      }
+                      if (c.group === 'grade') {
+                        return <div key={c.id + '_g'} className={`${styles.groupCell} ${styles.idHeaderSpacer}`} style={{ gridColumn: `span ${r.span}` }} />
+                      }
+                      return (
+                        <div
+                          key={c.id + '_g'}
+                          className={styles.groupCell}
+                          style={{ gridColumn: `span ${r.span}` }}
+                        >
+                          {GROUP_LABEL[c.group]}
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {/* Rows 3 (date) + 3b (item label): only Q1-Q5/A1-A5 genuinely use both — a
+                      distinct date on top, "Q1" below, with the row border between them. Every
+                      other column (Total Raw Score/Equiv./Percentage/Raw Score/etc.) has nothing
+                      to put in two separate rows, so it gets ONE merged box instead (below),
+                      spanning both rows with its label centered — matching Excel's real
+                      behaviour (those columns are actually row-spanning merges there too, not
+                      two stacked cells) instead of showing the same label twice. */}
+                  <div className={styles.dateLabelWrap}>
+                    <div className={styles.dateRow} style={{ gridTemplateColumns: scoreGridTemplateColumns }}>
+                      {scoreColumns.map(c => {
+                        if (c.kind === 'separator') return <div key={c.id + '_d'} className={styles.sepCell} />
+                        if (!c.dateKey) return <div key={c.id + '_d'} className={`${styles.itemCell} ${styles.idHeaderSpacer}`} />
+                        const hook = periodHook[c.period]
+                        return (
+                          <div key={c.id + '_d'} className={styles.itemCell}>
+                            <input
+                              type="text"
+                              className={styles.dateInput}
+                              maxLength={12}
+                              placeholder="MM-DD"
+                              value={hook.dates[c.dateKey] ?? ''}
+                              disabled={!settings}
+                              readOnly={isLocked}
+                              onChange={e => hook.setDates(prev => ({ ...prev, [c.dateKey]: e.target.value }))}
+                              onBlur={hook.saveHeaderSettings}
+                              onClick={e => e.stopPropagation()}
+                              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); hook.saveHeaderSettings() } }}
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <div className={styles.labelRow} style={{ gridTemplateColumns: scoreGridTemplateColumns }}>
+                      {scoreColumns.map(c => {
+                        if (c.kind === 'separator') return <div key={c.id + '_l'} className={styles.sepCell} />
+                        if (!c.dateKey) return <div key={c.id + '_l'} className={`${styles.itemCell} ${styles.idHeaderSpacer}`} />
+                        return (
+                          <div key={c.id + '_l'} className={styles.itemCell}>
+                            <span className={styles.itemLabel}>{c.label}</span>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    {scoreColumns.filter(c => !c.dateKey && c.kind !== 'grade' && c.kind !== 'separator').map(c => (
+                      <div
+                        key={c.id + '_mrg'}
+                        className={`${styles.itemMergeOverlay} ${colBg(c.kind)} ${BLUE_KINDS.has(c.kind) ? styles.itemMergeOverlayBold : ''}`}
+                        style={{ left: scoreColLeft[c.id], width: c.width }}
+                      >
+                        {c.label}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Row 4 — editable max-score row */}
+                  <div className={styles.maxRow} style={{ gridTemplateColumns: scoreGridTemplateColumns }}>
+                    {scoreColumns.map(c => {
+                      if (c.kind === 'separator') return <div key={c.id + '_m'} className={styles.sepCell} />
+                      const hook = periodHook[c.period]
+                      if (c.kind !== 'raw') {
+                        const val = maxRowComputed(c.kind, hook.localMaxes, settings)
+                        return (
+                          <div key={c.id + '_m'} className={`${styles.maxCellBlank} ${colBg(c.kind)}`}>
+                            {val !== null && (
+                              <span className={`${styles.maxComputedValue} ${BLUE_KINDS.has(c.kind) ? styles.maxComputedValueBold : ''}`}>
+                                {val}
+                              </span>
+                            )}
+                          </div>
+                        )
+                      }
+                      const maxKey = c.maxKey ?? c.field
+                      return (
+                        <div key={c.id + '_m'} className={styles.maxCell}>
+                          <input
+                            type="number"
+                            className={styles.maxCellInput}
+                            min="0" step="1"
+                            value={hook.localMaxes[maxKey] || ''}
+                            placeholder=""
+                            disabled={!settings}
+                            readOnly={isLocked}
+                            onChange={e => hook.setLocalMaxes(prev => ({ ...prev, [maxKey]: e.target.value === '' ? 0 : Number(e.target.value) }))}
+                            onBlur={hook.saveHeaderSettings}
+                            onClick={e => e.stopPropagation()}
+                            onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); hook.saveHeaderSettings() } }}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {/* Grade column headers — full-height merge matching Excel's
+                      AG3:AG6/BI3:BI6 (one solid green box, not four stacked boxes). */}
+                  {scoreColumns.filter(c => c.kind === 'grade').map(c => (
+                    <div
+                      key={c.id + '_gradeOverlay'}
+                      className={styles.gradeHeaderOverlay}
+                      style={{ left: scoreColLeft[c.id], width: c.width }}
+                    >
+                      {c.label}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* ── Student rows ── */}
+            {filteredStudents.map((s, i) => {
+              const isSelected = selectedIdx === i
+              const midSc  = s.isPlaceholder ? ZERO_SCORE : (mid.scoreMap[s.studentId] ?? {})
+              const finSc  = s.isPlaceholder ? ZERO_SCORE : (fin.scoreMap[s.studentId] ?? {})
+              // undefined (not 0) so the Attendance Raw Score cell displays blank like Quiz/
+              // Activity — computeComponentBreakdown still resolves it to 0 either way (`?? 0`
+              // below), so Percentage/Grade come out identical to a real zero-attendance row.
+              const midAtt = s.isPlaceholder ? undefined : mid.attPcts[s.studentId]
+              const finAtt = s.isPlaceholder ? undefined : fin.attPcts[s.studentId]
+              const midB = mid.effectiveSettings ? computeComponentBreakdown(midSc, midAtt ?? 0, mid.effectiveSettings) : null
+              const finB = fin.effectiveSettings ? computeComponentBreakdown(finSc, finAtt ?? 0, fin.effectiveSettings) : null
+              const byPeriod = {
+                midterm: { sc: midSc, att: midAtt, b: midB },
+                final:   { sc: finSc, att: finAtt, b: finB },
               }
 
               return (
@@ -691,60 +647,93 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   key={s.studentId}
                   ref={el => { rowRefs.current[i] = el }}
                   className={`${styles.row} ${isSelected ? styles.rowSelected : ''}`}
-                  style={{ gridTemplateColumns: gridCols }}
+                  style={{ gridTemplateColumns }}
                   onClick={() => { setSelectedIdx(i); gridRef.current?.focus() }}
                 >
-                  <span className={styles.colIdx}>
-                    <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>{i + 1}</span>
-                  </span>
-                  {!compact && <span className={styles.studentNo}>{s.studentNumber}</span>}
-                  <span className={styles.studentName} title={compact ? s.studentNumber : undefined}>{fullName(s)}</span>
+                  {columns.map(c => {
+                    if (c.kind === 'idx') {
+                      return (
+                        <span key={c.id} className={`${styles.colIdx} ${styles.idSticky} ${styles.bodyStickyCol}`} style={{ left: IDENTITY_LEFT.no }}>
+                          <span className={`${styles.idxBadge} ${isSelected ? styles.idxBadgeSelected : ''}`}>{i + 1}</span>
+                        </span>
+                      )
+                    }
+                    if (c.kind === 'name') {
+                      return (
+                        <span
+                          key={c.id} className={`${styles.studentName} ${styles.idSticky} ${styles.bodyStickyCol}`} style={{ left: IDENTITY_LEFT.name }}
+                          title={s.isPlaceholder ? undefined : `${s.studentNumber ?? ''} — ${fullName(s)}`}
+                        >
+                          {s.isPlaceholder ? '' : fullName(s)}
+                        </span>
+                      )
+                    }
+                    if (c.kind === 'classification') {
+                      return (
+                        <span key={c.id} className={`${styles.classificationCell} ${styles.idSticky} ${styles.idStickyLast}`} style={{ left: IDENTITY_LEFT.classification }}>
+                          {isLab ? 'Lab' : 'Non-Lab'}
+                        </span>
+                      )
+                    }
+                    if (c.kind === 'separator') return <span key={c.id} className={styles.sepCell} />
 
-                  {QUIZ_KEYS.map((k, qi) => <Fragment key={k}>{itemInput(k, qMaxes[qi], qi === 0)}</Fragment>)}
-                  {ACT_KEYS.map((k,  ai) => <Fragment key={k}>{itemInput(k, aMaxes[ai], ai === 0)}</Fragment>)}
+                    const { sc, att, b } = byPeriod[c.period]
 
-                  {/* Attendance — read-only */}
-                  <div className={`${styles.scoreCell} ${styles.groupStartCell}`}>
-                    <span className={`${styles.attPill} ${att !== undefined && att <= 40 ? styles.attPillDanger : att !== undefined && att < 70 ? styles.attPillWarn : ''}`}>
-                      {att !== undefined ? att.toFixed(1) : '—'}
-                    </span>
-                    {attWt !== null && <span className={styles.scoreWt}>{attWt.toFixed(1)}</span>}
-                  </div>
-
-                  {itemInput('recitation', localMaxes.recitation || 100)}
-                  {isLab && itemInput('laboratory', localMaxes.lab || 30)}
-                  {itemInput('majorExam', localMaxes.exam || 100)}
-
-                  <div
-                    className={`${styles.gradeCell} ${styles.gradeCellSticky}`}
-                    style={grade !== null ? { background: gradeBg(grade).bg } : undefined}
-                  >
-                    {grade !== null ? (
-                      <span className={styles.gradeValue} style={{ color: gradeColor(grade) }}>
-                        {grade.toFixed(2)}
-                      </span>
-                    ) : (
-                      <span className={styles.gradeNa}>—</span>
-                    )}
-                  </div>
+                    if (c.kind === 'raw') {
+                      // Placeholder rows are display-only — never a real input to type into,
+                      // even though the Total/Equiv/Percentage columns beside it still compute
+                      // from ZERO_SCORE so this row shows the same "all-zero" numbers a real
+                      // student would if they were scored zero across the board.
+                      if (s.isPlaceholder) return <div key={c.id} className={styles.scoreCell} />
+                      const maxKey = c.maxKey ?? c.field
+                      const hook = periodHook[c.period]
+                      const max = hook.localMaxes[maxKey] || 0
+                      return (
+                        <div key={c.id} className={styles.scoreCell}>
+                          <ScoreInput
+                            value={sc[c.field]} max={max} field={c.field} period={c.period} rowIdx={i}
+                            locked={isLocked} gridRef={gridRef}
+                            onFocusRow={idx => setSelectedIdx(idx ?? i)}
+                            onChange={v => hook.updateScore(s.studentId, c.field, v)}
+                            onBlur={v => hook.blurScore(s.studentId, c.field, v, max)}
+                          />
+                        </div>
+                      )
+                    }
+                    if (c.kind === 'qTotal') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{b ? fmtTotal(b.qTotalScore, b.qTotalMax) : '—'}</ComputedCell></div>
+                    if (c.kind === 'qEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.qEquiv)}</ComputedCell></div>
+                    if (c.kind === 'qPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.qWt)}</ComputedCell></div>
+                    if (c.kind === 'aTotal') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{b ? fmtTotal(b.aTotalScore, b.aTotalMax) : '—'}</ComputedCell></div>
+                    if (c.kind === 'aEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.aEquiv)}</ComputedCell></div>
+                    if (c.kind === 'aPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.aWt)}</ComputedCell></div>
+                    if (c.kind === 'attRaw') return <div key={c.id} className={styles.scoreCell}><ComputedCell danger={att !== undefined && att <= 40} warn={att !== undefined && att > 40 && att < 70}>{att !== undefined ? att.toFixed(1) : '—'}</ComputedCell></div>
+                    if (c.kind === 'attPct') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.attWt)}</ComputedCell></div>
+                    if (c.kind === 'recPct') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.rWt)}</ComputedCell></div>
+                    if (c.kind === 'labEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.lEquiv)}</ComputedCell></div>
+                    if (c.kind === 'labPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.lWt)}</ComputedCell></div>
+                    if (c.kind === 'examEquiv') return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell>{fmt2(b?.eEquiv)}</ComputedCell></div>
+                    if (c.kind === 'examPct')   return <div key={c.id} className={`${styles.scoreCell} ${colBg(c.kind)}`}><ComputedCell bold>{fmt2(b?.eWt)}</ComputedCell></div>
+                    if (c.kind === 'grade') {
+                      // Display-only floor matching the school's Excel convention: nothing below
+                      // 60 is ever shown as-is on this sheet, whether Midterm or Final Term. The
+                      // real computed value (b.termGrade) is untouched — this doesn't change what
+                      // gets saved, posted in Finalize Grades, or shown in Final Grade/SOG.
+                      const g = b?.termGrade
+                      const displayG = g != null ? Math.max(60, g) : null
+                      return (
+                        <div key={c.id} className={styles.gradeCell} style={displayG != null ? { background: gradeBg(displayG).bg } : undefined}>
+                          {displayG != null
+                            ? <span className={styles.gradeValue} style={{ color: gradeColor(displayG) }}>{displayG.toFixed(2)}</span>
+                            : <span className={styles.gradeNa}>—</span>}
+                        </div>
+                      )
+                    }
+                    return null
+                  })}
                 </div>
               )
             })}
 
-            {/* ── Summary footer ── */}
-            <div className={styles.summaryFooter}>
-              <span className={styles.summaryItem}>
-                <span className={styles.summaryLabel}>Class Average</span>
-                {classAvg !== null && settings ? (
-                  <span className={styles.summaryGrade} style={{ color: gradeColor(classAvg) }}>
-                    {classAvg.toFixed(2)}
-                  </span>
-                ) : <span className={styles.summaryNa}>—</span>}
-              </span>
-              <span className={styles.summaryTotal}>
-                {searchQuery ? `${filteredStudents.length} of ${students.length} students` : `${students.length} students`}
-              </span>
-            </div>
           </>
         )}
       </div>

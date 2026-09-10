@@ -31,7 +31,7 @@ const COLORS = {
 const DEFAULT_MAX = {
   q1:0, q2:0, q3:0, q4:0, q5:0,
   a1:0, a2:0, a3:0, a4:0, a5:0,
-  recitation:100, lab:30, exam:100,
+  recitation:0, lab:0, exam:0,
 }
 
 function ProgressBar({ value }) {
@@ -107,9 +107,9 @@ export default function GradingSettingsPage({ classOfferingId, onSaved, readOnly
               a1: Number(data.a1_max) || 0, a2: Number(data.a2_max) || 0,
               a3: Number(data.a3_max) || 0, a4: Number(data.a4_max) || 0,
               a5: Number(data.a5_max) || 0,
-              recitation: Number(data.recitation_max) || 100,
-              lab:        Number(data.lab_max)        || 30,
-              exam:       Number(data.exam_max)       || 100,
+              recitation: Number(data.recitation_max) || 0,
+              lab:        Number(data.lab_max)        || 0,
+              exam:       Number(data.exam_max)       || 0,
             })
           }
           const b = Number(data.transmutation_base) || 50

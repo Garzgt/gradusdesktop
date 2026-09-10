@@ -10,7 +10,8 @@ import { fetchTermLockStatus } from '@/features/MyClasses/services/classesServic
 import { fetchGradingSettings } from '@/features/Gradebook/GradingSettings/services/gradingSettingsService'
 import OfficialRosterPage from '@/features/ClassRoster/OfficialRosterPage'
 import AttendancePage from '@/features/Attendance/AttendancePage'
-import GradebookPage from '@/features/Gradebook/GradebookPage'
+import GradebookPage, { normalizeSettings, isSettingsConfigured } from '@/features/Gradebook/GradebookPage'
+import ComponentScoresPage from '@/features/Gradebook/ComponentScores/ComponentScoresPage'
 import GradePostingPage from '@/features/GradePosting/GradePostingPage'
 import SubmissionCenterPage from '@/features/SubmissionCenter/SubmissionCenterPage'
 import ProfilePage from '@/features/Profile/ProfilePage'
@@ -266,8 +267,26 @@ export default function TeacherDesktopNavigator() {
   const [isArchivedView, setIsArchivedView] = useState(false)
   const [isTermLocked, setIsTermLocked] = useState(false)
   const [isGradeSheetLocked, setIsGradeSheetLocked] = useState(false)
-  const [isSettingsConfigured, setIsSettingsConfigured] = useState(true)
+  const [isGradeSettingsConfigured, setIsGradeSettingsConfigured] = useState(true)
   const [showLogout, setShowLogout]   = useState(false)
+
+  // The full-screen Scores sheet breaks out of the entire workspace chrome (class bar,
+  // workspace tab bar, GradebookPage's own card) — it renders as the sole content of <main>,
+  // keeping only the persistent top header (sync status, sign-out) reachable. GradebookPage
+  // unmounts while this is active and remounts fresh on return, so it always re-fetches its own
+  // settings rather than needing a manual refresh handshake back from this page.
+  const [scoresFullScreen, setScoresFullScreen] = useState(false)
+  const [scoresSettings, setScoresSettings]     = useState(null)
+  const [scoresSettingsKey, setScoresSettingsKey] = useState(0)
+
+  useEffect(() => {
+    if (!scoresFullScreen || !selectedOfferingId) return
+    let cancelled = false
+    fetchGradingSettings(selectedOfferingId)
+      .then(data => { if (!cancelled) setScoresSettings(normalizeSettings(data)) })
+      .catch(() => { if (!cancelled) setScoresSettings(null) })
+    return () => { cancelled = true }
+  }, [scoresFullScreen, selectedOfferingId, scoresSettingsKey])
 
   function enterWorkspace(assignment, offeringId, section, archived = false) {
     setSelectedAssignment(assignment)
@@ -276,8 +295,9 @@ export default function TeacherDesktopNavigator() {
     setIsArchivedView(archived)
     setIsTermLocked(false)
     setIsGradeSheetLocked(false)
-    setIsSettingsConfigured(true)
+    setIsGradeSettingsConfigured(true)
     setWorkspaceTab('roster')
+    setScoresFullScreen(false)
     setZone('workspace')
   }
 
@@ -289,7 +309,8 @@ export default function TeacherDesktopNavigator() {
     setIsArchivedView(false)
     setIsTermLocked(false)
     setIsGradeSheetLocked(false)
-    setIsSettingsConfigured(true)
+    setIsGradeSettingsConfigured(true)
+    setScoresFullScreen(false)
   }
 
   // Single point of truth for the whole workspace: an admin locking the class's academic term
@@ -324,22 +345,20 @@ export default function TeacherDesktopNavigator() {
   // same fetch (rather than a second one) since GradebookPage independently does its own for the
   // Scores/Final Grade/SOG side of the same check.
   useEffect(() => {
-    if (!selectedOfferingId || isArchivedView) { setIsGradeSheetLocked(false); setIsSettingsConfigured(true); return }
+    if (!selectedOfferingId || isArchivedView) { setIsGradeSheetLocked(false); setIsGradeSettingsConfigured(true); return }
     let cancelled = false
     fetchGradingSettings(selectedOfferingId)
       .then(settings => {
         if (cancelled) return
         setIsGradeSheetLocked(!!settings?.is_locked)
-        const total = ['weight_attendance', 'weight_quizzes', 'weight_activities', 'weight_recitation', 'weight_laboratory', 'weight_major_exam']
-          .reduce((sum, key) => sum + (Number(settings?.[key]) || 0), 0)
-        setIsSettingsConfigured(Math.round(total) === 100)
+        setIsGradeSettingsConfigured(isSettingsConfigured(normalizeSettings(settings)))
       })
-      .catch(() => { if (!cancelled) { setIsGradeSheetLocked(false); setIsSettingsConfigured(true) } })
+      .catch(() => { if (!cancelled) { setIsGradeSheetLocked(false); setIsGradeSettingsConfigured(true) } })
     return () => { cancelled = true }
   }, [selectedOfferingId, isArchivedView, workspaceTab])
 
   const workspaceReadOnly  = isArchivedView || isTermLocked
-  const attendanceReadOnly = workspaceReadOnly || isGradeSheetLocked || !isSettingsConfigured
+  const attendanceReadOnly = workspaceReadOnly || isGradeSheetLocked || !isGradeSettingsConfigured
   // Lets Attendance show a specific reason instead of just going silently uneditable — checked
   // in priority order, matching which flag actually wins when more than one happens to be true.
   const attendanceReadOnlyReason = isArchivedView
@@ -348,7 +367,7 @@ export default function TeacherDesktopNavigator() {
       ? 'term-locked'
       : isGradeSheetLocked
         ? 'grade-locked'
-        : !isSettingsConfigured
+        : !isGradeSettingsConfigured
           ? 'not-configured'
           : null
 
@@ -425,8 +444,9 @@ export default function TeacherDesktopNavigator() {
         </div>
       )}
 
-      {/* ── Zone: Workspace — class bar + workspace tab bar ── */}
-      {zone === 'workspace' && (
+      {/* ── Zone: Workspace — class bar + workspace tab bar (hidden while the full-screen Scores
+           sheet has taken over <main>, since that view supplies its own back control) ── */}
+      {zone === 'workspace' && !scoresFullScreen && (
         <>
           <div className={styles.classBar}>
             <button className={styles.backBtn} onClick={exitWorkspace}>
@@ -477,6 +497,17 @@ export default function TeacherDesktopNavigator() {
 
       {/* ── Content ── */}
       <main className={styles.content}>
+       {zone === 'workspace' && scoresFullScreen ? (
+        <ComponentScoresPage
+          classOfferingId={selectedOfferingId}
+          settings={scoresSettings}
+          onMaxesSaved={() => setScoresSettingsKey(k => k + 1)}
+          readOnly={workspaceReadOnly || !isSettingsConfigured(scoresSettings)}
+          onBack={() => setScoresFullScreen(false)}
+          classLabel={sub.title ? `${sub.subject_code ?? ''} — ${sub.title}${selectedSection?.section_code ? ` (${selectedSection.section_code})` : ''}` : null}
+        />
+       ) : (
+        <>
         {zone === 'app' && appTab === 'dashboard'     && <DashboardPage />}
         {zone === 'app' && appTab === 'classes'       && (
           <MyClassesView
@@ -495,7 +526,7 @@ export default function TeacherDesktopNavigator() {
           <AttendancePage classOfferingId={selectedOfferingId} readOnly={attendanceReadOnly} readOnlyReason={attendanceReadOnlyReason} />
         )}
         {zone === 'workspace' && workspaceTab === 'gradebook' && (
-          <GradebookPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} />
+          <GradebookPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} onOpenScores={() => setScoresFullScreen(true)} />
         )}
         {zone === 'workspace' && workspaceTab === 'posting' && (
           <GradePostingPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} />
@@ -506,6 +537,8 @@ export default function TeacherDesktopNavigator() {
         {zone === 'workspace' && workspaceTab !== 'roster' && workspaceTab !== 'attendance' && workspaceTab !== 'gradebook' && workspaceTab !== 'posting' && workspaceTab !== 'submission' && (
           <WorkspacePlaceholder tab={workspaceTab} assignment={selectedAssignment} />
         )}
+        </>
+       )}
       </main>
 
       {showLogout && <LogoutPage onCancel={() => setShowLogout(false)} />}

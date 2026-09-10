@@ -158,7 +158,14 @@ export async function fetchPeriodSettings(classOfferingId, period) {
   return readOrCache(`period_settings_${classOfferingId}_${period}`, async () => {
     const { data, error } = await supabase
       .from('grade_period_settings')
-      .select('q1_max, q2_max, q3_max, q4_max, q5_max, a1_max, a2_max, a3_max, a4_max, a5_max, recitation_max, lab_max, exam_max')
+      .select(`
+        q1_max, q2_max, q3_max, q4_max, q5_max,
+        a1_max, a2_max, a3_max, a4_max, a5_max,
+        recitation_max, lab_max, exam_max,
+        q1_date, q2_date, q3_date, q4_date, q5_date,
+        a1_date, a2_date, a3_date, a4_date, a5_date,
+        lab_date, exam_date
+      `)
       .eq('class_offering_id', classOfferingId)
       .eq('period', period)
       .maybeSingle()
@@ -167,7 +174,9 @@ export async function fetchPeriodSettings(classOfferingId, period) {
   })
 }
 
-export async function savePeriodSettings(classOfferingId, period, maxScores) {
+// `dates` (q1..q5/a1..a5, free-text like "11-11") are the Excel template's per-item date labels —
+// pure display metadata for students/teachers, nothing in gradeCompute.js depends on them.
+export async function savePeriodSettings(classOfferingId, period, maxScores, dates = {}) {
   const record = {
     class_offering_id: classOfferingId,
     period,
@@ -178,6 +187,11 @@ export async function savePeriodSettings(classOfferingId, period, maxScores) {
     recitation_max: maxScores.recitation,
     lab_max:        maxScores.lab,
     exam_max:       maxScores.exam,
+    q1_date: dates.q1 || null, q2_date: dates.q2 || null, q3_date: dates.q3 || null,
+    q4_date: dates.q4 || null, q5_date: dates.q5 || null,
+    a1_date: dates.a1 || null, a2_date: dates.a2 || null, a3_date: dates.a3 || null,
+    a4_date: dates.a4 || null, a5_date: dates.a5 || null,
+    lab_date: dates.lab || null, exam_date: dates.exam || null,
     updated_at:     new Date().toISOString(),
   }
 

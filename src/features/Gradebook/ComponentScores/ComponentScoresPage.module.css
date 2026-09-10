@@ -1,507 +1,601 @@
-/* ── Encoder container ──────────────────────────────────────── */
-.encoder {
+/* ── Full-screen sheet container ────────────────────────────── */
+.sheet {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
+  background: #ffffff;
 }
 
-/* ── Controls bar ───────────────────────────────────────────── */
-.controls {
+/* ── Top bar ────────────────────────────────────────────────── */
+.topBar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid #f1f3f6;
+  gap: 14px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #cbd5e1;
+  background: #f9fafb;
   flex-shrink: 0;
   flex-wrap: wrap;
 }
 
-.controlGroup {
+.backBtn {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
-}
-
-.controlLabel {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #9ca3af;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-}
-
-.periodToggle {
-  display: flex;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.periodBtn {
-  padding: 5px 12px;
-  border: none;
   background: #ffffff;
-  font-size: 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #1e3a8a;
+  font-size: 0.88rem;
   font-weight: 600;
   font-family: inherit;
-  color: #6b7280;
+  padding: 7px 14px;
   cursor: pointer;
-  transition: background 0.13s, color 0.13s;
+  transition: background 0.13s, border-color 0.13s;
+  flex-shrink: 0;
 }
-.periodBtn + .periodBtn { border-left: 1px solid #e5e7eb; }
-.periodBtn:hover { background: #f9fafb; color: #374151; }
+.backBtn:hover { background: #eff6ff; border-color: #bfdbfe; }
+.backArrow { font-size: 1rem; line-height: 1; }
 
-.periodBtnActive { background: #1e3a8a; color: #ffffff; }
-.periodBtnActive:hover { background: #163172; color: #ffffff; }
+.classLabel {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+  flex-shrink: 0;
+}
 
-/* ── Badges ─────────────────────────────────────────────────── */
+.searchIconWrap { display: flex; align-items: center; justify-content: center; color: #9ca3af; }
+
+.searchWrap { position: relative; display: flex; align-items: center; width: 100%; }
+
+.searchInput {
+  padding: 7px 26px 7px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  color: #111827;
+  background: #ffffff;
+  outline: none;
+  width: 100%;
+  transition: border-color 0.13s;
+}
+.searchInput:focus { border-color: #9ca3af; }
+.searchInput::placeholder { color: #b0b7c3; }
+
+.searchClear {
+  position: absolute; right: 8px;
+  background: none; border: none; cursor: pointer;
+  color: #9ca3af; font-size: 1.1rem; line-height: 1; padding: 0;
+  display: flex; align-items: center; transition: color 0.13s;
+}
+.searchClear:hover { color: #374151; }
+
+.zoomBadge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 20px;
+  padding: 4px 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  font-family: inherit;
+  margin-left: auto;
+}
+.zoomBadge:hover { background: #dbeafe; }
+
 .settingsBadge {
-  font-size: 0.67rem;
+  font-size: 0.76rem;
   font-weight: 600;
   color: #374151;
-  background: #f3f4f6;
-  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
   border-radius: 20px;
-  padding: 3px 10px;
+  padding: 4px 12px;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .noSettingsBadge {
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: #92400e;
   background: #fef3c7;
   border: 1px solid #fde68a;
   border-radius: 20px;
-  padding: 3px 10px;
+  padding: 4px 12px;
   flex-shrink: 0;
-}
-
-.controlSpacer { flex: 1; min-width: 8px; }
-
-/* ── Notify result feedback ─────────────────────────────────── */
-.notifyResultNote {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #15803d;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-/* ── Search ─────────────────────────────────────────────────── */
-.searchWrap { position: relative; display: flex; align-items: center; flex: 1; }
-
-.searchInput {
-  padding: 5px 24px 5px 9px;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  font-family: inherit;
-  color: #111827;
-  background: #f9fafb;
-  outline: none;
-  width: 100%;
-  transition: border-color 0.13s, background 0.13s;
-}
-.searchInput:focus { border-color: #9ca3af; background: #ffffff; }
-.searchInput::placeholder { color: #b0b7c3; }
-
-.searchClear {
-  position: absolute; right: 7px;
-  background: none; border: none; cursor: pointer;
-  color: #9ca3af; font-size: 1rem; line-height: 1; padding: 0;
-  display: flex; align-items: center; transition: color 0.13s;
-}
-.searchClear:hover { color: #374151; }
-
-/* ── Status chips ───────────────────────────────────────────── */
-.autoSavingChip {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #1e3a8a;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  border-radius: 20px;
-  padding: 3px 10px;
-  flex-shrink: 0;
-  animation: pulse 1s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.5; }
-}
-
-.savedChip {
-  font-size: 0.72rem; font-weight: 700; color: #15803d;
-  background: #f0fdf4; border: 1px solid #bbf7d0;
-  border-radius: 20px; padding: 3px 10px; flex-shrink: 0;
-}
-
-.errorChip {
-  font-size: 0.72rem; font-weight: 600; color: #b91c1c;
-  background: #fef2f2; border: 1px solid #fecaca;
-  border-radius: 6px; padding: 4px 10px; max-width: 240px; flex-shrink: 0;
 }
 
 .lockedBanner {
-  font-size: 0.7rem; font-weight: 600; color: #92400e;
+  font-size: 0.8rem; font-weight: 600; color: #92400e;
   background: #fef3c7; border: 1px solid #fde68a;
-  border-radius: 6px; padding: 4px 12px; flex-shrink: 0;
+  border-radius: 6px; padding: 5px 14px; flex-shrink: 0;
 }
 
-.scoreInputLocked {
-  background: #f3f4f6 !important;
-  color: #9ca3af !important;
-  cursor: not-allowed !important;
+.errorChip {
+  font-size: 0.8rem; font-weight: 600; color: #b91c1c;
+  background: #fef2f2; border: 1px solid #fecaca;
+  border-radius: 6px; padding: 5px 12px; max-width: 280px; flex-shrink: 0;
 }
 
-/* ── Save button ────────────────────────────────────────────── */
-.saveBtn {
-  padding: 6px 16px; background: #1e3a8a; color: #ffffff;
-  border: none; border-radius: 6px; font-size: 0.75rem;
-  font-weight: 600; font-family: inherit; cursor: pointer;
-  transition: background 0.15s; flex-shrink: 0;
-}
-.saveBtn:hover:not(:disabled) { background: #163172; }
-.saveBtn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-/* ── Grid wrapper ───────────────────────────────────────────── */
+/* ── Grid wrapper — both scrollbars are the point of this page ── */
 .gridWrap {
-  overflow-y: auto;
-  overflow-x: auto;
+  overflow: auto;
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   outline: none;
-  scrollbar-gutter: stable;
+  background: #ffffff;
 }
 
-/* ── Header + Max Score row, pinned together while scrolling vertically ── */
+/* ── Sticky header block (4 rows, pinned as one unit while scrolling vertically) — an explicit
+     opaque background here is the fallback behind every row/cell inside it, so nothing scrolling
+     underneath can show through any sub-pixel gap at the sticky boundary. ── */
 .stickyHeaderGroup {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 4;
   flex-shrink: 0;
+  min-width: max-content;
+  width: 100%;
+  background: #ffffff;
 }
 
-/* ── Table head ─────────────────────────────────────────────── */
-.tableHead {
+.periodRow,
+.groupRow,
+.dateRow,
+.labelRow,
+.maxRow,
+.row,
+.summaryFooter {
   display: grid;
-  align-items: center;
-  padding: 7px 16px;
-  background: #f9fafb;
-  border-bottom: 1px solid #f1f3f6;
-  gap: 8px;
-  flex-shrink: 0;
+  align-items: stretch;
   min-width: max-content;
   width: 100%;
 }
 
-.tableHead > span {
-  font-size: 0.6rem;
-  font-weight: 700;
-  color: #9ca3af;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  line-height: 1.4;
+/* ── Excel-style gridlines — a clearly visible medium gray on every cell, not a faint hairline ── */
+.periodCell,
+.groupCell,
+.itemCell,
+.maxCell,
+.maxCellBlank,
+.colIdx,
+.studentName,
+.classificationCell,
+.scoreCell,
+.gradeCell,
+.summaryLabelCell,
+.summaryAvgCell {
+  border: 1px solid #94a3b8;
 }
 
-.tableHead small {
-  font-size: 0.6rem;
-  font-weight: 500;
-  color: #b0b7c3;
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.centerHead { text-align: center; }
-.rightHead  { text-align: right; }
-
-/* ── Row ────────────────────────────────────────────────────── */
-.row {
-  display: grid;
+/* ── Row 1 — period super-header ── */
+.periodCell {
+  display: flex;
   align-items: center;
-  padding: 6px 16px;
-  border-bottom: 1px solid #f3f4f6;
-  gap: 8px;
+  justify-content: center;
+  padding: 10px 6px;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  border-top: none;
+}
+.periodCellActive { background: #e2e8f0; color: #1e293b; overflow: hidden; }
+.periodCellBlank  { background: #f9fafb; border-left: none; border-top: none; }
+
+.periodRepeatText {
+  white-space: nowrap;
+  overflow: hidden;
+  display: block;
+  width: 100%;
+  text-align: center;
+  text-overflow: clip;
+}
+
+/* ── Row 2 — color-banded group header ── */
+.groupCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 6px;
+  font-size: 0.98rem;
+  font-weight: 900;
+  color: #000000;
+  text-align: center;
+  border-top: none;
+  line-height: 1.1;
+}
+
+/* Excel's own group headers (Quizzes/Activity/Attendance/Recitation/Laboratory/Major Exam) carry
+   no fill at all — confirmed straight from Blank_GradeSheet.xlsx's cell styles — only
+   Classification and the two Grade columns are actually colored, so .groupCell's plain
+   background above is correct for every group except grade (see .gradeHeaderOverlay below). */
+
+/* ── Rows 3 (date) and 3b (item label) — two real grid rows so a plain cell border draws the
+     line between them and between columns, instead of a rounded input floating with no line ── */
+.itemCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 4px;
+  background: #f9fafb;
+}
+
+.itemLabel {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #374151;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.dateInput {
+  width: 100%;
+  padding: 2px 4px;
+  border: none;
+  font-size: 0.72rem;
+  font-family: inherit;
+  text-align: center;
+  color: #374151;
+  background: transparent;
+  outline: none;
+}
+.dateInput:focus { background: #ffffff; }
+.dateInput:disabled { opacity: 0.4; }
+.dateInput[readonly] { opacity: 0.6; }
+
+/* ── Row 4 — editable max-score row (no special row-wide tint — Excel only shades by column,
+     see .colGray/.colBlue below, not by "this is the settings row") ── */
+.maxCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border-top: none;
+}
+
+.maxCellBlank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: none;
+}
+
+.maxComputedValue {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #374151;
+  font-variant-numeric: tabular-nums;
+}
+.maxComputedValueBold { font-weight: 900; color: #000000; }
+
+.maxCellInput {
+  width: 100%;
+  padding: 4px 5px;
+  border: none;
+  font-size: 0.86rem;
+  font-family: inherit;
+  font-weight: 700;
+  color: #111827;
+  background: transparent;
+  outline: none;
+  text-align: center;
+}
+.maxCellInput:focus { background: #eff6ff; }
+.maxCellInput:disabled { opacity: 0.4; cursor: not-allowed; }
+.maxCellInput[readonly] { opacity: 0.5; cursor: not-allowed; }
+
+/* Solid divider column between the Midterm and Final Term blocks — matches Excel's blue buffer
+   column so the two halves of the sheet are visually distinct at a glance while scrolling. */
+.sepCell {
+  background: #1e3a8a;
+  border: 1px solid #1e3a8a;
+}
+
+/* ── Identity columns — background/divider only by default (header boxes still scroll away
+     horizontally with the rest of the sheet); .bodyStickyCol below opts specific body cells
+     back into frozen-left behavior. ── */
+.idSticky {
+  background: #ffffff;
+}
+.idStickyLast {
+  box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.18);
+}
+
+/* No. and Student Name stay pinned to the left edge while scrolling horizontally through the
+   Midterm/Final Term columns, so the teacher always knows which row they're looking at —
+   Classification intentionally isn't included, it scrolls away like every other column. */
+.bodyStickyCol {
+  position: sticky;
+  z-index: 3;
+}
+
+/* Header-only: the rows behind each identity column render as a borderless blank spacer... */
+.idHeaderSpacer {
+  border: none;
+  background: #ffffff;
+}
+
+/* Rows 2-4 of the header, as a flex row: .stickyIdBlock (No.+Student Name) stays pinned to the
+   left edge during horizontal scroll — a plain `position:absolute` box couldn't also be sticky,
+   so this whole region switched from the identity-overlay trick to flex, where align-items:stretch
+   naturally gives the sticky block and Classification the same height as .scoreHeaderCol without
+   needing to know that height in advance. */
+.identityMergeWrap {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.stickyIdBlock {
+  position: sticky;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  flex-shrink: 0;
+  background: #ffffff;
+}
+
+.idHeaderBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px 8px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  flex-shrink: 0;
+}
+.idHeaderBoxTan {
+  background: #fde68a;
+  color: #000000;
+  flex-shrink: 0;
+}
+
+/* The actual score header grid (group/date/label/max rows) — sized from the score-only column
+   set now that identity has its own flex slot, and the positioning context .gradeHeaderOverlay
+   needs (it used to anchor to .identityMergeWrap directly, before that became a flex row). */
+.scoreHeaderCol {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+/* Positioning context for .itemMergeOverlay — wraps just the date row + label row, so a
+   non-Q/A column's merged box spans exactly those two rows, nothing more. */
+.dateLabelWrap {
+  position: relative;
+}
+
+.itemMergeOverlay {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #374151;
+  line-height: 1.2;
+  border: 1px solid #94a3b8;
+  z-index: 3;
+}
+.itemMergeOverlayBold { font-weight: 900; color: #000000; }
+
+/* Grade column headers — full height merge, solid green matching Excel's
+   AG3:AG6/BI3:BI6 (MIDTERM GRADE/FINAL TERM GRADE) cells. */
+.gradeHeaderOverlay {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px 8px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #000000;
+  background: #86efac;
+  border: 1px solid #94a3b8;
+  line-height: 1.25;
+  z-index: 6;
+}
+
+/* ── Student rows ───────────────────────────────────────────── */
+.row {
   cursor: pointer;
   transition: background 0.1s;
-  min-width: max-content;
-  width: 100%;
 }
-.row:last-of-type { border-bottom: none; }
 .row:hover { background: #f8faff; }
+.row:hover .idSticky { background: #f8faff; }
+.row:hover .classificationCell { background: #fde68a; }
 
-.rowSelected {
-  background: #dbeafe !important;
-  border-bottom-color: #bfdbfe !important;
-  border-left: 3px solid #1e3a8a;
-  padding-left: 13px;
+
+.colIdx,
+.studentName {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  font-size: 0.9rem;
 }
-.rowSelected:hover { background: #dbeafe !important; }
 
-/* ── Index badge ────────────────────────────────────────────── */
-.colIdx { display: flex; align-items: center; }
+.colIdx { justify-content: center; padding: 8px; }
 
 .idxBadge {
-  width: 22px; height: 22px; border-radius: 6px;
-  background: #f3f4f6; color: #9ca3af;
-  font-size: 0.65rem; font-weight: 700;
+  width: 26px; height: 26px; border-radius: 6px;
+  background: #f3f4f6; color: #6b7280;
+  font-size: 0.76rem; font-weight: 700;
   display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0; transition: background 0.1s, color 0.1s;
+  flex-shrink: 0;
 }
 .idxBadgeSelected { background: #1e3a8a; color: #ffffff; }
 
-/* ── Student info ───────────────────────────────────────────── */
-.studentNo {
-  font-size: 0.73rem; font-weight: 600; color: #374151;
-  letter-spacing: 0.03em; font-variant-numeric: tabular-nums;
-  display: flex; align-items: center;
-}
-
 .studentName {
-  font-size: 0.78rem; font-weight: 500; color: #111827;
+  font-weight: 600; color: #111827;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  display: flex; align-items: center;
 }
 
-/* ── Group separator ────────────────────────────────────────── */
-.groupStart {
-  border-left: 2px solid #e5e7eb !important;
-  padding-left: 4px;
+.classificationCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #000000;
+  background: #fde68a;
+  white-space: nowrap;
 }
 
-.groupStartCell {
-  border-left: 2px solid #f1f3f6;
-}
-
-/* ── Score cell ─────────────────────────────────────────────── */
+/* ── Score cells ────────────────────────────────────────────── */
 .scoreCell {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  padding: 5px;
 }
 
-.scoreNa {
-  font-size: 0.75rem;
-  color: #d1d5db;
-  font-weight: 500;
-}
+.scoreNa { font-size: 0.85rem; color: #b0b7c3; }
 
 .scoreInput {
-  /* A literal fixed width, not width:100%+max-width — that combination still shrinks or grows
-     with whatever the surrounding grid column happens to be doing. This box stays exactly this
-     size always, matching .maxCellInput above it, regardless of column width or typed content.
-     44px fits comfortably inside the Q/A grid column's own fixed 48px width, with a little
-     breathing room either side, rather than overflowing it. */
-  width: 44px;
-  padding: 4px 6px;
-  border: 1px solid #e5e7eb;
-  border-radius: 5px;
-  font-size: 0.78rem;
+  width: 100%;
+  padding: 5px 4px;
+  border: none;
+  font-size: 0.88rem;
   font-family: inherit;
   font-weight: 600;
   color: #111827;
-  background: #f9fafb;
+  background: transparent;
   outline: none;
   text-align: center;
-  transition: border-color 0.13s, background 0.13s;
+  transition: background 0.13s;
 }
-.scoreInput:focus        { border-color: #1e3a8a; background: #ffffff; }
+.scoreInput:focus { background: #eff6ff; }
 .scoreInput::placeholder { color: #c4c9d4; }
-.scoreInputSelected      { background: #eff6ff; border-color: #93c5fd; }
+.scoreInput[readonly] { background: #f3f4f6; color: #9ca3af; cursor: not-allowed; }
 
-.scoreWt {
-  font-size: 0.6rem;
+/* Column-wide shading — a "Total Raw Score"/"Equiv."/"Transmuted Grades" cell is gray and a
+   "Percentage" cell is blue in every row it appears in (item-label row, max row, student rows),
+   matching Blank_GradeSheet.xlsx's own per-column fills. */
+.colGray { background: #d1d5db; }
+.colBlue { background: #dbeafe; }
+
+.computedValue {
+  font-size: 0.88rem;
   font-weight: 600;
-  color: #9ca3af;
+  color: #374151;
   font-variant-numeric: tabular-nums;
-}
-
-/* ── Attendance pill ────────────────────────────────────────── */
-.attPill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 8px;
-  border-radius: 20px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  background: #eff6ff;
-  color: #1e3a8a;
-  border: 1px solid #bfdbfe;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
-.attPillWarn   { background: #fef3c7; color: #92400e; border-color: #fde68a; }
-.attPillDanger { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.computedBold   { font-weight: 800; color: #000000; }
+.computedWarn   { color: #92400e; }
+.computedDanger { color: #b91c1c; font-weight: 700; }
 
 /* ── Grade cell ─────────────────────────────────────────────── */
 .gradeCell {
   display: flex;
   align-items: center;
   justify-content: center;
-  align-self: stretch;
-}
-
-/* Pinned to the right of the scroll area so Grade is always visible on a narrow window,
-   instead of being the one column most likely to get scrolled out of view. */
-.gradeCellSticky {
-  position: sticky;
-  right: 0;
-  background: #ffffff;
-  box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1);
-}
-.rowSelected .gradeCellSticky { background: #dbeafe; }
-
-.gradeHeadSticky {
-  position: sticky;
-  right: 0;
-  background: #f9fafb;
-  box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1);
-}
-
-.gradeMaxSticky {
-  position: sticky;
-  right: 0;
-  background: #f0f4ff;
-  box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.1);
+  padding: 5px;
 }
 
 .gradeValue {
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 1.05rem;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-
-
-.gradeNa { font-size: 0.78rem; color: #d1d5db; }
+.gradeNa { font-size: 0.88rem; color: #b0b7c3; }
 
 /* ── Summary footer ─────────────────────────────────────────── */
 .summaryFooter {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 16px;
-  border-top: 1px solid #f1f3f6;
+  border-top: 2px solid #94a3b8;
   background: #f9fafb;
   flex-shrink: 0;
 }
 
-.summaryItem { display: flex; align-items: center; gap: 8px; }
-.summaryLabel { font-size: 0.72rem; color: #6b7280; font-weight: 500; }
-.summaryGrade { font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.summaryNa    { font-size: 0.78rem; color: #d1d5db; }
-.summaryTotal { margin-left: auto; font-size: 0.7rem; color: #9ca3af; font-weight: 600; }
+.summaryLabelCell {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #374151;
+}
 
-/* ── Empty state ────────────────────────────────────────────── */
+.summaryAvgCell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  white-space: nowrap;
+}
+
+.summaryGrade { font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.summaryNa    { font-size: 0.9rem; color: #b0b7c3; }
+
+.autoSavingChip {
+  font-size: 0.78rem; font-weight: 600; color: #1e3a8a;
+  background: #eff6ff; border: 1px solid #bfdbfe;
+  border-radius: 20px; padding: 3px 10px;
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+.savedChip {
+  font-size: 0.78rem; font-weight: 700; color: #15803d;
+  background: #f0fdf4; border: 1px solid #bbf7d0;
+  border-radius: 20px; padding: 3px 10px;
+}
+
+.notifyResultNote {
+  font-size: 0.78rem; font-weight: 600; color: #15803d; white-space: nowrap;
+}
+
+/* ── Empty / skeleton states ────────────────────────────────── */
 .emptyState {
   display: flex; flex-direction: column; align-items: center;
   justify-content: center; flex: 1; padding: 48px 16px; gap: 8px;
+  width: 100%;
 }
-.emptyTitle { font-size: 0.85rem; font-weight: 600; color: #6b7280; }
-.emptyMsg   { font-size: 0.78rem; color: #9ca3af; text-align: center; max-width: 280px; line-height: 1.5; }
+.emptyTitle { font-size: 0.95rem; font-weight: 600; color: #6b7280; }
+.emptyMsg   { font-size: 0.85rem; color: #9ca3af; text-align: center; max-width: 300px; line-height: 1.5; }
 
-/* ── Remove number input spinners ───────────────────────────── */
-input[type='number']::-webkit-outer-spin-button,
-input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-input[type='number'] { -moz-appearance: textfield; }
-
-/* ── Remove number input spinners ───────────────────────────── */
-input[type='number']::-webkit-outer-spin-button,
-input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-input[type='number'] { -moz-appearance: textfield; }
-
-/* ── Skeleton ───────────────────────────────────────────────── */
 .skeletonRow {
-  height: 52px;
+  height: 48px;
+  width: 100%;
   background: linear-gradient(90deg, #f4f5f7 25%, #ebedf0 50%, #f4f5f7 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid #cbd5e1;
 }
-
 @keyframes shimmer {
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
 
-/* ── Max score row ───────────────────────────────────────────── */
-.maxRow {
-  display: grid;
-  align-items: center;
-  padding: 5px 16px;
-  background: #f0f4ff;
-  border-bottom: 2px solid #dbeafe;
-  gap: 8px;
-  flex-shrink: 0;
-  min-width: max-content;
-  width: 100%;
-}
-
-.maxRowLabel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.maxRowTag {
-  font-size: 0.62rem;
-  font-weight: 800;
-  color: #ffffff;
-  background: #1e3a8a;
-  border-radius: 4px;
-  padding: 2px 7px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-
-.maxRowHint {
-  font-size: 0.6rem;
-  font-weight: 500;
-  color: #93c5fd;
-  white-space: nowrap;
-}
-
-.maxSavedChip {
-  font-size: 0.62rem;
-  font-weight: 700;
-  color: #15803d;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  border-radius: 20px;
-  padding: 1px 8px;
-}
-
-.maxCell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.maxCellInput {
-  /* Literal fixed width, matching .scoreInput below it exactly — same reasoning: width:100%+
-     max-width still moves with the surrounding column, a plain width never does. Fits inside
-     the Q/A grid column's own fixed 48px width without overflowing it. */
-  width: 44px;
-  padding: 3px 4px;
-  border: 1px solid #bfdbfe;
-  border-radius: 5px;
-  font-size: 0.75rem;
-  font-family: inherit;
-  font-weight: 700;
-  color: #1e3a8a;
-  background: #eff6ff;
-  outline: none;
-  text-align: center;
-  transition: border-color 0.13s, background 0.13s;
-}
-.maxCellInput:focus { border-color: #1e3a8a; background: #ffffff; }
-.maxCellInput:disabled { opacity: 0.4; cursor: not-allowed; }
-.maxCellInput[readonly] { opacity: 0.5; cursor: not-allowed; }
+/* ── Remove number input spinners ───────────────────────────── */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='number'] { -moz-appearance: textfield; }
