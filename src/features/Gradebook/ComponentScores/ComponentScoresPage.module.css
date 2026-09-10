@@ -254,6 +254,15 @@
 .row:hover { background: #f8faff; }
 .row:hover .classificationCell { background: #fde68a; }
 
+/* Clicked/selected row — a super-light blue tint. Only overrides plain white cells (No./Student
+   Name); Classification's yellow, the gray/blue Total-Raw-Score/Percentage columns, and the
+   grade cell's pass/fail color are left alone so the highlight doesn't wash out that meaning. */
+.row.rowSelected { background: #eff6ff; }
+.row.rowSelected .colIdx,
+.row.rowSelected .studentName {
+  background: #eff6ff;
+}
+
 /* ── Excel-style gridlines — a clearly visible medium gray on every cell, not a faint hairline ── */
 .periodCell,
 .groupCell,
@@ -367,7 +376,10 @@
 }
 .maxComputedValueBold { font-weight: 900; color: #000000; }
 
+/* Also used as a plain <span> for the not-yet-editing state — display:block so width:100%/
+   text-align:center behave the same as on the real <input>. */
 .maxCellInput {
+  display: block;
   width: 100%;
   padding: 4px 5px;
   border: none;
@@ -378,7 +390,9 @@
   background: transparent;
   outline: none;
   text-align: center;
+  cursor: default;
 }
+input.maxCellInput { cursor: text; }
 .maxCellInput:focus { background: #eff6ff; }
 .maxCellInput:disabled { opacity: 0.4; cursor: not-allowed; }
 .maxCellInput[readonly] { opacity: 0.5; cursor: not-allowed; }
@@ -511,7 +525,12 @@
 
 .scoreNa { font-size: 0.85rem; color: #b0b7c3; }
 
+/* Also used as a plain <span> for the not-yet-editing (single-click-selected) state of a score
+   cell — display:block so width:100%/text-align:center apply the same way they do on the real
+   <input>, and cursor:default so it doesn't look clickable-like-a-button before the double-click
+   that actually starts editing. */
 .scoreInput {
+  display: block;
   width: 100%;
   padding: 5px 4px;
   border: none;
@@ -522,8 +541,10 @@
   background: transparent;
   outline: none;
   text-align: center;
+  cursor: default;
   transition: background 0.13s;
 }
+input.scoreInput { cursor: text; }
 .scoreInput:focus { background: #eff6ff; }
 .scoreInput::placeholder { color: #c4c9d4; }
 .scoreInput[readonly] { background: #f3f4f6; color: #9ca3af; cursor: not-allowed; }

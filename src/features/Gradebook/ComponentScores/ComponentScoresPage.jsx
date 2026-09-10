@@ -190,25 +190,91 @@ function collapseRuns(cols, keyFn) {
 }
 
 // ── Small presentational pieces ─────────────────────────────────────────────
-function ScoreInput({ value, max, field, period, rowIdx, locked, gridRef, onFocusRow, onChange, onBlur }) {
+// Excel-like: a single click only selects the row (bubbles up to the row's own onClick, same as
+// clicking blank space in it) — you have to double-click a score cell to actually start typing.
+// isEditing/onStartEdit/onStopEdit/onAdvance are owned by the parent (editingCell state) since
+// which cell is being edited has to survive this component unmounting/remounting on every render.
+function ScoreInput({ value, max, field, period, rowIdx, locked, isEditing, onStartEdit, onStopEdit, onAdvance, onChange, onBlur }) {
   if (!(max > 0)) return <span className={styles.scoreNa} />
+
+  const inputRef = useRef(null)
+  useEffect(() => {
+    if (isEditing && inputRef.current) { inputRef.current.focus(); inputRef.current.select() }
+  }, [isEditing])
+
+  if (!isEditing) {
+    return (
+      <span
+        className={styles.scoreInput}
+        onDoubleClick={e => { e.stopPropagation(); if (!locked) onStartEdit?.() }}
+      >
+        {value !== null && value !== undefined ? value : ''}
+      </span>
+    )
+  }
+
   return (
     <input
+      ref={inputRef}
       type="number" min="0" max={max} step="0.01"
       className={styles.scoreInput}
       value={value !== null && value !== undefined ? value : ''}
       readOnly={locked}
       data-rowidx={rowIdx} data-field={field} data-period={period}
       onChange={locked ? undefined : e => onChange(e.target.value)}
-      onBlur={locked ? undefined : e => onBlur(e.target.value)}
-      onClick={e => { e.stopPropagation(); onFocusRow?.() }}
+      onBlur={locked ? undefined : e => { onBlur(e.target.value); onStopEdit?.() }}
+      onClick={e => e.stopPropagation()}
       onKeyDown={e => {
         noArrows(e)
         if (!locked && e.key === 'Enter') {
           e.preventDefault()
-          const next = gridRef.current?.querySelector(`input[data-rowidx="${rowIdx + 1}"][data-field="${field}"][data-period="${period}"]`)
-          if (next) { next.focus(); onFocusRow?.(rowIdx + 1) }
+          // Blur explicitly, while the input is still normally mounted, so onBlur (the actual
+          // save trigger) fires reliably — relying on the browser to fire blur as a side effect of
+          // React unmounting this input (once onAdvance flips isEditing to false) turned out not
+          // to happen consistently, which is why Enter looked like it wasn't saving at all.
+          e.target.blur()
+          onAdvance?.()
         }
+        else if (e.key === 'Escape') { e.preventDefault(); e.target.blur() }
+      }}
+    />
+  )
+}
+
+// Same double-click-to-edit idea as ScoreInput, applied to the Max Score header row.
+function MaxScoreInput({ value, disabled, locked, isEditing, onStartEdit, onStopEdit, onChange, onBlur }) {
+  const inputRef = useRef(null)
+  useEffect(() => {
+    if (isEditing && inputRef.current) { inputRef.current.focus(); inputRef.current.select() }
+  }, [isEditing])
+
+  if (!isEditing) {
+    return (
+      <span
+        className={styles.maxCellInput}
+        onDoubleClick={e => { e.stopPropagation(); if (!disabled && !locked) onStartEdit?.() }}
+      >
+        {value || ''}
+      </span>
+    )
+  }
+
+  return (
+    <input
+      ref={inputRef}
+      type="number"
+      className={styles.maxCellInput}
+      min="0" step="1"
+      value={value || ''}
+      placeholder=""
+      disabled={disabled}
+      readOnly={locked}
+      onChange={onChange}
+      onBlur={e => { onBlur(e); onStopEdit?.() }}
+      onClick={e => e.stopPropagation()}
+      onKeyDown={e => {
+        noArrows(e)
+        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.target.blur() }
       }}
     />
   )
@@ -227,6 +293,12 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [loading, setLoading]     = useState(false)
   const [loadError, setLoadError] = useState(null)
   const [selectedIdx, setSelectedIdx] = useState(null)
+  // `${period}:${field}:${rowIdx}` of whichever single score cell is currently in edit mode, or
+  // null — Excel-style double-click-to-edit, single click just selects the row.
+  const [editingCell, setEditingCell] = useState(null)
+  // `${period}:${maxKey}` of whichever Max Score header cell is currently in edit mode — same
+  // double-click-to-edit idea, just without any row/selection concept to go with it.
+  const [editingMaxCell, setEditingMaxCell] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [zoom, setZoom] = useState(1)
 
@@ -344,13 +416,11 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   }, [students])
 
   const _q = searchQuery.trim().toLowerCase()
-  // Placeholder rows never match search text (blank name/number) — without the isPlaceholder
-  // passthrough, typing anything hid every placeholder along with non-matching real students, and
-  // a class with few/no matches would blank out the entire sheet (header included) into the "No
-  // results" empty state instead of just filtering the student rows.
+  // While searching, placeholders never match — only real students show, so a search that narrows
+  // to one student shows exactly that one row, not padded out with blank paper-ruling rows too.
   const filteredStudents = _q
     ? displayStudents.filter(s => {
-        if (s.isPlaceholder) return true
+        if (s.isPlaceholder) return false
         const name = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ').toLowerCase()
         return name.includes(_q) || (s.studentNumber ?? '').toLowerCase().includes(_q)
       })
@@ -433,9 +503,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
 
         {readOnly && <span className={styles.lockedBanner}>Archived class — read-only</span>}
         {!readOnly && isLocked && <span className={styles.lockedBanner}>Grades are locked — go to Settings to unlock</span>}
-        {(mid.maxSaved || fin.maxSaved) && <span className={styles.savedChip}>✓ Max scores saved</span>}
         {(mid.autoSaving || fin.autoSaving) && <span className={styles.autoSavingChip}>Saving…</span>}
-        {(mid.saved || fin.saved) && <span className={styles.savedChip}>✓ Saved</span>}
+        {(mid.saved || fin.saved || mid.maxSaved || fin.maxSaved) && <span className={styles.savedChip}>✓ Saved</span>}
         {(mid.notifyNote || fin.notifyNote) && <span className={styles.notifyResultNote}>{mid.notifyNote || fin.notifyNote}</span>}
         {(mid.error || fin.error) && <span className={styles.errorChip}>{mid.error || fin.error}</span>}
 
@@ -483,10 +552,14 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                         className={styles.searchInput}
                         placeholder="Search student…"
                         value={searchQuery}
-                        onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null) }}
+                        onChange={e => { setSearchQuery(e.target.value); setSelectedIdx(null); setEditingCell(null) }}
                       />
                       {searchQuery && (
-                        <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null) }}>×</button>
+                        // editingCell is keyed by row INDEX, which stops meaning the same student
+                        // the instant the filtered list's size/order changes — without clearing it
+                        // here, a cell left mid-edit re-attaches to whatever real student happens
+                        // to land on that same index once the unfiltered list is back.
+                        <button className={styles.searchClear} onClick={() => { setSearchQuery(''); setSelectedIdx(null); setEditingCell(null) }}>×</button>
                       )}
                     </div>
                   </div>
@@ -615,20 +688,18 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                           )
                         }
                         const maxKey = c.maxKey ?? c.field
+                        const maxCellKey = `${c.period}:${maxKey}`
                         return (
                           <div key={c.id + '_m'} className={styles.maxCell}>
-                            <input
-                              type="number"
-                              className={styles.maxCellInput}
-                              min="0" step="1"
-                              value={hook.localMaxes[maxKey] || ''}
-                              placeholder=""
+                            <MaxScoreInput
+                              value={hook.localMaxes[maxKey]}
                               disabled={!settings}
-                              readOnly={isLocked}
+                              locked={isLocked}
+                              isEditing={editingMaxCell === maxCellKey}
+                              onStartEdit={() => setEditingMaxCell(maxCellKey)}
+                              onStopEdit={() => setEditingMaxCell(null)}
                               onChange={e => hook.setLocalMaxes(prev => ({ ...prev, [maxKey]: e.target.value === '' ? 0 : Number(e.target.value) }))}
                               onBlur={hook.saveHeaderSettings}
-                              onClick={e => e.stopPropagation()}
-                              onKeyDown={e => { noArrows(e); if (e.key === 'Enter') { e.preventDefault(); hook.saveHeaderSettings() } }}
                             />
                           </div>
                         )
@@ -737,12 +808,21 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                             const maxKey = c.maxKey ?? c.field
                             const hook = periodHook[c.period]
                             const max = hook.localMaxes[maxKey] || 0
+                            const cellKey = `${c.period}:${c.field}:${i}`
                             return (
                               <div key={c.id} className={styles.scoreCell}>
                                 <ScoreInput
                                   value={sc[c.field]} max={max} field={c.field} period={c.period} rowIdx={i}
-                                  locked={isLocked} gridRef={gridRef}
-                                  onFocusRow={idx => setSelectedIdx(idx ?? i)}
+                                  locked={isLocked}
+                                  isEditing={editingCell === cellKey}
+                                  onStartEdit={() => { setSelectedIdx(i); setEditingCell(cellKey) }}
+                                  onStopEdit={() => setEditingCell(null)}
+                                  onAdvance={() => {
+                                    const nextIdx = i + 1
+                                    if (nextIdx >= filteredStudents.length) { setEditingCell(null); return }
+                                    setSelectedIdx(nextIdx)
+                                    setEditingCell(`${c.period}:${c.field}:${nextIdx}`)
+                                  }}
                                   onChange={v => hook.updateScore(s.studentId, c.field, v)}
                                   onBlur={v => hook.blurScore(s.studentId, c.field, v, max)}
                                 />
