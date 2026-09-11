@@ -3,7 +3,7 @@ import { QUEUE_OP } from '@/constants/syncStatus'
 import { applyIncentiveUpdate } from '@/features/Gradebook/Sog/services/sogService'
 import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/services/finalGradeViewService'
 import { splitGradeRowsForPosting, notifyGradePosted, snapshotHonorsBeforePost, notifyNewAchievers } from '@/features/GradePosting/services/gradePostingService'
-import { syncGradeComponentsAttendance, markStudentAttendanceOnline } from '@/features/Attendance/services/attendanceService'
+import { syncGradeComponentsAttendance, markStudentAttendanceOnline, moveAttendanceMeetingDateOnline } from '@/features/Attendance/services/attendanceService'
 import { runScoreNotification } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
 import { updateStudentOnline } from '@/features/ClassRoster/services/classRosterService'
 
@@ -91,6 +91,11 @@ export async function processQueueItem({ op_type, payload }) {
       .eq('meeting_date', meetingDate)
       .eq('period', period)
     if (error) throw error
+    await syncGradeComponentsAttendance(classOfferingId, period)
+  }
+  else if (op_type === QUEUE_OP.MOVE_ATTENDANCE_MEETING) {
+    const { classOfferingId, oldDate, newDate, period } = payload
+    await moveAttendanceMeetingDateOnline({ classOfferingId, oldDate, newDate, period })
     await syncGradeComponentsAttendance(classOfferingId, period)
   }
   else if (op_type === QUEUE_OP.MARK_ATTENDANCE) {

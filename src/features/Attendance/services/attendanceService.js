@@ -307,6 +307,76 @@ export async function deleteAttendanceForMeeting(classOfferingId, meetingDate, p
   return result
 }
 
+// Re-dating a meeting is an UPDATE of meeting_date in place, never a delete-and-reinsert. The
+// rows keep their meeting_number, and grade_attendance_entries_unique covers that together with
+// (class_offering_id, student_id, period) — so writing fresh rows for the new date while the old
+// ones still hold the same meeting number is exactly the collision that constraint exists to
+// catch. Updating in place also means there is no window where the day's attendance is deleted
+// but not yet rewritten, and created_by/created_at stay as originally recorded.
+export async function moveAttendanceMeetingDateOnline({ classOfferingId, oldDate, newDate, period }) {
+  // .select() is not for the data — it's the only way to find out how many rows the UPDATE
+  // actually touched. Postgres RLS FILTERS rows on UPDATE rather than raising, so a missing
+  // UPDATE policy on this table comes back as a perfectly successful call that changed nothing,
+  // and the move would look saved until the next reload threw it away.
+  const { data: updated, error } = await supabase
+    .from('grade_attendance_entries')
+    .update({ meeting_date: newDate, updated_at: new Date().toISOString() })
+    .eq('class_offering_id', classOfferingId)
+    .eq('meeting_date', oldDate)
+    .eq('period', period)
+    .select('id')
+  if (error) throw error
+  if (!updated || updated.length === 0) {
+    throw new Error('the database rejected the change (no rows were updated — check the UPDATE policy on grade_attendance_entries)')
+  }
+
+  // The notification log is keyed by meeting_date too. Left on the old date it would both strand
+  // a row for a day that no longer exists AND make the moved meeting look never-notified, so the
+  // next edit to any student would re-message the whole class about attendance nobody changed.
+  const { error: logErr } = await supabase
+    .from('attendance_meeting_notifications')
+    .update({ meeting_date: newDate })
+    .eq('class_offering_id', classOfferingId)
+    .eq('meeting_date', oldDate)
+    .eq('period', period)
+  if (logErr) console.warn('[moveAttendanceMeetingDate] failed to move notification log (non-fatal):', logErr.message)
+}
+
+export async function moveAttendanceMeetingDate(classOfferingId, oldDate, newDate, period) {
+  // Same optimistic cache moves the write itself makes, so offline reads stay current
+  try {
+    const oldKey = `gradus_cache_attendance_${classOfferingId}_${oldDate}_${period}`
+    const raw = localStorage.getItem(oldKey)
+    if (raw !== null) {
+      localStorage.setItem(`gradus_cache_attendance_${classOfferingId}_${newDate}_${period}`, raw)
+      localStorage.removeItem(oldKey)
+    }
+    const datesKey = `gradus_cache_meeting_dates_${classOfferingId}_${period}`
+    const datesRaw = localStorage.getItem(datesKey)
+    if (datesRaw) {
+      const moved = JSON.parse(datesRaw)
+        .map(d => (d.date === oldDate ? { ...d, date: newDate } : d))
+        .sort((a, b) => a.date.localeCompare(b.date))
+      localStorage.setItem(datesKey, JSON.stringify(moved))
+    }
+    const summaryKey = `gradus_cache_att_summary_${classOfferingId}_${period}`
+    const summaryRaw = localStorage.getItem(summaryKey)
+    if (summaryRaw) {
+      const moved = JSON.parse(summaryRaw).map(e => (e.meeting_date === oldDate ? { ...e, meeting_date: newDate } : e))
+      localStorage.setItem(summaryKey, JSON.stringify(moved))
+    }
+  } catch { /* ignore */ }
+
+  const result = await writeOrQueue(
+    QUEUE_OP.MOVE_ATTENDANCE_MEETING,
+    { classOfferingId, oldDate, newDate, period },
+    () => moveAttendanceMeetingDateOnline({ classOfferingId, oldDate, newDate, period })
+  )
+
+  refreshGradeComponentsForAttendance(classOfferingId, period)
+  return result
+}
+
 const ATT_STATUS_LABELS = { 0: 'Absent', 5: 'Late', 10: 'Present' }
 
 // Best-effort, mirrors notifyGradePosted's class-label lookup exactly. One student, one message —

@@ -1,6 +1,4 @@
 import { useState } from 'react'
-import { useAuthSession } from '@/hooks/useAuthSession'
-import AttendanceEncoderGrid from './components/AttendanceEncoderGrid'
 import AttendanceSummaryPanel from './components/AttendanceSummaryPanel'
 import styles from './AttendancePage.module.css'
 
@@ -17,17 +15,15 @@ const IconSelect = () => (
   </svg>
 )
 
+// Encoding lives on the Scores sheet's full-screen Attendance view now (the Excel ATT replica),
+// so this page is only the two read-only summaries.
 const SUB_TABS = [
-  { key: 'encoder',        label: 'Encoder' },
   { key: 'midterm-summary', label: 'Midterm Summary' },
   { key: 'final-summary',   label: 'Final Summary' },
 ]
 
 export default function AttendancePage({ classOfferingId, readOnly = false, readOnlyReason = null }) {
-  const { session } = useAuthSession()
-  const userId = session?.user?.id
-
-  const [subTab, setSubTab] = useState('encoder')
+  const [subTab, setSubTab] = useState('midterm-summary')
 
   if (!classOfferingId) {
     return (
@@ -53,7 +49,7 @@ export default function AttendancePage({ classOfferingId, readOnly = false, read
         <div className={styles.cardHeader}>
           <div className={styles.cardTitleGroup}>
             <span className={styles.cardIcon}><IconCalendar /></span>
-            <span className={styles.cardTitle}>Attendance</span>
+            <span className={styles.cardTitle}>Attendance Summary</span>
           </div>
         </div>
 
@@ -72,14 +68,6 @@ export default function AttendancePage({ classOfferingId, readOnly = false, read
 
         {/* ── Card body ── */}
         <div className={styles.cardBody}>
-          {subTab === 'encoder' && (
-            <AttendanceEncoderGrid
-              classOfferingId={classOfferingId}
-              userId={userId}
-              readOnly={readOnly}
-              readOnlyReason={readOnlyReason}
-            />
-          )}
           {(subTab === 'midterm-summary' || subTab === 'final-summary') && (
             <AttendanceSummaryPanel
               key={`${classOfferingId}-${subTab}`}

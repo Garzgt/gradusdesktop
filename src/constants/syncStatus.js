@@ -9,6 +9,7 @@ export const QUEUE_OP = {
   SAVE_INCENTIVE:       'save_incentive',
   SAVE_GRADE_INCENTIVE: 'save_grade_incentive',
   DELETE_ATTENDANCE_MEETING: 'delete_attendance_meeting',
+  MOVE_ATTENDANCE_MEETING:   'move_attendance_meeting',
   MARK_ATTENDANCE: 'mark_attendance',
   NOTIFY_COMPONENT_SCORES: 'notify_component_scores',
   REMOVE_STUDENT:       'remove_student',

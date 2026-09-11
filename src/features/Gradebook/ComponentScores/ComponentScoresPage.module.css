@@ -40,6 +40,29 @@
 .backBtn:hover { background: #eff6ff; border-color: #bfdbfe; }
 .backArrow { font-size: 1rem; line-height: 1; }
 
+.viewToggleBtn {
+  display: flex;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #1e3a8a;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: background 0.13s, border-color 0.13s, color 0.13s;
+  flex-shrink: 0;
+}
+.viewToggleBtn:hover { background: #eff6ff; border-color: #bfdbfe; }
+.viewToggleBtnActive {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+}
+.viewToggleBtnActive:hover { background: #1e40af; border-color: #1e40af; }
+
 .classLabel {
   font-size: 0.9rem;
   font-weight: 700;
@@ -319,6 +342,7 @@
 
 /* ── Row 1 — period super-header ── */
 .periodCell {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -329,6 +353,39 @@
   border-top: none;
 }
 .periodCellActive { background: #e2e8f0; color: #1e293b; overflow: hidden; }
+
+/* Pinned to the right edge of the term's banner rather than sitting in the flow — .periodRepeatText
+   is width:100%, so anything after it in the flex row would be pushed straight out of the cell. */
+.colCtrls {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 4px;
+  z-index: 2;
+}
+
+.colCtrlBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  cursor: url('../../../assets/icons/cursor-pointer.png') 12 2, pointer;
+}
+.colCtrlBtn:hover:not(:disabled) { background: #eff6ff; border-color: #60a5fa; }
+.colCtrlBtn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .periodRepeatText {
   white-space: nowrap;
@@ -516,6 +573,222 @@ input.maxCellInput { cursor: url('../../../assets/icons/cursor-arrow.png') 1 1, 
   line-height: 1.25;
   z-index: 6;
 }
+
+/* Attendance view's merged column headers — Excel ATT merges rows 2-5 into one box per column,
+   so these span the full header height the way .gradeHeaderOverlay does. */
+.attMeetHeader,
+.attTotalHeader {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px solid #94a3b8;
+  background: #ffffff;
+  z-index: 6;
+}
+
+.attTotalHeader {
+  padding: 6px 8px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #000000;
+  background: #e2e8f0;
+}
+
+/* Excel stores these headers at textRotation 90, i.e. reading bottom-to-top — vertical-rl alone
+   reads top-to-bottom, so the extra 180° turn is what actually matches the template. */
+.attMeetDate {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+/* Right-click menu on a dated meeting header. Fixed, and mounted at the sheet root rather than
+   inside .gridWrap, so neither that element's `zoom` nor the header pane's overflow touches it. */
+.ctxMenu {
+  position: fixed;
+  z-index: 60;
+  min-width: 168px;
+  max-width: 260px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  font-family: inherit;
+}
+
+.ctxHeader {
+  padding: 6px 10px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #64748b;
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 4px;
+}
+
+.ctxItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+}
+.ctxItem:hover { background: #eff6ff; }
+.ctxItemDanger { color: #b91c1c; }
+.ctxItemDanger:hover { background: #fef2f2; }
+
+.ctxConfirmTitle {
+  padding: 6px 10px 4px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+.ctxConfirmMsg {
+  padding: 0 10px 10px;
+  font-size: 0.8rem;
+  color: #64748b;
+  line-height: 1.45;
+}
+.ctxConfirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 6px 2px;
+}
+.ctxCancelBtn,
+.ctxDeleteBtn {
+  padding: 6px 12px;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ctxCancelBtn {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+}
+.ctxCancelBtn:hover { background: #f1f5f9; }
+.ctxDeleteBtn {
+  border: 1px solid #b91c1c;
+  background: #b91c1c;
+  color: #ffffff;
+}
+.ctxDeleteBtn:hover { background: #991b1b; border-color: #991b1b; }
+
+/* A dateless column isn't a meeting yet, so its cells are inert — tinted to say so rather than
+   left looking like an empty-but-editable cell the teacher is failing to type into. */
+.attCellNoDate { background: #f8fafc; }
+
+/* Blank means two different things in this view: a student the teacher has confirmed Present, and
+   one they haven't reached yet. Excel draws both as an empty cell, so the tint is the only thing
+   that says which students are still left to go through. */
+.attCellUnreviewed { background: repeating-linear-gradient(135deg, #ffffff, #ffffff 4px, #f1f5f9 4px, #f1f5f9 8px); }
+
+/* A pending column lives on this machine only until its save button is pressed — the dashed amber
+   edge is there to make that impossible to mistake for saved data. */
+.attMeetHeaderPending {
+  border: 2px dashed #d97706;
+  background: #fffbeb;
+}
+
+.attSaveBtn {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #d97706;
+  border-radius: 4px;
+  background: #f59e0b;
+  color: #ffffff;
+  cursor: url('../../../assets/icons/cursor-pointer.png') 12 2, pointer;
+}
+.attSaveBtn:hover { background: #d97706; }
+
+.pendingChip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.attMeetHeaderEmpty { cursor: url('../../../assets/icons/cursor-pointer.png') 12 2, pointer; }
+.attMeetHeaderEmpty:hover { background: #eff6ff; }
+
+/* Transparent and filling the header box — showPicker() opens the native calendar over it, so
+   this input is never meant to be read, only to own the picker and receive its result. */
+.attDatePicker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+
+.attCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.attCellInput {
+  width: 100%;
+  padding: 2px;
+  border: none;
+  font-size: 0.85rem;
+  font-family: inherit;
+  font-weight: 800;
+  text-align: center;
+  color: #0f172a;
+  background: #eff6ff;
+  outline: none;
+}
+.attCellInput::-webkit-outer-spin-button,
+.attCellInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* A present student's cell is blank, so only these two ever carry ink — colored apart because
+   "how many 10s does this row have" is the question a teacher actually scans the sheet for. */
+.attDeductAbsent,
+.attDeductLate {
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.attDeductAbsent { color: #b91c1c; }
+.attDeductLate   { color: #b45309; }
 
 /* ── Student rows ───────────────────────────────────────────── */
 .colIdx,

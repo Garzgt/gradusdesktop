@@ -94,7 +94,8 @@ const WORKSPACE_TABS = [
   // chrome — it opens the full-screen sheet over everything (see scoresFullScreen below), which
   // leaves whatever tab was last active still selected so the sheet's back control returns there.
   { key: 'scores',     label: 'Scores',        icon: 'scores', fullScreen: true },
-  { key: 'attendance', label: 'Attendance',    icon: 'attendance' },
+  // Summary only — the encoding it used to hold moved to the Scores sheet's Attendance view.
+  { key: 'attendance', label: 'Attendance Summary', icon: 'attendance' },
   { key: 'gradebook',  label: 'Gradebook',     icon: 'gradebook'  },
   { key: 'posting',    label: 'Finalize Grades', icon: 'posting'    },
   { key: 'submission', label: 'Submission',    icon: 'submission' },

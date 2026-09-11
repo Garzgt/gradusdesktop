@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { fetchActiveStudents } from './services/componentScoresService'
 import { computeComponentBreakdown } from '../services/scoreBreakdownHelpers'
 import { usePeriodScoreSheet } from './hooks/usePeriodScoreSheet'
+import { useAttendanceSheet, ATT_SLOTS, snapDeduction } from './hooks/useAttendanceSheet'
 import styles from './ComponentScoresPage.module.css'
 
 const QUIZ_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5']
@@ -24,6 +25,7 @@ const ZERO_SCORE = {
 const GROUP_LABEL = {
   quizzes: 'Quizzes', activity: 'Activity', attendance: 'Attendance',
   recitation: 'Recitation', laboratory: 'Laboratory', majorExam: 'Major Exam',
+  meetings: 'Attendance',
 }
 
 function noArrows(e) {
@@ -34,7 +36,8 @@ function noArrows(e) {
 // showing the word once centered — so wherever the teacher has scrolled to within that wide
 // block, the label is still visible nearby. Deliberately few repetitions (not enough to overflow
 // any realistic band width) so the whole thing centers with clean margins on both sides instead
-// of ever getting clipped mid-word.
+// of ever getting clipped mid-word. Scores sheet only — the Attendance view shows the word once,
+// centered, since its band is narrow enough that a single label is never far from view.
 function repeatedPeriodLabel(word) {
   const spaced = word.split('').join(' ')
   return Array(7).fill(spaced).join('  -----  ')
@@ -171,6 +174,24 @@ function periodLeafColumns(period, isLab) {
   return cols
 }
 
+// The Attendance view's columns — Excel ATT!D:R + S (Midterm) and U:AI + AJ (Final Term). The
+// same 15 slots are always ruled in; `meetings` only decides which of them carry a real date, so
+// switching classes or saving a new meeting never reflows the sheet's width.
+function attendanceLeafColumns(period, meetings, slotCount) {
+  const cols = []
+  for (let i = 0; i < Math.max(slotCount, meetings.length); i++) {
+    const m = meetings[i]
+    cols.push({
+      id: `${period}_meet${i + 1}`, period, group: 'meetings', kind: 'attMeeting',
+      meetingDate: m?.date ?? null, meetingNumber: m?.meetingNumber ?? i + 1,
+      pending: Boolean(m?.pending),
+      label: `M${m?.meetingNumber ?? i + 1}`, width: 44,
+    })
+  }
+  cols.push({ id: `${period}_meetTotal`, period, group: 'meetings', kind: 'attMeetTotal', label: 'TOTAL', width: 92 })
+  return cols
+}
+
 // A solid dark divider column between the Midterm and Final Term blocks, matching the blue
 // buffer column Excel uses to make the two halves of the sheet visually distinct at a glance.
 const SEPARATOR_COL = { id: 'sep', kind: 'separator', period: 'sep', group: 'sep', width: 44 }
@@ -283,6 +304,270 @@ function MaxScoreInput({ value, disabled, locked, isEditing, onStartEdit, onStop
   )
 }
 
+// The header pane clips whatever overflows it (overflow: hidden is what keeps it in horizontal
+// lockstep with the body), so a dropdown of our own would be cut off by the pane's own edge. The
+// native picker isn't DOM — the browser paints it above the whole window — so showPicker() puts a
+// real calendar over a 44px-wide column that could never host one otherwise. The input itself is
+// transparent and sits inside the header box; the calendar is the only part the teacher sees.
+function MeetingDatePicker({ current, onPick, onDone }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.focus()
+    try { el.showPicker() } catch { el.click() }
+  }, [])
+  return (
+    <input
+      ref={ref}
+      type="date"
+      className={styles.attDatePicker}
+      defaultValue={current ?? ''}
+      onChange={e => { if (e.target.value) onPick(e.target.value); onDone() }}
+      onBlur={onDone}
+      onClick={e => e.stopPropagation()}
+      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onDone() } }}
+    />
+  )
+}
+
+// Excel's ATT cells take the DEDUCTION rather than the status: 10 = absent, 5 = late, blank =
+// present. Committing on blur (not per keystroke) is what makes typing "10" possible at all — a
+// per-keystroke save would see the intermediate "1", snap it to the nearest valid deduction (0)
+// and record a Present the teacher never meant.
+function AttDeductionInput({ deduction, locked, isEditing, onStartEdit, onStopEdit, onAdvance, onCommit }) {
+  const inputRef  = useRef(null)
+  const cancelRef = useRef(false)
+  const [draft, setDraft] = useState('')
+
+  useEffect(() => {
+    if (!isEditing) return
+    cancelRef.current = false
+    setDraft(deduction ? String(deduction) : '')
+    inputRef.current?.focus()
+    inputRef.current?.select()
+    // Deliberately keyed on isEditing alone — re-seeding the draft because the saved value
+    // arrived mid-edit would overwrite what the teacher is in the middle of typing.
+  }, [isEditing])
+
+  function commit() {
+    if (cancelRef.current) { cancelRef.current = false; onStopEdit?.(); return }
+    const snapped = snapDeduction(draft)
+    // Pressing Enter on a never-reviewed cell with nothing typed IS the act of marking that
+    // student Present, so an untouched cell (deduction === null) always commits. A plain
+    // "did the number change?" guard would skip exactly the case that matters most.
+    if (deduction === null || snapped !== deduction) onCommit(snapped)
+    onStopEdit?.()
+  }
+
+  if (!isEditing) {
+    return (
+      <span
+        className={styles.attCell}
+        onDoubleClick={e => { e.stopPropagation(); if (!locked) onStartEdit?.() }}
+      >
+        {deduction ? (
+          <span className={deduction >= 10 ? styles.attDeductAbsent : styles.attDeductLate}>{deduction}</span>
+        ) : null}
+      </span>
+    )
+  }
+
+  return (
+    <input
+      ref={inputRef}
+      type="number" min="0" max="10" step="5"
+      className={styles.attCellInput}
+      value={draft}
+      readOnly={locked}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={commit}
+      onClick={e => e.stopPropagation()}
+      onKeyDown={e => {
+        noArrows(e)
+        if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); onAdvance?.() }
+        else if (e.key === 'Escape') { e.preventDefault(); cancelRef.current = true; e.target.blur() }
+      }}
+    />
+  )
+}
+
+// Rendered at the sheet root, deliberately outside .gridWrap: that element carries the sheet's
+// `zoom`, so a menu placed inside it would be scaled away from the pointer instead of landing at
+// the coordinates the event actually reported — and the header pane's overflow would clip it.
+// Deleting wipes a whole day for the entire class, so it takes a second, explicit press.
+const IconSave = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+    <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+  </svg>
+)
+
+function MeetingContextMenu({ menu, dateLabel, onEdit, onDelete, onClose }) {
+  const ref = useRef(null)
+  const [confirming, setConfirming] = useState(false)
+  const [pos, setPos] = useState({ left: menu.x, top: menu.y })
+
+  useEffect(() => {
+    function onDown(e) { if (!ref.current?.contains(e.target)) onClose() }
+    function onKey(e) { if (e.key === 'Escape') onClose() }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  // Right-clicking the last column would otherwise open the menu half off-screen — measure once
+  // it's laid out and pull it back inside. Re-runs on `confirming` because the confirm step is
+  // taller than the menu it replaces.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    setPos({
+      left: Math.max(8, Math.min(menu.x, window.innerWidth - r.width - 8)),
+      top:  Math.max(8, Math.min(menu.y, window.innerHeight - r.height - 8)),
+    })
+  }, [menu.x, menu.y, confirming])
+
+  return (
+    <div ref={ref} className={styles.ctxMenu} style={{ left: pos.left, top: pos.top }}>
+      {confirming ? (
+        <>
+          <div className={styles.ctxConfirmTitle}>Delete the {dateLabel} meeting?</div>
+          <div className={styles.ctxConfirmMsg}>
+            This erases every student's attendance for that day and can't be undone. Anyone marked
+            late or absent gets those deductions back, so their attendance grade will go up.
+          </div>
+          <div className={styles.ctxConfirmActions}>
+            <button className={styles.ctxCancelBtn} onClick={onClose}>Cancel</button>
+            <button className={styles.ctxDeleteBtn} onClick={() => { onDelete(); onClose() }}>Delete</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={styles.ctxHeader}>{dateLabel}</div>
+          <button className={styles.ctxItem} onClick={() => { onEdit(); onClose() }}>Edit date</button>
+          {/* "Delete meeting", not "Delete date" — the date is only its label, and what
+              actually goes is the whole day's attendance for the entire class. */}
+          <button className={`${styles.ctxItem} ${styles.ctxItemDanger}`} onClick={() => setConfirming(true)}>
+            Delete meeting
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// Excel's ATT date headers use [$-409]d-mmm — "3-Feb", not "Feb 3" or "02/03".
+function formatMeetingDate(iso) {
+  if (!iso) return ''
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return iso
+  return `${d}-${MONTH_ABBR[m - 1]}`
+}
+
+// Excel's ATT sheet merges rows 2-5 into a single tall box per column (the date reading
+// bottom-to-top, TOTAL reading normally), where the scores sheet stacks four distinct header
+// rows. The four rows are still rendered here, empty, purely so both views' headers come out the
+// exact same height — otherwise the whole sheet would jump every time the teacher toggles. The
+// real labels are painted over them as full-height overlays, which IS the merge.
+function AttendanceHeaderCols({ columns, gridTemplateColumns, colLeft, locked, pickingCol, onStartPick, onStopPick, onPickDate, onContextMenu, onSaveMeeting }) {
+  // Each header row takes its height from its tallest cell, and here every cell is blank — so
+  // without this the whole header would collapse to padding and the sheet would visibly jump
+  // every time the teacher toggles views. The first cell of each row carries an invisible copy of
+  // whatever element sets that row's height on the scores sheet (date input, label span,
+  // max-score span), which reproduces the line box exactly without hardcoding a pixel height that
+  // would drift the moment any of those fonts change.
+  const spacerRow = (rowClass, cellClass, suffix, ghost) => (
+    <div className={rowClass} style={{ gridTemplateColumns }}>
+      {columns.map((c, i) => (
+        <div
+          key={c.id + suffix}
+          className={c.kind === 'separator' ? styles.sepCell : `${cellClass} ${styles.idHeaderSpacer}`}
+        >
+          {i === 0 ? ghost : null}
+        </div>
+      ))}
+    </div>
+  )
+
+  return (
+    <div className={styles.scoreHeaderCol}>
+      {spacerRow(styles.groupRow, styles.groupCell, '_g', ' ')}
+      <div className={styles.dateLabelWrap}>
+        {spacerRow(styles.dateRow, styles.itemCell, '_d', <input className={styles.dateInput} value="" readOnly tabIndex={-1} aria-hidden="true" style={{ visibility: 'hidden' }} />)}
+        {spacerRow(styles.labelRow, styles.itemCell, '_l', <span className={styles.itemLabel}>{' '}</span>)}
+      </div>
+      {spacerRow(styles.maxRow, styles.maxCell, '_m', <span className={styles.maxCellInput}>{' '}</span>)}
+
+      {columns.map(c => {
+        if (c.kind === 'attMeeting') {
+          // Double-click only ever CREATES a meeting, so it's offered on empty columns alone —
+          // a dated column reached the same way would be one slip away from silently re-dating a
+          // day that already has marks. Changing or removing one goes through the right-click
+          // menu instead, which names the date it's about to touch.
+          const canPick = !locked && !c.meetingDate
+          return (
+            <div
+              key={c.id + '_ov'}
+              className={`${styles.attMeetHeader} ${canPick ? styles.attMeetHeaderEmpty : ''} ${c.pending ? styles.attMeetHeaderPending : ''}`}
+              style={{ left: colLeft[c.id], width: c.width }}
+              onDoubleClick={e => { e.stopPropagation(); if (canPick) onStartPick(c.id) }}
+              onContextMenu={e => {
+                if (locked || !c.meetingDate) return
+                e.preventDefault()
+                e.stopPropagation()
+                onContextMenu({ colId: c.id, period: c.period, meetingDate: c.meetingDate, x: e.clientX, y: e.clientY })
+              }}
+              title={c.meetingDate
+                ? `${formatMeetingDate(c.meetingDate)}${c.pending ? ' — not saved yet' : ''} — right-click to edit or delete`
+                : (canPick ? 'Double-click to set this meeting’s date' : undefined)}
+            >
+              {c.meetingDate && <span className={styles.attMeetDate}>{formatMeetingDate(c.meetingDate)}</span>}
+              {c.pending && !locked && (
+                // A pending column exists nowhere but this machine until this is pressed — it's
+                // what writes the day's rows and sends the students their notifications.
+                <button
+                  className={styles.attSaveBtn}
+                  onClick={e => { e.stopPropagation(); onSaveMeeting(c.period, c.meetingDate) }}
+                  onDoubleClick={e => e.stopPropagation()}
+                  title={`Save ${formatMeetingDate(c.meetingDate)} and notify the class`}
+                >
+                  <IconSave />
+                </button>
+              )}
+              {pickingCol === c.id && (
+                <MeetingDatePicker
+                  current={c.meetingDate}
+                  onPick={d => onPickDate(c.period, d, c.meetingDate)}
+                  onDone={onStopPick}
+                />
+              )}
+            </div>
+          )
+        }
+        if (c.kind === 'attMeetTotal') {
+          return (
+            <div
+              key={c.id + '_ov'}
+              className={styles.attTotalHeader}
+              style={{ left: colLeft[c.id], width: c.width, ...(c.period === 'final' ? { paddingRight: 16 } : null) }}
+            >
+              {c.label}
+            </div>
+          )
+        }
+        return null
+      })}
+    </div>
+  )
+}
+
 function ComputedCell({ children, danger, warn, bold }) {
   return (
     <span className={`${styles.computedValue} ${bold ? styles.computedBold : ''} ${danger ? styles.computedDanger : warn ? styles.computedWarn : ''}`}>
@@ -304,6 +589,15 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [editingMaxCell, setEditingMaxCell] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [zoom, setZoom] = useState(1)
+  // 'scores' | 'attendance' — which column set the scrolling pane shows. The frozen No./Student
+  // Name pane, the search box, zoom, drag-panning and keyboard navigation are all deliberately
+  // shared between the two, so toggling reads as the same sheet swapping its right-hand half
+  // (exactly how the teacher's workbook has ATT and MID-FINAL as two views of one roster).
+  const [view, setView] = useState('scores')
+  // Column id whose meeting-date picker is open, or null.
+  const [pickingCol, setPickingCol] = useState(null)
+  // { colId, period, meetingDate, x, y } of the right-clicked meeting header, or null.
+  const [meetingMenu, setMeetingMenu] = useState(null)
 
   const gridRef        = useRef(null)
   const rowRefs         = useRef([])
@@ -466,6 +760,9 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const fin = usePeriodScoreSheet({ classOfferingId, period: 'final',   students, settings, readOnly: isLocked, onMaxesSaved })
   const periodHook = { midterm: mid, final: fin }
 
+  const isAttendance = view === 'attendance'
+  const attSheet = useAttendanceSheet({ classOfferingId, students, enabled: isAttendance, readOnly: isLocked })
+
   // Paper gradesheets always come pre-ruled with a fixed number of rows regardless of how many
   // seats are actually filled — these display-only rows recreate that: no real student_id, never
   // sent to usePeriodScoreSheet (which only ever sees the real `students` array), never
@@ -495,12 +792,30 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
 
   // Everything except No./Student Name — Classification, the separator, and both periods' full
   // column sets — lives in the horizontally-scrolling pane.
-  const scrollColumns = useMemo(() => [
-    CLASSIFICATION_COL,
-    ...periodLeafColumns('midterm', isLab),
-    SEPARATOR_COL,
-    ...periodLeafColumns('final', isLab),
-  ], [isLab])
+  // Only counted for the chip in the top bar — a draft column is easy to lose track of once it's
+  // scrolled off, and it exists on this machine alone until it's saved.
+  const pendingCount = useMemo(
+    () => [...attSheet.meetings.midterm, ...attSheet.meetings.final].filter(m => m.pending).length,
+    [attSheet.meetings]
+  )
+
+  const scrollColumns = useMemo(() => (
+    isAttendance
+      // Excel's ATT sheet runs straight from Student Name into the first meeting date, with no
+      // Classification column of its own — so it drops out of this view rather than sitting
+      // there empty.
+      ? [
+          ...attendanceLeafColumns('midterm', attSheet.meetings.midterm, attSheet.slots.midterm),
+          SEPARATOR_COL,
+          ...attendanceLeafColumns('final', attSheet.meetings.final, attSheet.slots.final),
+        ]
+      : [
+          CLASSIFICATION_COL,
+          ...periodLeafColumns('midterm', isLab),
+          SEPARATOR_COL,
+          ...periodLeafColumns('final', isLab),
+        ]
+  ), [isLab, isAttendance, attSheet.meetings, attSheet.slots])
   const scrollGridTemplateColumns = useMemo(() => scrollColumns.map(c => `${c.width}px`).join(' '), [scrollColumns])
   const frozenGridTemplateColumns = FROZEN_COLS.map(c => `${c.width}px`).join(' ')
 
@@ -545,6 +860,19 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     }
   }, [columnBoundaries])
 
+  // Both views share one scroll surface but have completely different column sets, so a
+  // scrollLeft carried over from the other lands somewhere arbitrary — reset it, and drop any
+  // half-finished edit, since editingCell's row/field key means nothing in the other view.
+  const toggleView = useCallback(() => {
+    setView(v => (v === 'scores' ? 'attendance' : 'scores'))
+    setEditingCell(null)
+    setEditingMaxCell(null)
+    setPickingCol(null)
+    setMeetingMenu(null)
+    if (scrollBodyRef.current) scrollBodyRef.current.scrollLeft = 0
+    gridRef.current?.focus()
+  }, [])
+
   if (!classOfferingId) return null
 
   return (
@@ -557,6 +885,14 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
             <span className={styles.backArrow}>←</span> Back
           </button>
         )}
+        <button
+          className={`${styles.viewToggleBtn} ${isAttendance ? styles.viewToggleBtnActive : ''}`}
+          onClick={toggleView}
+          title={isAttendance ? 'Back to the score columns' : 'Show the attendance columns instead'}
+        >
+          {isAttendance ? 'Scores' : 'Attendance'}
+        </button>
+
         {classLabel && <span className={styles.classLabel}>{classLabel}</span>}
 
         {settings ? (
@@ -569,7 +905,13 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
 
         {readOnly && <span className={styles.lockedBanner}>Archived class — read-only</span>}
         {!readOnly && isLocked && <span className={styles.lockedBanner}>Grades are locked — go to Settings to unlock</span>}
-        {(mid.autoSaving || fin.autoSaving) && <span className={styles.autoSavingChip}>Saving…</span>}
+        {(mid.autoSaving || fin.autoSaving || attSheet.saving) && <span className={styles.autoSavingChip}>Saving…</span>}
+        {isAttendance && pendingCount > 0 && (
+          <span className={styles.pendingChip}>
+            {pendingCount} unsaved {pendingCount === 1 ? 'meeting' : 'meetings'}
+          </span>
+        )}
+        {isAttendance && attSheet.error && <span className={styles.errorChip}>{attSheet.error}</span>}
         {(mid.saved || fin.saved || mid.maxSaved || fin.maxSaved) && <span className={styles.savedChip}>✓ Saved</span>}
         {(mid.notifyNote || fin.notifyNote) && <span className={styles.notifyResultNote}>{mid.notifyNote || fin.notifyNote}</span>}
         {(mid.error || fin.error) && <span className={styles.errorChip}>{mid.error || fin.error}</span>}
@@ -593,11 +935,6 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           <div className={styles.emptyState}>
             <span className={styles.emptyTitle}>No students enrolled</span>
             <span className={styles.emptyMsg}>Import or add students in the Class Roster first.</span>
-          </div>
-        ) : filteredStudents.length === 0 ? (
-          <div className={styles.emptyState}>
-            <span className={styles.emptyTitle}>No results</span>
-            <span className={styles.emptyMsg}>No students match "{searchQuery}".</span>
           </div>
         ) : (
           <>
@@ -652,7 +989,31 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                         >
                           {r.key && (
                             <span className={styles.periodRepeatText}>
-                              {repeatedPeriodLabel(r.key === 'midterm' ? 'MIDTERM' : 'FINAL TERM')}
+                              {isAttendance
+                                ? (r.key === 'midterm' ? 'MIDTERM' : 'FINAL TERM')
+                                : repeatedPeriodLabel(r.key === 'midterm' ? 'MIDTERM' : 'FINAL TERM')}
+                            </span>
+                          )}
+                          {isAttendance && r.key && !isLocked && (
+                            <span className={styles.colCtrls}>
+                              <button
+                                className={styles.colCtrlBtn}
+                                onClick={e => { e.stopPropagation(); attSheet.addSlot(r.key) }}
+                                title={`Add a meeting column to ${r.key === 'midterm' ? 'Midterm' : 'Final Term'}`}
+                              >+</button>
+                              {/* Hidden at exactly the 15 Excel rules in. Disabled rather than
+                                  hidden when the last column holds a meeting — removing that would
+                                  destroy real attendance, which is the right-click menu's job. */}
+                              {attSheet.slots[r.key] !== ATT_SLOTS && (
+                                <button
+                                  className={styles.colCtrlBtn}
+                                  disabled={!attSheet.canRemoveSlot(r.key)}
+                                  onClick={e => { e.stopPropagation(); attSheet.removeSlot(r.key) }}
+                                  title={attSheet.canRemoveSlot(r.key)
+                                    ? 'Remove the last meeting column'
+                                    : 'The last column has a meeting — delete it from its own right-click menu first'}
+                                >−</button>
+                              )}
                             </span>
                           )}
                         </div>
@@ -660,6 +1021,24 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                     ))}
                   </div>
 
+                  {isAttendance ? (
+                    <AttendanceHeaderCols
+                      columns={scrollColumns}
+                      gridTemplateColumns={scrollGridTemplateColumns}
+                      colLeft={scoreColLeft}
+                      locked={isLocked}
+                      pickingCol={pickingCol}
+                      onStartPick={setPickingCol}
+                      onStopPick={() => setPickingCol(null)}
+                      onPickDate={(period, date, oldDate) => {
+                        setPickingCol(null)
+                        if (oldDate) attSheet.moveMeeting(period, oldDate, date)
+                        else attSheet.createMeeting(period, date)
+                      }}
+                      onContextMenu={setMeetingMenu}
+                      onSaveMeeting={(period, date) => attSheet.saveMeeting(period, date)}
+                    />
+                  ) : (
                   <div className={styles.scoreHeaderCol}>
                     {/* Row 2 — color-banded group header. Grade columns render a blank spacer —
                         their label shows once via the full-height .gradeHeaderOverlay instead. */}
@@ -794,13 +1173,24 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                       </div>
                     ))}
                   </div>
+                  )}
                 </div>
               </div>
             </div>
 
             {/* ── Body section — frozen No./Student Name pane + horizontally-scrolling score
                 pane, both driven by the same vertical scroll (this component's own overflow-y),
-                row-for-row height-matched via the shared .row min-height. ── */}
+                row-for-row height-matched via the shared .row min-height.
+
+                A search matching nobody replaces only THIS half, never the header above it: the
+                search box lives up there, so blanking the whole grid used to leave the teacher no
+                way to clear the query except leaving the sheet and coming back in. ── */}
+            {filteredStudents.length === 0 ? (
+            <div className={styles.emptyState}>
+              <span className={styles.emptyTitle}>No results</span>
+              <span className={styles.emptyMsg}>No students match "{searchQuery}".</span>
+            </div>
+            ) : (
             <div className={styles.bodySection}>
               <div ref={frozenBodyRef} className={styles.frozenBodyPane} style={{ width: FROZEN_WIDTH }}>
                 {filteredStudents.map((s, i) => {
@@ -862,6 +1252,51 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                             )
                           }
                           if (c.kind === 'separator') return <span key={c.id} className={styles.sepCell} />
+
+                          if (c.kind === 'attMeeting') {
+                            // A column with no date isn't a meeting yet, so there is nothing to
+                            // record against it — those cells stay inert until the teacher
+                            // double-clicks the header and picks one.
+                            if (s.isPlaceholder || !c.meetingDate) {
+                              return <div key={c.id} className={`${styles.scoreCell} ${!c.meetingDate ? styles.attCellNoDate : ''}`} />
+                            }
+                            // null here is "nobody has reviewed this student for this day yet",
+                            // which renders blank exactly like a confirmed Present does — the tint
+                            // is the only thing separating what's done from what's left.
+                            const ded = attSheet.deductionAt(s.studentId, c.period, c.meetingDate)
+                            const cellKey = `${c.period}:${c.meetingDate}:${i}`
+                            return (
+                              <div key={c.id} className={`${styles.scoreCell} ${ded === null ? styles.attCellUnreviewed : ''}`}>
+                                <AttDeductionInput
+                                  deduction={ded}
+                                  locked={isLocked}
+                                  isEditing={editingCell === cellKey}
+                                  onStartEdit={() => { setSelectedIdx(i); setEditingCell(cellKey) }}
+                                  onStopEdit={() => setEditingCell(null)}
+                                  onAdvance={() => {
+                                    const nextIdx = i + 1
+                                    if (nextIdx >= filteredStudents.length || filteredStudents[nextIdx]?.isPlaceholder) { setEditingCell(null); return }
+                                    setSelectedIdx(nextIdx)
+                                    setEditingCell(`${c.period}:${c.meetingDate}:${nextIdx}`)
+                                  }}
+                                  onCommit={d => attSheet.setDeduction(s.studentId, c.period, c.meetingDate, d)}
+                                />
+                              </div>
+                            )
+                          }
+                          if (c.kind === 'attMeetTotal') {
+                            // A student with nothing recorded has lost nothing yet, so Excel's
+                            // 100 − SUM(blanks) shows a full 100 for them — matched here rather
+                            // than blanking the cell out.
+                            const t = s.isPlaceholder ? null : (attSheet.totals[s.studentId]?.[c.period] ?? 100)
+                            return (
+                              <div key={c.id} className={`${styles.scoreCell} ${styles.colGray}`}>
+                                <ComputedCell bold danger={t !== null && t <= 40} warn={t !== null && t > 40 && t < 70}>
+                                  {t !== null ? t : '—'}
+                                </ComputedCell>
+                              </div>
+                            )
+                          }
 
                           const { sc, att, b } = byPeriod[c.period]
 
@@ -932,9 +1367,20 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                 </div>
               </div>
             </div>
+            )}
           </>
         )}
       </div>
+
+      {meetingMenu && (
+        <MeetingContextMenu
+          menu={meetingMenu}
+          dateLabel={formatMeetingDate(meetingMenu.meetingDate)}
+          onEdit={() => setPickingCol(meetingMenu.colId)}
+          onDelete={() => attSheet.deleteMeeting(meetingMenu.period, meetingMenu.meetingDate)}
+          onClose={() => setMeetingMenu(null)}
+        />
+      )}
     </div>
   )
 }
