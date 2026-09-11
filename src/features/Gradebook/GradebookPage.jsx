@@ -17,7 +17,6 @@ const IconGradebook = () => (
 
 const SUB_TABS = [
   { key: 'settings',    label: 'Settings'    },
-  { key: 'scores',      label: 'Scores ↗',   fullScreen: true },
   { key: 'midterm',     label: 'Midterm'     },
   { key: 'final-term',  label: 'Final Term'  },
   { key: 'final-grade', label: 'Final Grade' },
@@ -25,9 +24,9 @@ const SUB_TABS = [
 ]
 
 // Reused by TeacherDesktopNavigator, which fetches grading settings independently for the
-// full-screen Scores sheet (that page renders outside GradebookPage's own tree entirely, so it
-// can't share this component's state) — kept here as the one place the raw grade_sheet_settings
-// row shape gets normalized into camelCase.
+// full-screen Scores sheet (reached from its own workspace tab, not from this card, so it never
+// shares this component's state) — kept here as the one place the raw grade_sheet_settings row
+// shape gets normalized into camelCase.
 export function normalizeSettings(data) {
   if (!data) return null
   return {
@@ -62,7 +61,7 @@ export function isSettingsConfigured(settings) {
   ) === 100
 }
 
-export default function GradebookPage({ classOfferingId, readOnly = false, onOpenScores }) {
+export default function GradebookPage({ classOfferingId, readOnly = false }) {
   const [subTab, setSubTab]     = useState('settings')
   const [settings, setSettings] = useState(null)
   const [settingsKey, setSettingsKey] = useState(0)
@@ -116,7 +115,7 @@ export default function GradebookPage({ classOfferingId, readOnly = false, onOpe
             <button
               key={t.key}
               className={`${styles.subTab} ${subTab === t.key ? styles.subTabActive : ''}`}
-              onClick={() => t.fullScreen ? onOpenScores?.() : setSubTab(t.key)}
+              onClick={() => setSubTab(t.key)}
             >
               {t.label}
             </button>

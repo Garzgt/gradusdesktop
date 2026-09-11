@@ -38,6 +38,12 @@ const ICONS = {
       <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
     </svg>
   ),
+  scores: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="2"/>
+      <path d="M3 9h18M3 15h18M9 3v18"/>
+    </svg>
+  ),
   attendance: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
@@ -84,6 +90,10 @@ const APP_TABS = [
 
 const WORKSPACE_TABS = [
   { key: 'roster',     label: 'Roster',        icon: 'roster'     },
+  // Unlike every other tab, this one doesn't swap what <main> renders underneath the workspace
+  // chrome — it opens the full-screen sheet over everything (see scoresFullScreen below), which
+  // leaves whatever tab was last active still selected so the sheet's back control returns there.
+  { key: 'scores',     label: 'Scores',        icon: 'scores', fullScreen: true },
   { key: 'attendance', label: 'Attendance',    icon: 'attendance' },
   { key: 'gradebook',  label: 'Gradebook',     icon: 'gradebook'  },
   { key: 'posting',    label: 'Finalize Grades', icon: 'posting'    },
@@ -270,11 +280,13 @@ export default function TeacherDesktopNavigator() {
   const [isGradeSettingsConfigured, setIsGradeSettingsConfigured] = useState(true)
   const [showLogout, setShowLogout]   = useState(false)
 
-  // The full-screen Scores sheet breaks out of the entire workspace chrome (class bar,
-  // workspace tab bar, GradebookPage's own card) — it renders as the sole content of <main>,
-  // keeping only the persistent top header (sync status, sign-out) reachable. GradebookPage
-  // unmounts while this is active and remounts fresh on return, so it always re-fetches its own
-  // settings rather than needing a manual refresh handshake back from this page.
+  // The full-screen Scores sheet breaks out of the entire workspace chrome (class bar, workspace
+  // tab bar) — it renders as the sole content of <main>, keeping only the persistent top header
+  // (sync status, sign-out) reachable. It's opened from the Scores entry in WORKSPACE_TABS, which
+  // is why this is a separate flag rather than a workspaceTab value: workspaceTab keeps pointing
+  // at the ordinary tab underneath, and onBack just clears this to reveal it again. Settings are
+  // fetched here rather than shared with GradebookPage because that component isn't mounted while
+  // this is up (and no longer sits between the tab bar and this sheet at all).
   const [scoresFullScreen, setScoresFullScreen] = useState(false)
   const [scoresSettings, setScoresSettings]     = useState(null)
   const [scoresSettingsKey, setScoresSettingsKey] = useState(0)
@@ -485,7 +497,7 @@ export default function TeacherDesktopNavigator() {
               <button
                 key={tab.key}
                 className={`${styles.workspaceTab} ${workspaceTab === tab.key ? styles.workspaceTabActive : ''}`}
-                onClick={() => setWorkspaceTab(tab.key)}
+                onClick={() => tab.fullScreen ? setScoresFullScreen(true) : setWorkspaceTab(tab.key)}
               >
                 <span className={styles.tabIcon}>{ICONS[tab.icon]}</span>
                 <span className={styles.tabLabel}>{tab.label}</span>
@@ -526,7 +538,7 @@ export default function TeacherDesktopNavigator() {
           <AttendancePage classOfferingId={selectedOfferingId} readOnly={attendanceReadOnly} readOnlyReason={attendanceReadOnlyReason} />
         )}
         {zone === 'workspace' && workspaceTab === 'gradebook' && (
-          <GradebookPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} onOpenScores={() => setScoresFullScreen(true)} />
+          <GradebookPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} />
         )}
         {zone === 'workspace' && workspaceTab === 'posting' && (
           <GradePostingPage classOfferingId={selectedOfferingId} readOnly={workspaceReadOnly} />

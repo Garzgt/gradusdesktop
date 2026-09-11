@@ -254,7 +254,10 @@ function MaxScoreInput({ value, disabled, locked, isEditing, onStartEdit, onStop
         className={styles.maxCellInput}
         onDoubleClick={e => { e.stopPropagation(); if (!disabled && !locked) onStartEdit?.() }}
       >
-        {value || ''}
+        {/* A truly empty span has no line box at all, so an unset max score collapsed this
+            row's height until a value gave it something to render (this comment was fixed) —   keeps the line
+            box (and the row's height) the same whether or not a max is set. */}
+        {value || ' '}
       </span>
     )
   }
@@ -551,7 +554,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
       <div className={styles.topBar}>
         {onBack && (
           <button className={styles.backBtn} onClick={onBack}>
-            <span className={styles.backArrow}>←</span> Back to Gradebook
+            <span className={styles.backArrow}>←</span> Back
           </button>
         )}
         {classLabel && <span className={styles.classLabel}>{classLabel}</span>}

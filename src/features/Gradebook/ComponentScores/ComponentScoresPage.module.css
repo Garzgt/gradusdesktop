@@ -275,6 +275,14 @@
   width: 100%;
 }
 
+/* Without this, a max-score row where every cell happens to be blank (no maxes set yet, and the
+   computed Equiv./Percentage cells render nothing rather than a placeholder) has no line box
+   anywhere to hold its height up — the whole row visibly shrinks until a value gives it text,
+   then jumps back. min-height keeps it constant either way. */
+.maxRow {
+  min-height: 28px;
+}
+
 /* Every row (frozen pane or score pane) is pinned to the same height so the two panes' rows
    always land on the same horizontal line — idxBadge (26px) + .colIdx's own padding is the
    tallest natural content today, so this floor rarely even needs to stretch anything. */
