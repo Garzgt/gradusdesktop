@@ -142,6 +142,26 @@
   flex-direction: column;
   outline: none;
   background: #ffffff;
+  /* Click-drag panning shares the same mouse gesture as native text selection — without this,
+     dragging across cells highlights their text instead of (or as well as) scrolling the sheet.
+     Inputs manage their own internal selection regardless of an ancestor's user-select. */
+  user-select: none;
+  -webkit-user-select: none;
+  /* Custom cursors scoped to just this sheet, not the whole app — the default arrow here, .row
+     below swaps it for the pointing hand, .dragging swaps it for the grab hand. */
+  cursor: url('../../../assets/icons/cursor-arrow.png') 1 1, auto;
+}
+
+.gridWrap.dragging,
+.gridWrap.dragging * {
+  cursor: url('../../../assets/icons/cursor-grab.png') 20 20, grabbing !important;
+}
+
+/* Browsers default text/number <input> elements to the native I-beam cursor regardless of what
+   an ancestor sets — without this, hovering any editable cell (score input, search box, date/max
+   inputs) reverts to the system cursor instead of staying on our custom arrow. */
+.gridWrap input {
+  cursor: url('../../../assets/icons/cursor-arrow.png') 1 1, auto;
 }
 
 .headerSection {
@@ -157,6 +177,11 @@
   flex-direction: column;
   flex-shrink: 0;
   background: #ffffff;
+  /* Matches .frozenBodyPane's own border-right (continuous top-to-bottom at the Student Name /
+     Classification boundary) and .scrollHeaderPaneOuter's border-bottom (same divider, now under
+     No./Student Name too instead of stopping at Classification). */
+  border-right: 3px solid rgba(30, 58, 138, 0.6);
+  border-bottom: 3px solid rgba(30, 58, 138, 0.6);
 }
 
 .frozenPeriodRow {
@@ -180,6 +205,10 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
+  /* Same blue as the Midterm/Final Term divider column — a thicker, colored divider under
+     Classification through the last score column, not under No./Student Name (that stays plain
+     gray like the rest of the frozen pane). */
+  border-bottom: 3px solid rgba(30, 58, 138, 0.6);
 }
 
 .scrollHeaderPaneInner {
@@ -205,6 +234,9 @@
   flex-direction: column;
   flex-shrink: 0;
   overflow: hidden;
+  /* Same blue divider as the header's own — here on the student rows' right edge (No./Student
+     Name vs. everything else), starting at row 1 and running the full height of the body. */
+  border-right: 3px solid rgba(30, 58, 138, 0.6);
 }
 
 /* The one real scroll surface for the whole sheet body — sized to the viewport (flex:1;
@@ -248,7 +280,7 @@
    tallest natural content today, so this floor rarely even needs to stretch anything. */
 .row {
   min-height: 44px;
-  cursor: pointer;
+  cursor: url('../../../assets/icons/cursor-pointer.png') 16 1, pointer;
   transition: background 0.1s;
 }
 .row:hover { background: #f8faff; }
@@ -390,9 +422,9 @@
   background: transparent;
   outline: none;
   text-align: center;
-  cursor: default;
+  cursor: url('../../../assets/icons/cursor-pointer.png') 16 1, pointer;
 }
-input.maxCellInput { cursor: text; }
+input.maxCellInput { cursor: url('../../../assets/icons/cursor-arrow.png') 1 1, auto; }
 .maxCellInput:focus { background: #eff6ff; }
 .maxCellInput:disabled { opacity: 0.4; cursor: not-allowed; }
 .maxCellInput[readonly] { opacity: 0.5; cursor: not-allowed; }
@@ -501,6 +533,7 @@ input.maxCellInput { cursor: text; }
 .studentName {
   font-weight: 600; color: #111827;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-right: 3px solid rgba(30, 58, 138, 0.6);
 }
 
 .classificationCell {
@@ -527,8 +560,8 @@ input.maxCellInput { cursor: text; }
 
 /* Also used as a plain <span> for the not-yet-editing (single-click-selected) state of a score
    cell — display:block so width:100%/text-align:center apply the same way they do on the real
-   <input>, and cursor:default so it doesn't look clickable-like-a-button before the double-click
-   that actually starts editing. */
+   <input>. Same pointing-hand cursor as .row (this span has no explicit cursor of its own
+   otherwise, it'd silently fall back to the browser's native default instead of inheriting it). */
 .scoreInput {
   display: block;
   width: 100%;
@@ -541,10 +574,10 @@ input.maxCellInput { cursor: text; }
   background: transparent;
   outline: none;
   text-align: center;
-  cursor: default;
+  cursor: url('../../../assets/icons/cursor-pointer.png') 16 1, pointer;
   transition: background 0.13s;
 }
-input.scoreInput { cursor: text; }
+input.scoreInput { cursor: url('../../../assets/icons/cursor-arrow.png') 1 1, auto; }
 .scoreInput:focus { background: #eff6ff; }
 .scoreInput::placeholder { color: #c4c9d4; }
 .scoreInput[readonly] { background: #f3f4f6; color: #9ca3af; cursor: not-allowed; }

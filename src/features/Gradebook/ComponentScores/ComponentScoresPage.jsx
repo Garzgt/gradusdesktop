@@ -371,6 +371,69 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     return () => el.removeEventListener('wheel', handleWheel)
   }, [])
 
+  // Click-hold-and-drag panning, both axes — like grabbing the sheet with a hand tool. Distance
+  // (not time) is what promotes a mousedown into an actual drag, so a normal quick click still
+  // just selects a row/cell as before. Listens on window for move/up so dragging past the grid's
+  // edge (or releasing outside it) doesn't get stuck mid-drag.
+  const zoomRef = useRef(zoom)
+  useEffect(() => { zoomRef.current = zoom }, [zoom])
+
+  useEffect(() => {
+    const el = gridRef.current
+    const body = scrollBodyRef.current
+    if (!el || !body) return
+    const DRAG_THRESHOLD = 4
+    const drag = { down: false, dragging: false, startX: 0, startY: 0, startLeft: 0, startTop: 0 }
+
+    function onMouseDown(e) {
+      if (e.button !== 0 || e.target.tagName === 'INPUT') return
+      drag.down = true
+      drag.dragging = false
+      drag.startX = e.clientX
+      drag.startY = e.clientY
+      drag.startLeft = body.scrollLeft
+      drag.startTop = body.scrollTop
+    }
+    function onMouseMove(e) {
+      if (!drag.down) return
+      const dx = e.clientX - drag.startX
+      const dy = e.clientY - drag.startY
+      if (!drag.dragging && (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD)) {
+        drag.dragging = true
+        el.classList.add(styles.dragging)
+      }
+      if (drag.dragging) {
+        e.preventDefault()
+        // el is inside the zoomed subtree, but scrollLeft/scrollTop are in that subtree's own
+        // (unzoomed) local pixel space — dividing the raw screen-pixel mouse delta by the current
+        // zoom keeps the content glued to the cursor instead of drifting at non-100% zoom.
+        const z = zoomRef.current || 1
+        body.scrollLeft = drag.startLeft - dx / z
+        body.scrollTop = drag.startTop - dy / z
+      }
+    }
+    function onMouseUp() {
+      if (drag.dragging) {
+        // Swallow the click a real drag would otherwise end with, so releasing the mouse doesn't
+        // also select whatever row/cell happens to be under the cursor.
+        window.addEventListener('click', suppressClick, { capture: true, once: true })
+      }
+      drag.down = false
+      drag.dragging = false
+      el.classList.remove(styles.dragging)
+    }
+    function suppressClick(e) { e.stopPropagation(); e.preventDefault() }
+
+    el.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+    return () => {
+      el.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+    }
+  }, [loading, loadError, students.length, searchQuery])
+
   useEffect(() => {
     if (!classOfferingId) { setStudents([]); return }
     let cancelled = false
@@ -545,7 +608,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                   <div className={`${styles.periodCell} ${styles.idHeaderSpacer}`}>
                     <span className={styles.searchIconWrap}><SearchIcon /></span>
                   </div>
-                  <div className={`${styles.periodCell} ${styles.idHeaderSpacer}`}>
+                  <div className={`${styles.periodCell} ${styles.idHeaderSpacer}`} style={{ borderRight: '3px solid rgba(30, 58, 138, 0.6)' }}>
                     <div className={styles.searchWrap}>
                       <input
                         type="text"
@@ -566,7 +629,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                 </div>
                 <div className={styles.frozenIdBlock}>
                   <div className={styles.idHeaderBox} style={{ width: FROZEN_COLS[0].width }}>{FROZEN_COLS[0].label}</div>
-                  <div className={styles.idHeaderBox} style={{ width: FROZEN_COLS[1].width }}>{FROZEN_COLS[1].label}</div>
+                  <div className={styles.idHeaderBox} style={{ width: FROZEN_COLS[1].width, borderRight: '3px solid rgba(30, 58, 138, 0.6)' }}>{FROZEN_COLS[1].label}</div>
                 </div>
               </div>
 
