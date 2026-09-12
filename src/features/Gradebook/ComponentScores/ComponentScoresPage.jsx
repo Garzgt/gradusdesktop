@@ -1289,11 +1289,19 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                             // 100 − SUM(blanks) shows a full 100 for them — matched here rather
                             // than blanking the cell out.
                             const t = s.isPlaceholder ? null : (attSheet.totals[s.studentId]?.[c.period] ?? 100)
+                            // Thresholds are the template's conditional formatting on ATT!S6:S81
+                            // and AJ6:AJ81 — dark red under 41, yellow under 70. The green above
+                            // that is ours: Excel leaves a passing total unfilled, but a bare cell
+                            // reads as "not computed yet" next to two coloured ones. Excel fills
+                            // the CELL, so this can't go through ComputedCell, which only ever
+                            // recolors the text. Placeholder rows stay unfilled either way.
+                            const tone = t === null ? ''
+                              : t < 41 ? styles.attTotalRed
+                              : t < 70 ? styles.attTotalYellow
+                              : styles.attTotalGreen
                             return (
-                              <div key={c.id} className={`${styles.scoreCell} ${styles.colGray}`}>
-                                <ComputedCell bold danger={t !== null && t <= 40} warn={t !== null && t > 40 && t < 70}>
-                                  {t !== null ? t : '—'}
-                                </ComputedCell>
+                              <div key={c.id} className={`${styles.scoreCell} ${tone}`}>
+                                <span className={styles.attTotalValue}>{t !== null ? t : '—'}</span>
                               </div>
                             )
                           }

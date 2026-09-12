@@ -729,6 +729,22 @@ input.maxCellInput { cursor: url('../../../assets/icons/cursor-arrow.png') 1 1, 
 }
 .attSaveBtn:hover { background: #d97706; }
 
+/* Red and yellow are ATT!S6:S81 / AJ6:AJ81's own conditional formatting, colours included. Excel
+   stops there and leaves 70-and-up unfilled; the green is our addition, matching the one the
+   grade cells already use for a passing mark so the sheet keeps one palette. */
+.attTotalRed    { background: #c00000; }
+.attTotalYellow { background: #ffff00; }
+.attTotalGreen  { background: #86efac; }
+
+.attTotalValue {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
+/* The dark red is far too dark to read #111827 against. */
+.attTotalRed .attTotalValue { color: #ffffff; }
+
 .pendingChip {
   padding: 4px 10px;
   border-radius: 999px;
