@@ -18,6 +18,10 @@ export function createMainWindow() {
     useContentSize: true,
     title:     'GRADUS Teacher',
     show:      false,
+    // Chromium paints its own background before the document has one of its own. Left at the
+    // default white, that's a bright flash on a dark splash every single launch — matching it to
+    // the splash's top colour means the very first frame is already the right blue.
+    backgroundColor: '#1e3a8a',
     // Packaged builds get their icon baked into the .exe/.app directly by electron-builder
     // (see build.win/mac/linux.icon in package.json) — build/ isn't shipped in the package, so
     // this path only resolves in dev. Without it, `npm run dev` shows Electron's default icon.

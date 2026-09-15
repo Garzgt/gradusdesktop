@@ -309,7 +309,7 @@ function MaxScoreInput({ value, disabled, locked, isEditing, onStartEdit, onStop
 // native picker isn't DOM — the browser paints it above the whole window — so showPicker() puts a
 // real calendar over a 44px-wide column that could never host one otherwise. The input itself is
 // transparent and sits inside the header box; the calendar is the only part the teacher sees.
-function MeetingDatePicker({ current, onPick, onDone }) {
+function InlineDatePicker({ current, onPick, onDone }) {
   const ref = useRef(null)
   useEffect(() => {
     const el = ref.current
@@ -321,12 +321,22 @@ function MeetingDatePicker({ current, onPick, onDone }) {
     <input
       ref={ref}
       type="date"
-      className={styles.attDatePicker}
+      className={styles.inlineDatePicker}
       defaultValue={current ?? ''}
-      onChange={e => { if (e.target.value) onPick(e.target.value); onDone() }}
+      // Fires with '' when the teacher clears the field (Delete/Backspace, or the picker's own
+      // clear), and that empty string is passed straight through — swallowing it here is what made
+      // clearing a date look broken. Consumers decide what empty means: the Scores item dates
+      // clear, while the Attendance meeting headers ignore it, since emptying a meeting's date
+      // isn't a thing you'd want (deleting the meeting is).
+      onChange={e => { onPick(e.target.value); onDone() }}
       onBlur={onDone}
       onClick={e => e.stopPropagation()}
-      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onDone() } }}
+      onKeyDown={e => {
+        if (e.key === 'Escape') { e.preventDefault(); onDone() }
+        // Delete is the one way to clear a date. The native field empties itself on the keypress
+        // anyway; committing here means the teacher doesn't have to find something to blur to.
+        else if (e.key === 'Delete') { onPick(''); onDone() }
+      }}
     />
   )
 }
@@ -461,6 +471,44 @@ function MeetingContextMenu({ menu, dateLabel, onEdit, onDelete, onClose }) {
   )
 }
 
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+// Item dates are stored as ISO text so the picker can round-trip them and they stay sortable and
+// unambiguous, but the sheet's columns are 62px wide — so they're SHOWN as "9-15". Anything that
+// isn't ISO is passed straight through: these columns were a free-text field before this, and
+// whatever a teacher typed back then is still the truth for that item.
+function formatItemDate(stored) {
+  if (!stored) return ''
+  const m = ISO_DATE.exec(stored)
+  if (!m) return stored
+  return `${Number(m[2])}-${Number(m[3])}`
+}
+
+function isoOrEmpty(stored) {
+  return stored && ISO_DATE.test(stored) ? stored : ''
+}
+
+// Double-click to open the native calendar, matching the Attendance view's meeting headers. These
+// columns are far too narrow to host a visible date field, and a legacy free-text value still
+// shows as-is until the teacher picks a real date over it.
+function ItemDateCell({ value, disabled, locked, isEditing, onStartEdit, onStopEdit, onPick }) {
+  const shown = formatItemDate(value)
+  return (
+    <div
+      className={styles.itemDateCell}
+      onDoubleClick={e => { e.stopPropagation(); if (!disabled && !locked) onStartEdit?.() }}
+      title={disabled ? undefined : (locked ? shown : 'Double-click to pick a date' + (shown ? ' · Delete to clear' : ''))}
+    >
+      <span className={shown ? styles.itemDateText : styles.itemDatePlaceholder}>
+        {shown || 'MM-DD'}
+      </span>
+      {isEditing && (
+        <InlineDatePicker current={isoOrEmpty(value)} onPick={onPick} onDone={onStopEdit} />
+      )}
+    </div>
+  )
+}
+
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 // Excel's ATT date headers use [$-409]d-mmm — "3-Feb", not "Feb 3" or "02/03".
@@ -500,7 +548,7 @@ function AttendanceHeaderCols({ columns, gridTemplateColumns, colLeft, locked, p
     <div className={styles.scoreHeaderCol}>
       {spacerRow(styles.groupRow, styles.groupCell, '_g', ' ')}
       <div className={styles.dateLabelWrap}>
-        {spacerRow(styles.dateRow, styles.itemCell, '_d', <input className={styles.dateInput} value="" readOnly tabIndex={-1} aria-hidden="true" style={{ visibility: 'hidden' }} />)}
+        {spacerRow(styles.dateRow, styles.itemCell, '_d', <div className={styles.itemDateCell}><span className={styles.itemDateText}>{' '}</span></div>)}
         {spacerRow(styles.labelRow, styles.itemCell, '_l', <span className={styles.itemLabel}>{' '}</span>)}
       </div>
       {spacerRow(styles.maxRow, styles.maxCell, '_m', <span className={styles.maxCellInput}>{' '}</span>)}
@@ -542,7 +590,7 @@ function AttendanceHeaderCols({ columns, gridTemplateColumns, colLeft, locked, p
                 </button>
               )}
               {pickingCol === c.id && (
-                <MeetingDatePicker
+                <InlineDatePicker
                   current={c.meetingDate}
                   onPick={d => onPickDate(c.period, d, c.meetingDate)}
                   onDone={onStopPick}
@@ -598,6 +646,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const [pickingCol, setPickingCol] = useState(null)
   // { colId, period, meetingDate, x, y } of the right-clicked meeting header, or null.
   const [meetingMenu, setMeetingMenu] = useState(null)
+  // `${period}:${dateKey}` of whichever Scores item-date cell has its calendar open, or null.
+  const [editingDateCell, setEditingDateCell] = useState(null)
 
   const gridRef        = useRef(null)
   const rowRefs         = useRef([])
@@ -1071,20 +1121,23 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                           if (c.kind === 'separator') return <div key={c.id + '_d'} className={styles.sepCell} />
                           if (!c.dateKey) return <div key={c.id + '_d'} className={`${styles.itemCell} ${styles.idHeaderSpacer}`} />
                           const hook = periodHook[c.period]
+                          const dateCellKey = `${c.period}:${c.dateKey}`
                           return (
                             <div key={c.id + '_d'} className={styles.itemCell}>
-                              <input
-                                type="text"
-                                className={styles.dateInput}
-                                maxLength={12}
-                                placeholder="MM-DD"
+                              <ItemDateCell
                                 value={hook.dates[c.dateKey] ?? ''}
                                 disabled={!settings}
-                                readOnly={isLocked}
-                                onChange={e => hook.setDates(prev => ({ ...prev, [c.dateKey]: e.target.value }))}
-                                onBlur={hook.saveHeaderSettings}
-                                onClick={e => e.stopPropagation()}
-                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); hook.saveHeaderSettings() } }}
+                                locked={isLocked}
+                                isEditing={editingDateCell === dateCellKey}
+                                onStartEdit={() => setEditingDateCell(dateCellKey)}
+                                onStopEdit={() => setEditingDateCell(null)}
+                                onPick={iso => {
+                                  // setDates hasn't committed yet, so the new map is handed to the
+                                  // save directly rather than letting it read stale state.
+                                  const next = { ...hook.dates, [c.dateKey]: iso }
+                                  hook.setDates(next)
+                                  hook.saveHeaderSettings(next)
+                                }}
                               />
                             </div>
                           )
@@ -1144,7 +1197,7 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                               onStartEdit={() => setEditingMaxCell(maxCellKey)}
                               onStopEdit={() => setEditingMaxCell(null)}
                               onChange={e => hook.setLocalMaxes(prev => ({ ...prev, [maxKey]: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                              onBlur={hook.saveHeaderSettings}
+                              onBlur={() => hook.saveHeaderSettings()}
                             />
                           </div>
                         )

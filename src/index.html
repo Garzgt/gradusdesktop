@@ -5,8 +5,200 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://accounts.google.com;" />
     <title>GRADUS Teacher</title>
+
+    <!--
+      Splash screen. Deliberately lives here rather than in a React component: the window is shown
+      on `ready-to-show`, which fires as soon as the renderer can paint an EMPTY #root — so
+      anything React-owned arrives too late and the teacher stares at a blank window until the
+      bundle, the stylesheets and the auth session check have all finished. This markup is part of
+      the very first paint instead.
+
+      The CSP above allows inline STYLE but not inline SCRIPT, which is why the styles sit in this
+      file while the code that dismisses the splash lives in main.jsx (a bundled 'self' module).
+    -->
+    <style>
+      /* Only the reset. Deliberately NO background here: the bundled stylesheet gives body its own
+         (--app-bg-page), and a navy left on <html> would keep painting the canvas behind the app
+         wherever body's box doesn't reach. The blue of the very first frame comes from the
+         BrowserWindow's backgroundColor instead, and the splash below carries it after that. */
+      html, body { margin: 0; padding: 0; }
+
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background:
+          radial-gradient(120% 90% at 50% 0%, #2b4fae 0%, rgba(43, 79, 174, 0) 60%),
+          linear-gradient(180deg, #1e3a8a 0%, #152a63 100%);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        opacity: 1;
+        transition: opacity 420ms ease;
+      }
+      #splash.is-hiding { opacity: 0; pointer-events: none; }
+
+      /* Slow wash of light behind the mark, so the panel is never a flat rectangle of blue. */
+      .splash-glow {
+        position: absolute;
+        width: 780px;
+        height: 780px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(147, 197, 253, 0.22) 0%, rgba(147, 197, 253, 0) 65%);
+        animation: splash-breathe 6s ease-in-out infinite;
+      }
+
+      .splash-stack {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 26px;
+      }
+
+      .splash-logo-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 132px;
+        height: 132px;
+      }
+
+      /* One bright arc travelling around the mark. A conic gradient punched out into a ring by the
+         mask is what keeps the arc's ends soft — a border-based spinner can only ever give hard
+         stops, which reads as cheaper at this size. */
+      .splash-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: conic-gradient(
+          from 0deg,
+          rgba(255, 255, 255, 0) 0deg,
+          rgba(255, 255, 255, 0) 190deg,
+          rgba(147, 197, 253, 0.55) 300deg,
+          #ffffff 352deg,
+          rgba(255, 255, 255, 0) 360deg
+        );
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+        animation: splash-spin 1.15s linear infinite;
+      }
+
+      /* The faint full circle underneath, so the arc reads as travelling along a track. */
+      .splash-track {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 3px solid rgba(255, 255, 255, 0.12);
+      }
+
+      .splash-logo {
+        width: 86px;
+        height: 86px;
+        object-fit: contain;
+        opacity: 0;
+        transform: scale(0.82);
+        animation: splash-pop 720ms cubic-bezier(0.22, 1.2, 0.36, 1) 60ms forwards;
+      }
+
+      .splash-word {
+        display: flex;
+        gap: 0.22em;
+        font-size: 1.62rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #ffffff;
+      }
+      /* Letters lift in one after another — a single fade on the whole word looks static next to a
+         continuously spinning ring. */
+      .splash-word span {
+        opacity: 0;
+        transform: translateY(10px);
+        animation: splash-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      .splash-word span:nth-child(1) { animation-delay: 240ms; }
+      .splash-word span:nth-child(2) { animation-delay: 300ms; }
+      .splash-word span:nth-child(3) { animation-delay: 360ms; }
+      .splash-word span:nth-child(4) { animation-delay: 420ms; }
+      .splash-word span:nth-child(5) { animation-delay: 480ms; }
+      .splash-word span:nth-child(6) { animation-delay: 540ms; }
+
+      .splash-sub {
+        margin-top: -16px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: rgba(191, 219, 254, 0.85);
+        opacity: 0;
+        animation: splash-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) 620ms forwards;
+      }
+
+      /* Indeterminate on purpose: nothing here knows how far along the boot actually is, and a
+         fake percentage would be a lie the teacher can time with a stopwatch. */
+      .splash-bar {
+        position: relative;
+        width: 168px;
+        height: 3px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.16);
+        opacity: 0;
+        animation: splash-fade 400ms ease 760ms forwards;
+      }
+      .splash-bar span {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 42%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0), #ffffff, rgba(255, 255, 255, 0));
+        animation: splash-slide 1.35s ease-in-out infinite;
+      }
+
+      @keyframes splash-spin   { to { transform: rotate(360deg); } }
+      @keyframes splash-pop    { to { opacity: 1; transform: scale(1); } }
+      @keyframes splash-rise   { to { opacity: 1; transform: translateY(0); } }
+      @keyframes splash-fade   { to { opacity: 1; } }
+      @keyframes splash-slide  { 0% { left: -45%; } 100% { left: 100%; } }
+      @keyframes splash-breathe {
+        0%, 100% { transform: scale(1);    opacity: 0.75; }
+        50%      { transform: scale(1.12); opacity: 1; }
+      }
+
+      /* Motion is decoration here — the splash still has to read as "starting up" without it. */
+      @media (prefers-reduced-motion: reduce) {
+        .splash-glow,
+        .splash-ring,
+        .splash-bar span { animation: none; }
+        .splash-ring { background: conic-gradient(from 0deg, rgba(255,255,255,0) 270deg, #ffffff 360deg); }
+        .splash-logo,
+        .splash-word span,
+        .splash-sub,
+        .splash-bar { animation-duration: 1ms; animation-delay: 0ms; }
+      }
+    </style>
   </head>
   <body>
+    <div id="splash">
+      <div class="splash-glow"></div>
+      <div class="splash-stack">
+        <div class="splash-logo-wrap">
+          <div class="splash-track"></div>
+          <div class="splash-ring"></div>
+          <img class="splash-logo" src="./assets/images/logo/gradus-logo-new.png" alt="" />
+        </div>
+        <div class="splash-word">
+          <span>G</span><span>R</span><span>A</span><span>D</span><span>U</span><span>S</span>
+        </div>
+        <div class="splash-sub">Teacher Platform</div>
+        <div class="splash-bar"><span></span></div>
+      </div>
+    </div>
+
     <div id="root"></div>
     <script type="module" src="/main.jsx"></script>
   </body>

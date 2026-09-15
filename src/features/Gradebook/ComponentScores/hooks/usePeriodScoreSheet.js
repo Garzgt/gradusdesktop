@@ -217,12 +217,16 @@ export function usePeriodScoreSheet({ classOfferingId, period, students, setting
   // Saves both the max-score row AND the item-date row in one write (same grade_period_settings
   // row) — tracked in a ref (not just `maxSaving` state) so doAutoSave's notify step can await
   // this exact in-flight write, same reasoning as the original handleMaxSave.
-  async function saveHeaderSettings() {
+  // `datesOverride` exists for callers that set a date and save it in the same handler: setDates
+  // hasn't committed yet at that point, so `dates` here is still the previous render's value and
+  // the write would persist the date the teacher just replaced. Callers with nothing to override
+  // pass nothing — but never wire this straight to onBlur, or the SyntheticEvent lands here.
+  async function saveHeaderSettings(datesOverride) {
     if (maxSaving || !classOfferingId || readOnly || settings?.isLocked) return
     setMaxSaving(true)
     const task = (async () => {
       try {
-        await savePeriodSettings(classOfferingId, period, localMaxes, dates)
+        await savePeriodSettings(classOfferingId, period, localMaxes, datesOverride ?? dates)
         setMaxSaved(true)
         setTimeout(() => setMaxSaved(false), 2000)
         onMaxesSaved?.()

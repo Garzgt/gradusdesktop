@@ -433,20 +433,31 @@
   line-height: 1.2;
 }
 
-.dateInput {
+/* The Scores sheet's item-date cell: a label until it's double-clicked, at which point the
+   transparent picker above lays over it. position: relative is what that picker's inset: 0
+   resolves against. */
+.itemDateCell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   padding: 2px 4px;
-  border: none;
-  font-size: 0.72rem;
-  font-family: inherit;
-  text-align: center;
-  color: #374151;
-  background: transparent;
-  outline: none;
 }
-.dateInput:focus { background: #ffffff; }
-.dateInput:disabled { opacity: 0.4; }
-.dateInput[readonly] { opacity: 0.6; }
+
+.itemDateText {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #374151;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.itemDatePlaceholder {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
 
 /* ── Row 4 — editable max-score row (no special row-wide tint — Excel only shades by column,
      see .colGray/.colBlue below, not by "this is the settings row") ── */
@@ -760,9 +771,10 @@ input.maxCellInput { cursor: url('../../../assets/icons/cursor-arrow.png') 1 1, 
 .attMeetHeaderEmpty { cursor: url('../../../assets/icons/cursor-pointer.png') 12 2, pointer; }
 .attMeetHeaderEmpty:hover { background: #eff6ff; }
 
-/* Transparent and filling the header box — showPicker() opens the native calendar over it, so
-   this input is never meant to be read, only to own the picker and receive its result. */
-.attDatePicker {
+/* Transparent and filling its box — showPicker() opens the native calendar over it, so this
+   input is never meant to be read, only to own the picker and receive its result. Shared by the
+   Attendance meeting headers and the Scores sheet's item-date row. */
+.inlineDatePicker {
   position: absolute;
   inset: 0;
   width: 100%;
