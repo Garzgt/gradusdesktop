@@ -66,31 +66,19 @@ async function fetchSubmissionStatusLive(classOfferingId) {
 }
 
 export async function exportAndLog(classOfferingId, userId, period) {
-  await exportGradesheet(classOfferingId, period)
-
-  const [clsRes, studRes] = await Promise.all([
-    supabase
-      .from('class_offerings')
-      .select('sections(section_code), subjects(subject_code)')
-      .eq('id', classOfferingId)
-      .single(),
-    supabase
-      .from('class_students')
-      .select('student_id', { count: 'exact', head: true })
-      .eq('class_offering_id', classOfferingId)
-      .eq('is_active', true),
-  ])
-
-  const sectionCode = clsRes.data?.sections?.section_code ?? ''
-  const subjectCode = clsRes.data?.subjects?.subject_code ?? ''
-  const periodLabel = period === 'midterm' ? 'Midterm' : 'Finals'
-  const fileName    = `${sectionCode}_${subjectCode}_${periodLabel}.xlsx`
+  // fileName/studentCount now come straight from exportGradesheet, which builds the workbook
+  // from the live roster (see exportService.js) — logging its own return value is what keeps
+  // this count equal to the file's actual row count. The previous version re-queried
+  // class_students independently here, which was really just a second, separately-maintained
+  // copy of the same roster count exportGradesheet already needed internally, and the two could
+  // disagree whenever the export still read from the old frozen template.
+  const { fileName, studentCount } = await exportGradesheet(classOfferingId, period)
 
   await supabase.from('grade_export_logs').insert({
     class_offering_id: classOfferingId,
     export_type:       period,
     exported_by:       userId,
     file_name:         fileName,
-    student_count:     studRes.count ?? 0,
+    student_count:     studentCount,
   })
 }
