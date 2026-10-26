@@ -1,12 +1,9 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { fetchActiveStudents } from './services/componentScoresService'
-import { computeComponentBreakdown } from '../services/scoreBreakdownHelpers'
+import { computeComponentBreakdown, QUIZ_KEYS, ACT_KEYS, QUIZ_CAP, ACT_CAP } from '../services/scoreBreakdownHelpers'
 import { usePeriodScoreSheet } from './hooks/usePeriodScoreSheet'
 import { useAttendanceSheet, ATT_SLOTS, snapDeduction } from './hooks/useAttendanceSheet'
 import styles from './ComponentScoresPage.module.css'
-
-const QUIZ_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5']
-const ACT_KEYS  = ['a1', 'a2', 'a3', 'a4', 'a5']
 
 // Always show at least this many rows, padding with blank placeholder rows past however many
 // students are actually enrolled — matching a paper gradesheet's pre-ruled rows.
@@ -17,8 +14,7 @@ const TARGET_ROW_COUNT = 70
 // Percentage come out to exactly half of each component's weight — the same formula every real
 // score already uses, just evaluated at a raw score of zero instead of left unset.
 const ZERO_SCORE = {
-  q1: 0, q2: 0, q3: 0, q4: 0, q5: 0,
-  a1: 0, a2: 0, a3: 0, a4: 0, a5: 0,
+  ...Object.fromEntries([...QUIZ_KEYS, ...ACT_KEYS].map(k => [k, 0])),
   recitation: 0, laboratory: 0, majorExam: 0,
 }
 
@@ -142,14 +138,41 @@ const FROZEN_WIDTH = FROZEN_COLS.reduce((s, c) => s + c.width, 0)
 
 const CLASSIFICATION_COL = { id: 'classification', kind: 'classification', label: 'Classification', width: 110 }
 
-function periodLeafColumns(period, isLab) {
+// How many quiz/activity raw columns are visible for one period's sheet. A blank column only
+// shows up because the teacher explicitly clicked "+" (revealed, tracked per-machine in
+// usePeriodScoreSheet's revealedCounts) — recording a score in Q1 does NOT by itself reveal Q2.
+// `configured` (off a COMMITTED snapshot, not the live, still-typing max — see committedMaxes)
+// still acts as a floor so real existing data is never hidden, e.g. on a machine that's never
+// clicked "+" for a class that already has Q1-Q3 filled in from before.
+function visibleSlots(committedMaxes, revealed, keys, cap) {
+  let configured = 0
+  keys.forEach((k, i) => { if (Number(committedMaxes?.[k]) > 0) configured = i + 1 })
+  const count = Math.min(cap, Math.max(1, configured, Number(revealed) || 1))
+  const atCap = count >= cap
+  return { count, configured, atCap, nextKey: atCap ? null : keys[count] }
+}
+
+// Whether any real student (scoreMap only ever holds real students, never placeholder rows) has
+// an actual recorded score for this quiz/activity field — used to block shrinking a column's max
+// back to 0 (and so hiding it) while it's still holding real data.
+function hasRealScores(hook, field) {
+  return Object.values(hook.scoreMap).some(sc => sc?.[field] != null)
+}
+
+function periodLeafColumns(period, isLab, quizCount, actCount) {
   const cols = []
-  QUIZ_KEYS.forEach((k, i) => cols.push({ id: `${period}_${k}`, period, group: 'quizzes', kind: 'raw', field: k, label: `Q${i + 1}`, dateKey: k, width: 62 }))
+  for (let i = 0; i < quizCount; i++) {
+    const k = QUIZ_KEYS[i]
+    cols.push({ id: `${period}_${k}`, period, group: 'quizzes', kind: 'raw', field: k, label: `Q${i + 1}`, dateKey: k, width: 62 })
+  }
   cols.push({ id: `${period}_qTotal`, period, group: 'quizzes', kind: 'qTotal', label: 'Total Raw Score', width: 92 })
   cols.push({ id: `${period}_qEquiv`, period, group: 'quizzes', kind: 'qEquiv', label: 'Equiv.', width: 78 })
   cols.push({ id: `${period}_qPct`,   period, group: 'quizzes', kind: 'qPct',   label: 'Percentage', width: 90 })
 
-  ACT_KEYS.forEach((k, i) => cols.push({ id: `${period}_${k}`, period, group: 'activity', kind: 'raw', field: k, label: `A${i + 1}`, dateKey: k, width: 62 }))
+  for (let i = 0; i < actCount; i++) {
+    const k = ACT_KEYS[i]
+    cols.push({ id: `${period}_${k}`, period, group: 'activity', kind: 'raw', field: k, label: `A${i + 1}`, dateKey: k, width: 62 })
+  }
   cols.push({ id: `${period}_aTotal`, period, group: 'activity', kind: 'aTotal', label: 'Total Raw Score', width: 92 })
   cols.push({ id: `${period}_aEquiv`, period, group: 'activity', kind: 'aEquiv', label: 'Equiv.', width: 78 })
   cols.push({ id: `${period}_aPct`,   period, group: 'activity', kind: 'aPct',   label: 'Percentage', width: 90 })
@@ -806,8 +829,8 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const isLab    = settings?.classType === 'lab'
   const isLocked = !!settings?.isLocked || readOnly
 
-  const mid = usePeriodScoreSheet({ classOfferingId, period: 'midterm', students, settings, readOnly: isLocked, onMaxesSaved })
-  const fin = usePeriodScoreSheet({ classOfferingId, period: 'final',   students, settings, readOnly: isLocked, onMaxesSaved })
+  const mid = usePeriodScoreSheet({ classOfferingId, period: 'midterm', students, settings, readOnly: isLocked, onMaxesSaved, view })
+  const fin = usePeriodScoreSheet({ classOfferingId, period: 'final',   students, settings, readOnly: isLocked, onMaxesSaved, view })
   const periodHook = { midterm: mid, final: fin }
 
   const isAttendance = view === 'attendance'
@@ -849,6 +872,14 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     [attSheet.meetings]
   )
 
+  // How many Quiz/Activity columns each period currently shows — one past the last committed
+  // (saved) max, capped at QUIZ_CAP/ACT_CAP. Off committedMaxes, not the live-typing localMaxes,
+  // so a column never shifts into existence mid-keystroke (see usePeriodScoreSheet).
+  const midQuizSlots = useMemo(() => visibleSlots(mid.committedMaxes, mid.revealedCounts.quiz, QUIZ_KEYS, QUIZ_CAP), [mid.committedMaxes, mid.revealedCounts])
+  const midActSlots  = useMemo(() => visibleSlots(mid.committedMaxes, mid.revealedCounts.act,  ACT_KEYS,  ACT_CAP),  [mid.committedMaxes, mid.revealedCounts])
+  const finQuizSlots = useMemo(() => visibleSlots(fin.committedMaxes, fin.revealedCounts.quiz, QUIZ_KEYS, QUIZ_CAP), [fin.committedMaxes, fin.revealedCounts])
+  const finActSlots  = useMemo(() => visibleSlots(fin.committedMaxes, fin.revealedCounts.act,  ACT_KEYS,  ACT_CAP),  [fin.committedMaxes, fin.revealedCounts])
+
   const scrollColumns = useMemo(() => (
     isAttendance
       // Excel's ATT sheet runs straight from Student Name into the first meeting date, with no
@@ -861,11 +892,11 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
         ]
       : [
           CLASSIFICATION_COL,
-          ...periodLeafColumns('midterm', isLab),
+          ...periodLeafColumns('midterm', isLab, midQuizSlots.count, midActSlots.count),
           SEPARATOR_COL,
-          ...periodLeafColumns('final', isLab),
+          ...periodLeafColumns('final', isLab, finQuizSlots.count, finActSlots.count),
         ]
-  ), [isLab, isAttendance, attSheet.meetings, attSheet.slots])
+  ), [isLab, isAttendance, attSheet.meetings, attSheet.slots, midQuizSlots, midActSlots, finQuizSlots, finActSlots])
   const scrollGridTemplateColumns = useMemo(() => scrollColumns.map(c => `${c.width}px`).join(' '), [scrollColumns])
   const frozenGridTemplateColumns = FROZEN_COLS.map(c => `${c.width}px`).join(' ')
 
@@ -909,6 +940,62 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
       if (next !== undefined) el.scrollLeft = next
     }
   }, [columnBoundaries])
+
+  function slotsFor(period, group) {
+    if (group === 'quizzes') return period === 'midterm' ? midQuizSlots : finQuizSlots
+    return period === 'midterm' ? midActSlots : finActSlots
+  }
+
+  // "+" is the only thing that reveals a new blank column — recording Q1's score never implies
+  // Q2 should show. Bumps this machine's revealedCounts (persisted in usePeriodScoreSheet), then
+  // opens the newly-revealed column's max editor and scrolls it into view. Typing a value in and
+  // blurring is a separate step from here on — it fills the slot, it doesn't create the next one.
+  function addSlot(period, group) {
+    const hook = periodHook[period]
+    const slots = slotsFor(period, group)
+    if (slots.atCap || !slots.nextKey) return
+    const field = group === 'quizzes' ? 'quiz' : 'act'
+    const cap = group === 'quizzes' ? QUIZ_CAP : ACT_CAP
+    hook.setRevealedCounts(prev => ({ ...prev, [field]: Math.min(cap, (prev[field] || 1) + 1) }))
+    setEditingMaxCell(`${period}:${slots.nextKey}`)
+    // scoreColLeft reflects the PREVIOUS render's columns (the new one doesn't exist until the
+    // revealedCounts update above re-renders), so this is best-effort — editingMaxCell above
+    // still opens the right cell once it does exist, scrolling just might not have caught up yet.
+    const left = scoreColLeft[`${period}_${slots.nextKey}`]
+    if (left !== undefined && scrollBodyRef.current) scrollBodyRef.current.scrollLeft = left
+  }
+
+  // "−" always targets the trailing VISIBLE column, whichever of the two things it is: a revealed-
+  // but-never-configured blank slot (nothing to protect, just un-reveal it) or the last configured
+  // one (clear its max/date too — but only once it holds no real scores, same "can't shrink past
+  // real data" guard useAttendanceSheet's canRemoveSlot uses for meetings).
+  function canRemoveSlot(period, group) {
+    const slots = slotsFor(period, group)
+    if (slots.count <= 1) return false
+    const keys = group === 'quizzes' ? QUIZ_KEYS : ACT_KEYS
+    const field = keys[slots.count - 1]
+    const isConfigured = slots.count <= slots.configured
+    return !isConfigured || !hasRealScores(periodHook[period], field)
+  }
+  function removeSlot(period, group) {
+    if (!canRemoveSlot(period, group)) return
+    const hook = periodHook[period]
+    const slots = slotsFor(period, group)
+    const keys = group === 'quizzes' ? QUIZ_KEYS : ACT_KEYS
+    const field = keys[slots.count - 1]
+    if (slots.count <= slots.configured) {
+      // setLocalMaxes/setDates haven't committed yet when saveHeaderSettings runs right below, so
+      // the next maxes/dates are built explicitly and handed in as overrides rather than read back
+      // from hook state (same reasoning saveHeaderSettings's own datesOverride param documents).
+      const nextMaxes = { ...hook.localMaxes, [field]: 0 }
+      const nextDates = { ...hook.dates, [field]: '' }
+      hook.setLocalMaxes(nextMaxes)
+      hook.setDates(nextDates)
+      hook.saveHeaderSettings(nextDates, nextMaxes)
+    }
+    const revealedKey = group === 'quizzes' ? 'quiz' : 'act'
+    hook.setRevealedCounts(prev => ({ ...prev, [revealedKey]: Math.max(1, (prev[revealedKey] || 1) - 1) }))
+  }
 
   // Both views share one scroll surface but have completely different column sets, so a
   // scrollLeft carried over from the other lands somewhere arbitrary — reset it, and drop any
@@ -1101,9 +1188,34 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                         if (!c.period || c.group === 'grade') {
                           return <div key={c.id + '_g'} className={`${styles.groupCell} ${styles.idHeaderSpacer}`} style={{ gridColumn: `span ${r.span}` }} />
                         }
+                        const isSlotGroup = c.group === 'quizzes' || c.group === 'activity'
+                        const slots = isSlotGroup ? slotsFor(c.period, c.group) : null
+                        const removable = isSlotGroup && canRemoveSlot(c.period, c.group)
                         return (
                           <div key={c.id + '_g'} className={styles.groupCell} style={{ gridColumn: `span ${r.span}` }}>
                             {GROUP_LABEL[c.group]}
+                            {isSlotGroup && !isLocked && (
+                              <span className={styles.colCtrls}>
+                                <button
+                                  className={styles.colCtrlBtn}
+                                  disabled={slots.atCap}
+                                  onClick={e => { e.stopPropagation(); addSlot(c.period, c.group) }}
+                                  title={slots.atCap
+                                    ? `Maximum of ${c.group === 'quizzes' ? QUIZ_CAP : ACT_CAP} reached`
+                                    : `Add another ${c.group === 'quizzes' ? 'quiz' : 'activity'} column to ${c.period === 'midterm' ? 'Midterm' : 'Final Term'}`}
+                                >+</button>
+                                {slots.count > 1 && (
+                                  <button
+                                    className={styles.colCtrlBtn}
+                                    disabled={!removable}
+                                    onClick={e => { e.stopPropagation(); removeSlot(c.period, c.group) }}
+                                    title={removable
+                                      ? `Remove the last ${c.group === 'quizzes' ? 'quiz' : 'activity'} column`
+                                      : 'That column has scores — clear them first to remove it'}
+                                  >−</button>
+                                )}
+                              </span>
+                            )}
                           </div>
                         )
                       })}
@@ -1197,7 +1309,17 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                               onStartEdit={() => setEditingMaxCell(maxCellKey)}
                               onStopEdit={() => setEditingMaxCell(null)}
                               onChange={e => hook.setLocalMaxes(prev => ({ ...prev, [maxKey]: e.target.value === '' ? 0 : Number(e.target.value) }))}
-                              onBlur={() => hook.saveHeaderSettings()}
+                              onBlur={() => {
+                                const isSlotField = c.group === 'quizzes' || c.group === 'activity'
+                                if (isSlotField && Number(hook.localMaxes[maxKey]) <= 0 && hasRealScores(hook, maxKey)) {
+                                  // Clearing this column's max would hide real recorded scores —
+                                  // snap back to the last saved value instead of silently losing
+                                  // the column (same guard the group header's "−" control uses).
+                                  hook.setLocalMaxes(prev => ({ ...prev, [maxKey]: hook.committedMaxes[maxKey] }))
+                                  return
+                                }
+                                hook.saveHeaderSettings()
+                              }}
                             />
                           </div>
                         )

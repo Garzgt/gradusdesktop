@@ -9,10 +9,15 @@ import {
   fetchDistinctMeetingCount,
 } from '@/features/Attendance/services/attendanceService'
 import { fetchGradingSettings, fetchPeriodSettings } from '@/features/Gradebook/GradingSettings/services/gradingSettingsService'
-import { effectiveMaxes, buildPeriodItemCandidates } from '@/features/Gradebook/services/scoreBreakdownHelpers'
+import { effectiveMaxes, buildPeriodItemCandidates, QUIZ_KEYS, ACT_KEYS } from '@/features/Gradebook/services/scoreBreakdownHelpers'
 import { notifyStudentsIndividually } from '@/services/notificationService'
 
 export { fetchActiveStudents }
+
+// Shared column-name fragments for the per-item quiz/activity score columns — every grade_
+// components select() that needs them builds its list from QUIZ_KEYS/ACT_KEYS instead of hand-
+// typing q1_score..q5_score, so a widened cap (see QUIZ_CAP/ACT_CAP) never needs a second edit here.
+const ITEM_SCORE_COLUMNS = [...QUIZ_KEYS, ...ACT_KEYS].map(k => `${k}_score`).join(', ')
 
 // grade_components is read through several *different* cache keys across the app (this page's
 // own grid, Midterm/Final Term breakdown, SOG's term grades, Final Grade, Finalize Grades) — one
@@ -42,8 +47,7 @@ export async function fetchComponentScores(classOfferingId, period) {
         .from('grade_components')
         .select(`
           student_id,
-          q1_score, q2_score, q3_score, q4_score, q5_score,
-          a1_score, a2_score, a3_score, a4_score, a5_score,
+          ${ITEM_SCORE_COLUMNS},
           recitation_raw, laboratory_raw, major_exam_raw,
           attendance_raw, term_grade_numeric, status, incentive_points
         `)
@@ -138,7 +142,7 @@ async function buildScoreNotificationPlan(classOfferingId, period, classLabel) {
     periodSettings,
   ] = await Promise.all([
     supabase.from('grade_components')
-      .select('student_id, q1_score, q2_score, q3_score, q4_score, q5_score, a1_score, a2_score, a3_score, a4_score, a5_score, recitation_raw, major_exam_raw, laboratory_raw, attendance_computed, term_grade_numeric, term_grade_label')
+      .select(`student_id, ${ITEM_SCORE_COLUMNS}, recitation_raw, major_exam_raw, laboratory_raw, attendance_computed, term_grade_numeric, term_grade_label`)
       .eq('class_offering_id', classOfferingId)
       .eq('period', period),
     supabase.from('grade_finalize_notifications')

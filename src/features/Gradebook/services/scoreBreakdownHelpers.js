@@ -5,8 +5,14 @@
 
 import { computeItemEquiv, transmuteWithMax, computeWeighted, roundTo4 } from '../utils/gradeCompute'
 
-export const QUIZ_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5']
-export const ACT_KEYS  = ['a1', 'a2', 'a3', 'a4', 'a5']
+// The per-period cap on how many quiz/activity slots exist in the DB schema (grade_components'
+// q1_score..q10_score/a1_score..a10_score, grade_period_settings' matching _max/_date columns).
+// Raising this later is just: run one more additive ALTER TABLE batch, then bump these two
+// numbers — every consumer of QUIZ_KEYS/ACT_KEYS below scales automatically.
+export const QUIZ_CAP = 10
+export const ACT_CAP  = 10
+export const QUIZ_KEYS = Array.from({ length: QUIZ_CAP }, (_, i) => `q${i + 1}`)
+export const ACT_KEYS  = Array.from({ length: ACT_CAP },  (_, i) => `a${i + 1}`)
 
 function clampTo(v, max) {
   if (v === null || v === undefined || v === '') return null

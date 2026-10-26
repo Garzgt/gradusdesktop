@@ -3,6 +3,19 @@ import { writeOrQueue } from '@/services/offlineQueue'
 import { readOrCache } from '@/services/readOrCache'
 import { QUEUE_OP } from '@/constants/syncStatus'
 import { getIsOnline } from '@/services/networkStatus'
+import { QUIZ_KEYS, ACT_KEYS } from '@/features/Gradebook/services/scoreBreakdownHelpers'
+
+const ITEM_KEYS = [...QUIZ_KEYS, ...ACT_KEYS]
+
+// q1_max..q10_max/a1_max..a10_max (+ the matching _date fields on grade_period_settings) are
+// built from QUIZ_KEYS/ACT_KEYS everywhere below instead of hand-typed, so a widened QUIZ_CAP/
+// ACT_CAP never needs a second edit here.
+function maxFields(maxScores) {
+  return Object.fromEntries(ITEM_KEYS.map(k => [`${k}_max`, maxScores[k]]))
+}
+function dateFields(dates) {
+  return Object.fromEntries(ITEM_KEYS.map(k => [`${k}_date`, dates[k] || null]))
+}
 
 export async function fetchGradingSettings(classOfferingId) {
   return readOrCache(`settings_${classOfferingId}`, async () => {
@@ -154,18 +167,18 @@ export async function saveLockState(classOfferingId, locked) {
   )
 }
 
+const PERIOD_SETTINGS_SELECT = [
+  ...ITEM_KEYS.map(k => `${k}_max`),
+  'recitation_max', 'lab_max', 'exam_max',
+  ...ITEM_KEYS.map(k => `${k}_date`),
+  'lab_date', 'exam_date',
+].join(', ')
+
 export async function fetchPeriodSettings(classOfferingId, period) {
   return readOrCache(`period_settings_${classOfferingId}_${period}`, async () => {
     const { data, error } = await supabase
       .from('grade_period_settings')
-      .select(`
-        q1_max, q2_max, q3_max, q4_max, q5_max,
-        a1_max, a2_max, a3_max, a4_max, a5_max,
-        recitation_max, lab_max, exam_max,
-        q1_date, q2_date, q3_date, q4_date, q5_date,
-        a1_date, a2_date, a3_date, a4_date, a5_date,
-        lab_date, exam_date
-      `)
+      .select(PERIOD_SETTINGS_SELECT)
       .eq('class_offering_id', classOfferingId)
       .eq('period', period)
       .maybeSingle()
@@ -174,23 +187,17 @@ export async function fetchPeriodSettings(classOfferingId, period) {
   })
 }
 
-// `dates` (q1..q5/a1..a5, free-text like "11-11") are the Excel template's per-item date labels —
+// `dates` (q1..q10/a1..a10, free-text like "11-11") are the Excel template's per-item date labels —
 // pure display metadata for students/teachers, nothing in gradeCompute.js depends on them.
 export async function savePeriodSettings(classOfferingId, period, maxScores, dates = {}) {
   const record = {
     class_offering_id: classOfferingId,
     period,
-    q1_max: maxScores.q1, q2_max: maxScores.q2, q3_max: maxScores.q3,
-    q4_max: maxScores.q4, q5_max: maxScores.q5,
-    a1_max: maxScores.a1, a2_max: maxScores.a2, a3_max: maxScores.a3,
-    a4_max: maxScores.a4, a5_max: maxScores.a5,
+    ...maxFields(maxScores),
     recitation_max: maxScores.recitation,
     lab_max:        maxScores.lab,
     exam_max:       maxScores.exam,
-    q1_date: dates.q1 || null, q2_date: dates.q2 || null, q3_date: dates.q3 || null,
-    q4_date: dates.q4 || null, q5_date: dates.q5 || null,
-    a1_date: dates.a1 || null, a2_date: dates.a2 || null, a3_date: dates.a3 || null,
-    a4_date: dates.a4 || null, a5_date: dates.a5 || null,
+    ...dateFields(dates),
     lab_date: dates.lab || null, exam_date: dates.exam || null,
     updated_at:     new Date().toISOString(),
   }

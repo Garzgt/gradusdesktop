@@ -398,6 +398,7 @@
 
 /* ── Row 2 — color-banded group header ── */
 .groupCell {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
