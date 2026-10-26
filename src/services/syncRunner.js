@@ -4,7 +4,7 @@ import { applyIncentiveUpdate } from '@/features/Gradebook/Sog/services/sogServi
 import { applyGradeIncentiveUpdate } from '@/features/Gradebook/FinalGradeView/services/finalGradeViewService'
 import { splitGradeRowsForPosting, notifyGradePosted, snapshotHonorsBeforePost, notifyNewAchievers } from '@/features/GradePosting/services/gradePostingService'
 import { syncGradeComponentsAttendance, markStudentAttendanceOnline, moveAttendanceMeetingDateOnline } from '@/features/Attendance/services/attendanceService'
-import { runScoreNotification } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
+import { runScoreNotification, applyStudentNotifyEnabledOnline } from '@/features/Gradebook/ComponentScores/services/componentScoresService'
 import { updateStudentOnline } from '@/features/ClassRoster/services/classRosterService'
 
 export async function processQueueItem({ op_type, payload }) {
@@ -22,8 +22,12 @@ export async function processQueueItem({ op_type, payload }) {
     }
   }
   else if (op_type === QUEUE_OP.NOTIFY_COMPONENT_SCORES) {
-    const { classOfferingId, period, userId } = payload
-    await runScoreNotification(classOfferingId, period, userId)
+    const { classOfferingId, period, userId, classLabel } = payload
+    await runScoreNotification(classOfferingId, period, userId, classLabel)
+  }
+  else if (op_type === QUEUE_OP.SET_STUDENT_NOTIFY_ENABLED) {
+    const { classOfferingId, studentId, enabled } = payload
+    await applyStudentNotifyEnabledOnline(classOfferingId, studentId, enabled)
   }
   else if (op_type === QUEUE_OP.SAVE_SETTINGS) {
     const { error } = await supabase

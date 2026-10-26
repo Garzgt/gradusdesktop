@@ -14,6 +14,7 @@ export async function fetchActiveStudents(classOfferingId) {
       .from('class_students')
       .select(`
         student_id,
+        notify_enabled,
         students (
           id,
           student_number,
@@ -37,9 +38,13 @@ export async function fetchActiveStudents(classOfferingId) {
       firstName:    r.students?.first_name ?? '',
       middleName:   r.students?.middle_name ?? null,
       lastName:     r.students?.last_name ?? '',
+      // One flag per student per class (not per period) — whether auto-notify (quizzes,
+      // activities, recitation, exam; both Midterm and Final Term) should include them at all.
+      notifyEnabled: r.notify_enabled ?? true,
     }))
   })
 }
+
 
 export async function fetchAttendanceSettings(classOfferingId) {
   const { data, error } = await supabase

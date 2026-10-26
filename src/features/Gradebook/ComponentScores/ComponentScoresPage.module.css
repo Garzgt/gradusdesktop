@@ -63,6 +63,43 @@
 }
 .viewToggleBtnActive:hover { background: #1e40af; border-color: #1e40af; }
 
+/* Lives inside the No. header cell (idHeaderBox), with its usual content ("No." text, or the
+   select-all checkbox while notifyEditMode is on) pinned to the top and the bell toggle button
+   pushed down to the bottom edge — same cell, full-height vertical layout instead of
+   idHeaderBox's own centered-single-item one. */
+.idHeaderBoxStack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  padding: 2px 0 6px;
+}
+
+.notifyIconBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #1e3a8a;
+  cursor: pointer;
+  transition: background 0.13s, border-color 0.13s;
+}
+.notifyIconBtn svg { width: 18px; height: 18px; }
+.notifyIconBtn:hover:not(:disabled) { background: #eff6ff; border-color: #bfdbfe; }
+.notifyIconBtn:disabled { opacity: 0.6; cursor: default; }
+.notifyBtnActive {
+  background: #15803d;
+  border-color: #15803d;
+  color: #ffffff;
+}
+.notifyBtnActive:hover:not(:disabled) { background: #166534; border-color: #166534; }
+
 .classLabel {
   font-size: 0.9rem;
   font-weight: 700;
@@ -839,6 +876,14 @@ input.maxCellInput { cursor: url('../../../assets/icons/cursor-arrow.png') 1 1, 
   flex-shrink: 0;
 }
 .idxBadgeSelected { background: #1e3a8a; color: #ffffff; }
+
+/* No. column swaps to these while a Notify Students selection is active — see notifySelectMode */
+.notifyCheckbox {
+  width: 17px;
+  height: 17px;
+  accent-color: #15803d;
+  cursor: pointer;
+}
 
 .studentName {
   font-weight: 600; color: #111827;

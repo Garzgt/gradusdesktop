@@ -35,7 +35,7 @@ function emptyScoreRow() {
 // factored out so the full-screen sheet can run two independent, side-by-side instances (one per
 // period) instead of one instance behind a switcher. Editing a Midterm cell only ever touches
 // this hook's own `period`'s save/notify calls, never the other instance's.
-export function usePeriodScoreSheet({ classOfferingId, period, students, settings, readOnly, onMaxesSaved, view }) {
+export function usePeriodScoreSheet({ classOfferingId, period, students, settings, readOnly, onMaxesSaved, view, classLabel, notifyEligibilityInFlight }) {
   const [scoreMap, setScoreMap]     = useState({})
   const [attPcts, setAttPcts]       = useState({})
   const [localMaxes, setLocalMaxes] = useState(EMPTY_MAXES)
@@ -66,6 +66,17 @@ export function usePeriodScoreSheet({ classOfferingId, period, students, setting
   const latestStudents  = useRef([])
   const latestAttPcts   = useRef({})
   const latestSettings  = useRef(null)
+  const notifyNoteTimer = useRef(null)
+
+  // Shows the "Notified N students" chip after the automatic post-save notify below actually
+  // sends something. Guarded with its own timer ref, unlike a bare setTimeout, because this can
+  // fire again within the same few seconds (e.g. two quick edits each triggering their own
+  // autosave+notify) — without the guard, the first note's clear could blank the second one early.
+  const showNotifyResult = useCallback((message) => {
+    if (notifyNoteTimer.current) clearTimeout(notifyNoteTimer.current)
+    setNotifyNote(message)
+    notifyNoteTimer.current = setTimeout(() => setNotifyNote(''), 4000)
+  }, [])
 
   // Load this period's saved scores + attendance whenever the roster or class changes
   useEffect(() => {
@@ -223,15 +234,21 @@ export function usePeriodScoreSheet({ classOfferingId, period, students, setting
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
 
-      // Automatic notify — same diff-and-notify pipeline as before, which already only notifies
-      // students whose scores genuinely changed and skips blank/unentered values. Non-fatal: the
-      // score save itself already succeeded above.
+      // Automatic notify — fires after every save, same as the sheet has always done. The only
+      // thing that changed is which students are eligible: computeNotificationCandidates
+      // (componentScoresService.js) now skips anyone whose own notify_enabled is off, a flag the
+      // teacher edits via the No. column's checkbox mode (ComponentScoresPage), default on.
+      // Non-fatal: the score save itself already succeeded above.
       try {
         if (maxSaveInFlight.current) await maxSaveInFlight.current
-        const result = await notifyScoresForPeriod(classOfferingId, period, getCurrentUserId())
+        // Wait for any in-flight checkbox toggle(s) to actually land before reading eligibility —
+        // without this, rechecking a student and immediately editing their grade could have this
+        // notify fire before the recheck's own write commits, reading stale (still unchecked)
+        // eligibility and wrongly skipping them.
+        if (notifyEligibilityInFlight?.current?.length) await Promise.all(notifyEligibilityInFlight.current)
+        const result = await notifyScoresForPeriod(classOfferingId, period, getCurrentUserId(), classLabel)
         if (!result?.queued && (result?.notifiedCount ?? 0) > 0) {
-          setNotifyNote(`Notified ${result.notifiedCount} student${result.notifiedCount === 1 ? '' : 's'}.`)
-          setTimeout(() => setNotifyNote(''), 4000)
+          showNotifyResult(`Notified ${result.notifiedCount} student${result.notifiedCount === 1 ? '' : 's'}.`)
         }
       } catch { /* non-fatal */ }
     } catch (e) {
@@ -240,7 +257,7 @@ export function usePeriodScoreSheet({ classOfferingId, period, students, setting
       setAutoSaving(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [classOfferingId, period])
+  }, [classOfferingId, period, classLabel])
 
   // Flush (not just cancel) any pending debounced save when this hook's period/class stops being
   // tracked (component unmount) — same fix as before, just now scoped per period instance.
@@ -253,6 +270,21 @@ export function usePeriodScoreSheet({ classOfferingId, period, students, setting
       }
     }
   }, [doAutoSave])
+
+  // On-demand version of the same flush, callable from ComponentScoresPage before it changes a
+  // student's notify eligibility. An edit made while a student was unchecked is debounced — if
+  // the teacher re-checks them before that ~600ms timer fires, the save (which runs AFTER the
+  // recheck) would otherwise read the NEW eligibility instead of what it was at the moment of the
+  // edit, auto-notifying something that was made while they were supposed to be silenced. Forcing
+  // the save to happen now, under whatever eligibility is still current, closes that window.
+  // No-op (resolves immediately) when nothing is pending.
+  async function flushPendingSave() {
+    if (autoSaveTimer.current) {
+      clearTimeout(autoSaveTimer.current)
+      autoSaveTimer.current = null
+      await doAutoSave()
+    }
+  }
 
   function updateScore(studentId, field, raw) {
     const val = raw === '' ? null : Number(raw)
@@ -305,8 +337,8 @@ export function usePeriodScoreSheet({ classOfferingId, period, students, setting
     localMaxes, setLocalMaxes, committedMaxes,
     revealedCounts, setRevealedCounts,
     dates, setDates,
-    autoSaving, saved, maxSaving, maxSaved, notifyNote, error,
+    autoSaving, saved, maxSaving, maxSaved, notifyNote, showNotifyResult, error, setError,
     effectiveSettings,
-    updateScore, blurScore, saveHeaderSettings,
+    updateScore, blurScore, saveHeaderSettings, flushPendingSave,
   }
 }

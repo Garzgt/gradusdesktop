@@ -493,7 +493,7 @@ export async function hardDeleteRoster(classOfferingId) {
     'grades',
     'classlist_import_logs',
     // Without these two, a stale notification log survives a hard clear — if this offering is
-    // later re-imported and re-graded/re-attended, the notify diff (buildScoreNotificationPlan /
+    // later re-imported and re-graded/re-attended, the notify diff (computeNotificationCandidates /
     // buildAttendanceNotificationPlan / buildFinalGradeNotificationPlan) could wrongly compare
     // fresh values against leftover pre-clear ones instead of treating them as genuinely new.
     'grade_finalize_notifications',

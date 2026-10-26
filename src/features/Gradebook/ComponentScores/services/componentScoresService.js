@@ -19,6 +19,37 @@ export { fetchActiveStudents }
 // typing q1_score..q5_score, so a widened cap (see QUIZ_CAP/ACT_CAP) never needs a second edit here.
 const ITEM_SCORE_COLUMNS = [...QUIZ_KEYS, ...ACT_KEYS].map(k => `${k}_score`).join(', ')
 
+// Shared by the direct online call below and syncRunner's replay, same reasoning as
+// runScoreNotification — exported so both paths run the exact same sequence.
+//
+// Deliberately does NOT touch grade_finalize_notifications. An earlier version cleared it here on
+// uncheck, meaning to fix one narrow case (a grade that's edited while unchecked, then reverted
+// to exactly its old logged value after re-checking, stays silent since nothing looks "changed").
+// In practice that's the correct behavior, not a bug — if a student's current grade matches what
+// they were already told, there's genuinely nothing new to say. The clear's actual effect was
+// much bigger than intended: it wiped EVERY item's history for that student (all quizzes,
+// activities, recitation, exam, both periods), not just the one being edited — so editing a
+// single quiz after any uncheck would make every OTHER already-known, unchanged item look "new"
+// too and get renotified right alongside it. Leaving the log alone avoids that collateral damage.
+export async function applyStudentNotifyEnabledOnline(classOfferingId, studentId, enabled) {
+  const { error } = await supabase
+    .from('class_students')
+    .update({ notify_enabled: enabled })
+    .eq('class_offering_id', classOfferingId)
+    .eq('student_id', studentId)
+  if (error) throw error
+}
+
+// Direct, immediate write (not bundled into any score-save cycle) — class_students rows aren't
+// deleted/reinserted the way grade_components is, so this can be a plain targeted UPDATE.
+export async function setStudentNotifyEnabled(classOfferingId, studentId, enabled) {
+  return writeOrQueue(
+    QUEUE_OP.SET_STUDENT_NOTIFY_ENABLED,
+    { classOfferingId, studentId, enabled },
+    () => applyStudentNotifyEnabledOnline(classOfferingId, studentId, enabled)
+  )
+}
+
 // grade_components is read through several *different* cache keys across the app (this page's
 // own grid, Midterm/Final Term breakdown, SOG's term grades, Final Grade, Finalize Grades) — one
 // SELECT shape per display. A queued SAVE_COMPONENTS item already carries the full, freshly
@@ -130,14 +161,26 @@ function patchDownstreamCaches(classOfferingId, period, rows) {
 
 // Reads current grade_components for this one period + whatever was logged the last time each
 // item was notified (scoped to this period's item keys only, e.g. "midterm_q1"), diffs PER ITEM,
-// and returns exactly which items need a fresh notification plus the full set of log-upserts.
-// Every candidate item gets a log-upsert regardless of whether it's notified — same reasoning as
-// Attendance's buildAttendanceNotificationPlan: without that, a later notify can't distinguish
-// "still identical to last time" from "changed, then changed back."
-async function buildScoreNotificationPlan(classOfferingId, period, classLabel) {
+// and returns one candidate list PER STUDENT (only items that genuinely changed since last
+// logged), tagged with that student's current auto-notify eligibility (class_students.
+// notify_enabled — ONE flag per student per class, shared by both Midterm and Final Term, edited
+// via the No. column's checkbox mode in ComponentScoresPage, default true). Deliberately does NOT
+// skip ineligible students here — every changed item for EVERY student still comes back, so
+// runScoreNotification below can still log it (just never send it) for anyone ineligible. Skipping
+// them entirely here was tried first and caused a worse bug: an item saved while unchecked never
+// got logged, so it kept looking "new" forever and would resurface — and get sent — the next time
+// ANY item changed for that student after re-checking, even a completely unrelated one. Logging
+// unconditionally means a value recorded while unchecked is immediately treated as "already
+// accounted for," so only a genuine further change to THAT item notifies once re-checked.
+// Excludes the `{period}_grade` candidate -- that's the computed overall term grade, which shifts
+// as a side effect of any single quiz/activity save; the actual grade-posted notification belongs
+// to the separate Finalize Grades flow (gradePostingService.js), not here.
+async function computeNotificationCandidates(classOfferingId, period, classLabel) {
+  classLabel = classLabel || 'your class'
   const [
     { data: components, error: compErr },
     { data: existingLog, error: logErr },
+    { data: enrollment, error: enrErr },
     classSettings,
     periodSettings,
   ] = await Promise.all([
@@ -149,11 +192,15 @@ async function buildScoreNotificationPlan(classOfferingId, period, classLabel) {
       .select('student_id, item_key, notified_value')
       .eq('class_offering_id', classOfferingId)
       .like('item_key', `${period}_%`),
+    supabase.from('class_students')
+      .select('student_id, notify_enabled')
+      .eq('class_offering_id', classOfferingId),
     fetchGradingSettings(classOfferingId).catch(() => null),
     fetchPeriodSettings(classOfferingId, period).catch(() => null),
   ])
   if (compErr) throw compErr
   if (logErr) throw logErr
+  if (enrErr) throw enrErr
 
   const isLab = classSettings?.class_type === 'lab'
   const maxes = effectiveMaxes(periodSettings, classSettings)
@@ -161,40 +208,41 @@ async function buildScoreNotificationPlan(classOfferingId, period, classLabel) {
 
   const loggedMap = {}
   for (const row of existingLog ?? []) loggedMap[`${row.student_id}:${row.item_key}`] = row.notified_value
+  const eligibleMap = {}
+  for (const row of enrollment ?? []) eligibleMap[row.student_id] = row.notify_enabled ?? true
 
-  const toNotify = []
-  const logUpserts = []
+  const perStudent = []
   for (const comp of components ?? []) {
-    // Excludes the `{period}_grade` candidate -- that's the computed overall term grade, which
-    // shifts as a side effect of any single quiz/activity save. Notifying it here would fire a
-    // "Midterm/Final Term Grade Posted" alert on every routine score entry. The actual grade-posted
-    // notification belongs to the separate Finalize Grades flow (gradePostingService.js), not here.
-    const candidates = buildPeriodItemCandidates(period, periodLabel, comp, maxes, isLab, classLabel)
+    const changedItems = buildPeriodItemCandidates(period, periodLabel, comp, maxes, isLab, classLabel)
       .filter(item => item.key !== `${period}_grade`)
-    for (const item of candidates) {
-      const prevValue = loggedMap[`${comp.student_id}:${item.key}`]
-      const changed = prevValue === undefined || prevValue !== item.value
-      logUpserts.push({ class_offering_id: classOfferingId, student_id: comp.student_id, item_key: item.key, notified_value: item.value })
-      if (changed) toNotify.push({ studentId: comp.student_id, title: item.title, message: item.message })
+      .filter(item => {
+        const prevValue = loggedMap[`${comp.student_id}:${item.key}`]
+        return prevValue === undefined || prevValue !== item.value
+      })
+    if (changedItems.length > 0) {
+      perStudent.push({ studentId: comp.student_id, items: changedItems, eligible: eligibleMap[comp.student_id] !== false })
     }
   }
-  return { toNotify, logUpserts }
+  return perStudent
 }
 
 // Shared between the direct online call below and syncRunner's replay of a queued notify —
 // exported so syncRunner can re-run the exact same sequence, same reasoning as
 // runAttendanceFinalization/splitGradeRowsForPosting.
-export async function runScoreNotification(classOfferingId, period, userId) {
-  const { data: cls } = await supabase
-    .from('class_offerings')
-    .select('subjects(subject_code, title), sections(section_code)')
-    .eq('id', classOfferingId)
-    .maybeSingle()
-  const sub = cls?.subjects
-  const sec = cls?.sections
-  const classLabel = sub ? `${sub.subject_code} — ${sub.title}${sec ? ` (${sec.section_code})` : ''}` : 'your class'
+export async function runScoreNotification(classOfferingId, period, userId, classLabel) {
+  const perStudent = await computeNotificationCandidates(classOfferingId, period, classLabel)
 
-  const { toNotify, logUpserts } = await buildScoreNotificationPlan(classOfferingId, period, classLabel)
+  const toNotify = []
+  const logUpserts = []
+  for (const { studentId, items, eligible } of perStudent) {
+    for (const item of items) {
+      // Logged regardless of eligibility (see computeNotificationCandidates) — only sent if
+      // this student is currently eligible.
+      logUpserts.push({ class_offering_id: classOfferingId, student_id: studentId, item_key: item.key, notified_value: item.value })
+      if (eligible) toNotify.push({ studentId, title: item.title, message: item.message })
+    }
+  }
+
   if (logUpserts.length > 0) {
     const { error } = await supabase
       .from('grade_finalize_notifications')
@@ -214,17 +262,15 @@ export async function runScoreNotification(classOfferingId, period, userId) {
   return { changedCount: toNotify.length, notifiedCount }
 }
 
-// Deliberately separate from the finalize-grades notification (which only covers the overall
-// Final Grade) — this is the teacher clicking "Notify Students" on the Scores tab itself, for
-// whichever period they're currently viewing, to let students know about their latest quiz/
-// activity/recitation/exam scores before the whole class's grades are finalized. Needs a genuine
-// network read to diff against, so it must run inside the online-only writeOrQueue callback —
-// same reasoning as splitGradeRowsForPosting/buildAttendanceNotificationPlan.
-export async function notifyScoresForPeriod(classOfferingId, period, userId) {
+// Automatic — called right after every successful score autosave (usePeriodScoreSheet's
+// doAutoSave), same as the original behavior. Needs a genuine network read to diff against, so it
+// must run inside the online-only writeOrQueue callback — same reasoning as
+// splitGradeRowsForPosting/buildAttendanceNotificationPlan.
+export async function notifyScoresForPeriod(classOfferingId, period, userId, classLabel) {
   return writeOrQueue(
     QUEUE_OP.NOTIFY_COMPONENT_SCORES,
-    { classOfferingId, period, userId },
-    () => runScoreNotification(classOfferingId, period, userId)
+    { classOfferingId, period, userId, classLabel },
+    () => runScoreNotification(classOfferingId, period, userId, classLabel)
   )
 }
 
