@@ -63,9 +63,9 @@
 }
 .viewToggleBtnActive:hover { background: #1e40af; border-color: #1e40af; }
 
-/* Lives inside the No. header cell (idHeaderBox), with its usual content ("No." text, or the
-   select-all checkbox while notifyEditMode is on) pinned to the top and the bell toggle button
-   pushed down to the bottom edge — same cell, full-height vertical layout instead of
+/* Lives inside the No. header cell (idHeaderBox), with the bell/announcement toggle buttons
+   pinned to the top and its usual content ("No." text, or whichever select-all checkbox is
+   active) pushed down to the bottom edge — same cell, full-height vertical layout instead of
    idHeaderBox's own centered-single-item one. */
 .idHeaderBoxStack {
   display: flex;
@@ -74,6 +74,16 @@
   justify-content: space-between;
   height: 100%;
   padding: 2px 0 6px;
+}
+
+/* Holds the bell (auto-notify) and announcement (one-off message) toggle buttons together at
+   the bottom of idHeaderBoxStack — stacked, not side-by-side, so neither needs to shrink to fit
+   the 48px-wide No. column. */
+.idHeaderBoxBtnGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .notifyIconBtn {
@@ -99,6 +109,16 @@
   color: #ffffff;
 }
 .notifyBtnActive:hover:not(:disabled) { background: #166534; border-color: #166534; }
+
+/* Distinct from .notifyBtnActive's green — the two checkbox modes are mutually exclusive but
+   still need to read as clearly different things at a glance. */
+.announcementBtnActive {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+}
+.announcementBtnActive:hover:not(:disabled) { background: #1e40af; border-color: #1e40af; }
+.announcementCheckbox { accent-color: #1e3a8a; }
 
 .classLabel {
   font-size: 0.9rem;

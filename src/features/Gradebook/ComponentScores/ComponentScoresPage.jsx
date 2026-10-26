@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { fetchActiveStudents, setStudentNotifyEnabled } from './services/componentScoresService'
+import { fetchActiveStudents, setStudentNotifyEnabled, sendCustomAnnouncement } from './services/componentScoresService'
 import { computeComponentBreakdown, QUIZ_KEYS, ACT_KEYS, QUIZ_CAP, ACT_CAP } from '../services/scoreBreakdownHelpers'
 import { usePeriodScoreSheet } from './hooks/usePeriodScoreSheet'
 import { useAttendanceSheet, ATT_SLOTS, snapDeduction } from './hooks/useAttendanceSheet'
+import AnnouncementDialog from './components/AnnouncementDialog'
 import styles from './ComponentScoresPage.module.css'
 
 // Always show at least this many rows, padding with blank placeholder rows past however many
@@ -53,6 +54,14 @@ function BellIcon() {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
       <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+  )
+}
+
+function AnnouncementIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
     </svg>
   )
 }
@@ -695,6 +704,18 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
     setNotifyEligibility(map)
   }, [students])
 
+  // The announcement button's own select-then-compose flow — entirely separate from auto-notify
+  // eligibility above (different button, different purpose: a one-off freehand announcement, not
+  // a persisted grade-notify setting). First click opens an EMPTY selection (nothing pre-checked,
+  // unlike eligibility which reflects current state); second click closes the checkbox mode and
+  // opens the compose modal with whoever's checked at that moment. Mutually exclusive with
+  // notifyEditMode — the No. column can only show one kind of checkbox at a time.
+  const [announcementSelectMode, setAnnouncementSelectMode] = useState(false)
+  const [announcementSelection, setAnnouncementSelection] = useState(() => new Set())
+  const [announcementModalOpen, setAnnouncementModalOpen] = useState(false)
+  const [announcementSending, setAnnouncementSending] = useState(false)
+  const [announcementError, setAnnouncementError] = useState('')
+
   const gridRef        = useRef(null)
   const rowRefs         = useRef([])
   const filteredRef      = useRef([])
@@ -853,13 +874,13 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   const isLocked = !!settings?.isLocked || readOnly
 
   // doAutoSave's automatic notify (usePeriodScoreSheet, one instance per period below) reads
-  // class_students.notify_enabled fresh from the DB every time it runs — but a checkbox toggle
-  // (applyStudentNotifyEnabled, further down) is a separate, un-awaited write. Without tracking
-  // it, rechecking a student and then immediately editing their grade could have the autosave's
-  // notify step fire BEFORE the recheck's UPDATE actually lands, so it'd still read the old
-  // `false` and skip them even though the checkbox shows checked. Same race `maxSaveInFlight`
-  // already guards against for header-settings saves — this gets the same treatment, awaited by
-  // both periods' doAutoSave before they notify.
+  // class_students.notify_enabled fresh from the DB every time it runs — but closing the bell's
+  // checkbox mode (commitNotifyChanges, further down) writes whatever changed during that session
+  // as a separate, un-awaited batch. Without tracking it, closing the mode and then immediately
+  // editing a score could have the autosave's notify step fire BEFORE that batch write actually
+  // lands, so it'd still read the old eligibility and skip a student who was just re-checked. Same
+  // race `maxSaveInFlight` already guards against for header-settings saves — this gets the same
+  // treatment, awaited by both periods' doAutoSave before they notify.
   const notifyEligibilityInFlight = useRef([])
 
   const mid = usePeriodScoreSheet({ classOfferingId, period: 'midterm', students, settings, readOnly: isLocked, onMaxesSaved, view, classLabel, notifyEligibilityInFlight })
@@ -1034,43 +1055,111 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
   // doesn't send anything by itself — auto-notify already fires on its own after every score
   // save, for both periods independently (usePeriodScoreSheet's doAutoSave); this just
   // opens/closes editing of which students it currently includes.
+  // Checking/unchecking students while this mode is open only updates notifyEligibility locally
+  // (instant visual feedback) and records the change in notifyPendingChanges — nothing is written
+  // to the database until the bell button is clicked again to close the mode, at which point
+  // every change made during this session is saved together in one go.
+  const notifyPendingChanges = useRef({})
+
   function toggleNotifyEditMode() {
+    if (notifyEditMode) {
+      commitNotifyChanges()
+    } else {
+      setAnnouncementSelectMode(false) // mutually exclusive with the announcement button's mode
+    }
     setNotifyEditMode(v => !v)
   }
 
-  function applyStudentNotifyEnabled(studentId, enabled) {
-    setNotifyEligibility(prev => ({ ...prev, [studentId]: enabled }))
-    ;(async () => {
-      try {
-        // Flush any pending autosave in EITHER period first, so it saves (and its notify step
-        // decides whether to skip) under whatever eligibility was current a moment ago — before
-        // this toggle — rather than racing the toggle and reading the NEW value for an edit that
-        // was actually made under the old one. Deliberately NOT tracked in
-        // notifyEligibilityInFlight: that flushed doAutoSave itself awaits
-        // notifyEligibilityInFlight before it notifies — if this flush were in there too, it
-        // would end up waiting on its own completion. Only the actual eligibility write below
-        // (which only starts once the flush is fully done) belongs in that tracking.
-        await Promise.all([mid.flushPendingSave(), fin.flushPendingSave()])
-        const task = setStudentNotifyEnabled(classOfferingId, studentId, enabled)
-          .finally(() => {
-            notifyEligibilityInFlight.current = notifyEligibilityInFlight.current.filter(t => t !== task)
-          })
-        notifyEligibilityInFlight.current.push(task)
-        await task
-      } catch (e) {
-        mid.setError(`Could not save notify setting: ${e.message}`)
-      }
-    })()
-  }
-
   function toggleStudentNotifyEnabled(studentId) {
-    applyStudentNotifyEnabled(studentId, !(notifyEligibility[studentId] ?? true))
+    const next = !(notifyEligibility[studentId] ?? true)
+    setNotifyEligibility(prev => ({ ...prev, [studentId]: next }))
+    notifyPendingChanges.current[studentId] = next
   }
 
   function toggleNotifyEnabledAll() {
     const realStudents = students.filter(s => !s.isPlaceholder)
     const allOn = realStudents.length > 0 && realStudents.every(s => notifyEligibility[s.studentId] ?? true)
-    realStudents.forEach(s => applyStudentNotifyEnabled(s.studentId, !allOn))
+    const next = !allOn
+    setNotifyEligibility(prev => {
+      const copy = { ...prev }
+      realStudents.forEach(s => { copy[s.studentId] = next })
+      return copy
+    })
+    realStudents.forEach(s => { notifyPendingChanges.current[s.studentId] = next })
+  }
+
+  async function commitNotifyChanges() {
+    const changes = Object.entries(notifyPendingChanges.current)
+    notifyPendingChanges.current = {}
+    if (changes.length === 0) return
+    try {
+      // Flush any pending score autosave in EITHER period first, so it saves (and its notify
+      // step decides whether to skip) under whatever eligibility was current before this batch
+      // of changes commits, rather than racing it and reading the NEW values for an edit that
+      // was actually made under the old ones. Deliberately NOT tracked in
+      // notifyEligibilityInFlight: that flushed doAutoSave itself awaits notifyEligibilityInFlight
+      // before it notifies — if this flush were in there too, it would end up waiting on its own
+      // completion. Only the actual eligibility writes below (which only start once the flush is
+      // fully done) belong in that tracking.
+      await Promise.all([mid.flushPendingSave(), fin.flushPendingSave()])
+      const task = Promise.all(changes.map(([studentId, enabled]) => setStudentNotifyEnabled(classOfferingId, studentId, enabled)))
+        .finally(() => {
+          notifyEligibilityInFlight.current = notifyEligibilityInFlight.current.filter(t => t !== task)
+        })
+      notifyEligibilityInFlight.current.push(task)
+      await task
+    } catch (e) {
+      mid.setError(`Could not save notify settings: ${e.message}`)
+    }
+  }
+
+  // First click: open an empty selection (mutually exclusive with notifyEditMode). Second click:
+  // close the checkbox mode and hand whoever's checked off to the compose modal — but only if
+  // someone's actually checked; with nobody selected, there's nothing to compose, so it just
+  // closes the checkbox mode instead of popping up a modal with nothing useful in it. This
+  // button never sends anything by itself either way, only the modal's own Send button does.
+  function toggleAnnouncementSelectMode() {
+    if (announcementSelectMode) {
+      setAnnouncementSelectMode(false)
+      if (announcementSelection.size > 0) setAnnouncementModalOpen(true)
+      return
+    }
+    setNotifyEditMode(false)
+    setAnnouncementSelection(new Set())
+    setAnnouncementSelectMode(true)
+  }
+
+  function toggleStudentAnnouncementChecked(studentId) {
+    setAnnouncementSelection(prev => {
+      const next = new Set(prev)
+      if (next.has(studentId)) next.delete(studentId)
+      else next.add(studentId)
+      return next
+    })
+  }
+
+  function toggleAnnouncementSelectAll() {
+    const realIds = students.filter(s => !s.isPlaceholder).map(s => s.studentId)
+    const allChecked = realIds.length > 0 && realIds.every(id => announcementSelection.has(id))
+    setAnnouncementSelection(allChecked ? new Set() : new Set(realIds))
+  }
+
+  async function sendAnnouncement(text) {
+    const studentIds = Array.from(announcementSelection)
+    if (!text.trim() || studentIds.length === 0) return
+    setAnnouncementSending(true)
+    setAnnouncementError('')
+    try {
+      const title = classLabel ? `Announcement from ${classLabel}` : 'Announcement from your teacher'
+      const count = await sendCustomAnnouncement(classOfferingId, studentIds, title, text.trim())
+      setAnnouncementModalOpen(false)
+      setAnnouncementSelection(new Set())
+      mid.showNotifyResult(count > 0 ? `Announcement sent to ${count} student${count === 1 ? '' : 's'}.` : 'No students have a linked account to receive the announcement.')
+    } catch (e) {
+      setAnnouncementError(`Could not send: ${e.message}`)
+    } finally {
+      setAnnouncementSending(false)
+    }
   }
 
   // Both views share one scroll surface but have completely different column sets, so a
@@ -1183,6 +1272,30 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                 <div className={styles.frozenIdBlock}>
                   <div className={styles.idHeaderBox} style={{ width: FROZEN_COLS[0].width }}>
                     <div className={styles.idHeaderBoxStack}>
+                      {!isAttendance && !isLocked && (
+                        <div className={styles.idHeaderBoxBtnGroup}>
+                          <button
+                            className={`${styles.notifyIconBtn} ${notifyEditMode ? styles.notifyBtnActive : ''}`}
+                            disabled={announcementSelectMode}
+                            onClick={toggleNotifyEditMode}
+                            title={notifyEditMode
+                              ? 'Done — the No. column goes back to numbers'
+                              : 'Auto-Notify Students — check/uncheck who auto-notify should include, for both Midterm and Final Term'}
+                          >
+                            <BellIcon />
+                          </button>
+                          <button
+                            className={`${styles.notifyIconBtn} ${announcementSelectMode ? styles.announcementBtnActive : ''}`}
+                            disabled={notifyEditMode}
+                            onClick={toggleAnnouncementSelectMode}
+                            title={announcementSelectMode
+                              ? `Done selecting — compose the announcement (${announcementSelection.size} selected)`
+                              : 'Announce to Students — check who should receive a one-off announcement'}
+                          >
+                            <AnnouncementIcon />
+                          </button>
+                        </div>
+                      )}
                       {notifyEditMode ? (
                         <input
                           type="checkbox"
@@ -1191,19 +1304,16 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                           checked={students.length > 0 && students.every(s => notifyEligibility[s.studentId] ?? true)}
                           onChange={() => toggleNotifyEnabledAll()}
                         />
+                      ) : announcementSelectMode ? (
+                        <input
+                          type="checkbox"
+                          className={`${styles.notifyCheckbox} ${styles.announcementCheckbox}`}
+                          title="Select / deselect everyone for this announcement"
+                          checked={students.length > 0 && students.every(s => announcementSelection.has(s.studentId))}
+                          onChange={() => toggleAnnouncementSelectAll()}
+                        />
                       ) : (
                         <span>{FROZEN_COLS[0].label}</span>
-                      )}
-                      {!isAttendance && !isLocked && (
-                        <button
-                          className={`${styles.notifyIconBtn} ${notifyEditMode ? styles.notifyBtnActive : ''}`}
-                          onClick={toggleNotifyEditMode}
-                          title={notifyEditMode
-                            ? 'Done — the No. column goes back to numbers'
-                            : 'Auto-Notify Students — check/uncheck who auto-notify should include, for both Midterm and Final Term'}
-                        >
-                          <BellIcon />
-                        </button>
                       )}
                     </div>
                   </div>
@@ -1297,14 +1407,6 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                             {GROUP_LABEL[c.group]}
                             {isSlotGroup && !isLocked && (
                               <span className={styles.colCtrls}>
-                                <button
-                                  className={styles.colCtrlBtn}
-                                  disabled={slots.atCap}
-                                  onClick={e => { e.stopPropagation(); addSlot(c.period, c.group) }}
-                                  title={slots.atCap
-                                    ? `Maximum of ${c.group === 'quizzes' ? QUIZ_CAP : ACT_CAP} reached`
-                                    : `Add another ${c.group === 'quizzes' ? 'quiz' : 'activity'} column to ${c.period === 'midterm' ? 'Midterm' : 'Final Term'}`}
-                                >+</button>
                                 {slots.count > 1 && (
                                   <button
                                     className={styles.colCtrlBtn}
@@ -1315,6 +1417,14 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                                       : 'That column has scores — clear them first to remove it'}
                                   >−</button>
                                 )}
+                                <button
+                                  className={styles.colCtrlBtn}
+                                  disabled={slots.atCap}
+                                  onClick={e => { e.stopPropagation(); addSlot(c.period, c.group) }}
+                                  title={slots.atCap
+                                    ? `Maximum of ${c.group === 'quizzes' ? QUIZ_CAP : ACT_CAP} reached`
+                                    : `Add another ${c.group === 'quizzes' ? 'quiz' : 'activity'} column to ${c.period === 'midterm' ? 'Midterm' : 'Final Term'}`}
+                                >+</button>
                               </span>
                             )}
                           </div>
@@ -1488,6 +1598,17 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
                               checked={notifyEligibility[s.studentId] ?? true}
                               onClick={e => e.stopPropagation()}
                               onChange={() => toggleStudentNotifyEnabled(s.studentId)}
+                            />
+                          )
+                        ) : announcementSelectMode ? (
+                          s.isPlaceholder ? null : (
+                            <input
+                              type="checkbox"
+                              className={`${styles.notifyCheckbox} ${styles.announcementCheckbox}`}
+                              title={`${announcementSelection.has(s.studentId) ? 'Selected' : 'Not selected'} for this announcement — ${fullName(s)}`}
+                              checked={announcementSelection.has(s.studentId)}
+                              onClick={e => e.stopPropagation()}
+                              onChange={() => toggleStudentAnnouncementChecked(s.studentId)}
                             />
                           )
                         ) : (
@@ -1676,6 +1797,17 @@ export default function ComponentScoresPage({ classOfferingId, settings, onMaxes
           onEdit={() => setPickingCol(meetingMenu.colId)}
           onDelete={() => attSheet.deleteMeeting(meetingMenu.period, meetingMenu.meetingDate)}
           onClose={() => setMeetingMenu(null)}
+        />
+      )}
+
+      {announcementModalOpen && (
+        <AnnouncementDialog
+          students={students}
+          selectedIds={announcementSelection}
+          sending={announcementSending}
+          error={announcementError}
+          onSend={sendAnnouncement}
+          onCancel={() => { setAnnouncementModalOpen(false); setAnnouncementSelection(new Set()); setAnnouncementError('') }}
         />
       )}
 

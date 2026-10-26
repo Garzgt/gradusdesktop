@@ -3,8 +3,11 @@ import { supabase } from '@/config/supabase'
 // Best-effort — must never block whatever action it's attached to. A failed push send should
 // never surface to the caller or stop notification rows from being inserted. `items` is an array
 // of { userId, notificationType, title, message }, one entry per recipient (title/message may
-// differ per recipient, e.g. individual score breakdowns).
-async function sendPushNotifications(items) {
+// differ per recipient, e.g. individual score breakdowns). Exported so callers that need their
+// OWN error handling around the `notifications` insert (e.g. to let a genuine offline failure
+// throw and get queued, instead of notifyStudents' built-in swallow-and-return-0) can still reuse
+// this push step afterward rather than re-implementing it.
+export async function sendPushNotifications(items) {
   try {
     if (!items?.length) return
     const userIds = [...new Set(items.map(i => i.userId))]

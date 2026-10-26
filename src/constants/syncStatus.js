@@ -16,4 +16,5 @@ export const QUEUE_OP = {
   RESTORE_STUDENT:      'restore_student',
   UPDATE_STUDENT:       'update_student',
   SET_STUDENT_NOTIFY_ENABLED: 'set_student_notify_enabled',
+  SEND_CUSTOM_ANNOUNCEMENT: 'send_custom_announcement',
 }

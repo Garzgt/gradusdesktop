@@ -10,9 +10,47 @@ import {
 } from '@/features/Attendance/services/attendanceService'
 import { fetchGradingSettings, fetchPeriodSettings } from '@/features/Gradebook/GradingSettings/services/gradingSettingsService'
 import { effectiveMaxes, buildPeriodItemCandidates, QUIZ_KEYS, ACT_KEYS } from '@/features/Gradebook/services/scoreBreakdownHelpers'
-import { notifyStudentsIndividually } from '@/services/notificationService'
+import { notifyStudentsIndividually, sendPushNotifications } from '@/services/notificationService'
 
 export { fetchActiveStudents }
+
+// Shared by the direct online call below and syncRunner's replay. Deliberately does NOT call the
+// existing notifyStudents() helper — that one swallows its own errors (by design, documented
+// "best-effort, must never block") and returns 0 on failure instead of throwing, which would make
+// writeOrQueue think a genuinely offline send had succeeded and never queue it for retry. This
+// inserts directly so a real network failure throws and gets queued like every other write here.
+export async function sendCustomAnnouncementOnline(classOfferingId, studentIds, title, message) {
+  if (!studentIds?.length) return 0
+  const { data: recipients, error } = await supabase
+    .from('students')
+    .select('id, user_id')
+    .in('id', studentIds)
+  if (error) throw error
+  const userIds = (recipients ?? []).map(s => s.user_id).filter(Boolean)
+  if (userIds.length === 0) return 0
+  const rows = userIds.map(userId => ({
+    recipient_user_id: userId,
+    notification_type: 'general',
+    title,
+    message,
+    metadata: { class_offering_id: classOfferingId },
+  }))
+  const { error: insErr } = await supabase.from('notifications').insert(rows)
+  if (insErr) throw insErr
+  await sendPushNotifications(userIds.map(userId => ({ userId, notificationType: 'general', title, message })))
+  return rows.length
+}
+
+// The teacher's own one-off announcement, composed freehand and sent to whichever students were
+// checked in the No. column's message-select mode (ComponentScoresPage) — unrelated to the
+// grade-change auto-notify system (separate button, separate selection, separate send).
+export async function sendCustomAnnouncement(classOfferingId, studentIds, title, message) {
+  return writeOrQueue(
+    QUEUE_OP.SEND_CUSTOM_ANNOUNCEMENT,
+    { classOfferingId, studentIds, title, message },
+    () => sendCustomAnnouncementOnline(classOfferingId, studentIds, title, message)
+  )
+}
 
 // Shared column-name fragments for the per-item quiz/activity score columns — every grade_
 // components select() that needs them builds its list from QUIZ_KEYS/ACT_KEYS instead of hand-
