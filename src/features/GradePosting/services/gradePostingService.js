@@ -283,13 +283,15 @@ export async function snapshotHonorsBeforePost(classOfferingId, studentIds) {
   console.log('[ACHIEVER-DEBUG] snapshotHonorsBeforePost called with:', { classOfferingId, studentIds })
   const { data: offeringRow, error: offErr } = await supabase
     .from('class_offerings')
-    .select('term_id, academic_terms(school_year, semester)')
+    .select('term_id, academic_terms(school_year, semester, is_summer)')
     .eq('id', classOfferingId)
     .maybeSingle()
   if (offErr) console.error('[ACHIEVER-DEBUG] class_offerings lookup failed:', offErr)
   const termId = offeringRow?.term_id ?? null
   const term = offeringRow?.academic_terms
-  const termLabel = term ? `${term.semester === 1 ? '1st Sem' : '2nd Sem'} ${term.school_year}` : 'this term'
+  const termLabel = term
+    ? `${term.is_summer ? 'Summer Term' : (term.semester === 1 ? '1st Sem' : '2nd Sem')} ${term.school_year}`
+    : 'this term'
   const beforeHonorMap = await fetchHonorSnapshot(termId, studentIds)
   console.log('[ACHIEVER-DEBUG] snapshotHonorsBeforePost result:', { termId, termLabel, beforeHonorMap })
   return { termId, termLabel, beforeHonorMap }

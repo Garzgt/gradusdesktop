@@ -16,7 +16,7 @@ export async function fetchActiveTerm() {
   return readOrCache('active_term', async () => {
     const { data, error } = await supabase
       .from('academic_terms')
-      .select('id, school_year, semester, start_date, end_date, is_locked')
+      .select('id, school_year, semester, is_summer, start_date, end_date, is_locked')
       .eq('is_active', true)
       .maybeSingle()
     if (error) throw error
@@ -84,7 +84,7 @@ export async function fetchArchivedTerms(teacherId) {
 
   const { data, error: e2 } = await supabase
     .from('academic_terms')
-    .select('id, school_year, semester, start_date, end_date')
+    .select('id, school_year, semester, is_summer, start_date, end_date')
     .eq('is_active', false)
     .in('id', termIds)
     .order('school_year', { ascending: false })

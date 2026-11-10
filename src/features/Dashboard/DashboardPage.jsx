@@ -150,7 +150,7 @@ export default function DashboardPage() {
             <div className={styles.headerGreeting}>{greeting()}, {firstName}.</div>
             <div className={styles.headerSub}>
               {loading ? 'Loading term…' : term
-                ? <><span className={styles.headerCalIcon}><IconCalendar /></span>{term.school_year} — {term.semester === 1 ? '1st Semester' : '2nd Semester'} &nbsp;·&nbsp; {formatDate(term.start_date)} – {formatDate(term.end_date)}</>
+                ? <><span className={styles.headerCalIcon}><IconCalendar /></span>{term.school_year} — {term.is_summer ? 'Summer Term' : (term.semester === 1 ? '1st Semester' : '2nd Semester')} &nbsp;·&nbsp; {formatDate(term.start_date)} – {formatDate(term.end_date)}</>
                 : 'No active term configured.'}
             </div>
           </div>

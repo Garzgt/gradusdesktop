@@ -6,7 +6,7 @@ export async function fetchActiveTerm() {
   return readOrCache('active_term', async () => {
     const { data, error } = await supabase
       .from('academic_terms')
-      .select('id, school_year, semester, start_date, end_date, is_locked')
+      .select('id, school_year, semester, is_summer, start_date, end_date, is_locked')
       .eq('is_active', true)
       .maybeSingle()
     if (error) throw error

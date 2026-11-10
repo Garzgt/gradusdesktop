@@ -39,6 +39,11 @@ CREATE TABLE public.teachers (
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
   max_teaching_hours numeric CHECK (max_teaching_hours IS NULL OR max_teaching_hours > 0::numeric AND max_teaching_hours <= 80::numeric),
+  early_day_cutoff_enabled boolean NOT NULL DEFAULT false,
+  break_override_enabled boolean NOT NULL DEFAULT false,
+  position text,
+  designation text,
+  appointment_status text,
   CONSTRAINT teachers_pkey PRIMARY KEY (id),
   CONSTRAINT teachers_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(user_id)
 );
@@ -75,6 +80,7 @@ CREATE TABLE public.academic_terms (
   created_by uuid,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  is_summer boolean NOT NULL DEFAULT false,
   CONSTRAINT academic_terms_pkey PRIMARY KEY (id),
   CONSTRAINT academic_terms_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(user_id)
 );
@@ -257,6 +263,10 @@ CREATE TABLE public.schedule_entries (
   conflict_flag boolean NOT NULL DEFAULT false,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  early_cutoff_flagged boolean NOT NULL DEFAULT false,
+  early_cutoff_approved boolean NOT NULL DEFAULT false,
+  break_overlap_flagged boolean NOT NULL DEFAULT false,
+  break_overlap_approved boolean NOT NULL DEFAULT false,
   CONSTRAINT schedule_entries_pkey PRIMARY KEY (id),
   CONSTRAINT schedule_entries_term_id_fkey FOREIGN KEY (term_id) REFERENCES public.academic_terms(id),
   CONSTRAINT schedule_entries_program_id_fkey FOREIGN KEY (program_id) REFERENCES public.programs(id),
@@ -427,6 +437,7 @@ CREATE TABLE public.grade_components (
   a8_score numeric,
   a9_score numeric,
   a10_score numeric,
+  notify_enabled boolean NOT NULL DEFAULT true,
   CONSTRAINT grade_components_pkey PRIMARY KEY (id),
   CONSTRAINT grade_components_class_offering_id_fkey FOREIGN KEY (class_offering_id) REFERENCES public.class_offerings(id),
   CONSTRAINT grade_components_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id),
@@ -564,6 +575,7 @@ CREATE TABLE public.class_students (
   added_at timestamp with time zone NOT NULL DEFAULT now(),
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  notify_enabled boolean NOT NULL DEFAULT true,
   CONSTRAINT class_students_pkey PRIMARY KEY (id),
   CONSTRAINT class_students_class_offering_id_fkey FOREIGN KEY (class_offering_id) REFERENCES public.class_offerings(id),
   CONSTRAINT class_students_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.students(id)
@@ -725,12 +737,14 @@ CREATE TABLE public.teacher_availability_breaks (
 );
 CREATE TABLE public.scheduling_day_settings (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
-  day_end_time time without time zone NOT NULL DEFAULT '17:30:00'::time without time zone CHECK (day_end_time >= '17:30:00'::time without time zone AND day_end_time <= '21:00:00'::time without time zone),
+  day_end_time time without time zone NOT NULL DEFAULT '17:30:00'::time without time zone CHECK (day_end_time >= '16:30:00'::time without time zone AND day_end_time <= '20:30:00'::time without time zone),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
-  generation_end_time time without time zone NOT NULL DEFAULT '17:30:00'::time without time zone CHECK (generation_end_time >= '17:30:00'::time without time zone AND generation_end_time <= '21:00:00'::time without time zone),
-  ignore_teacher_window_end boolean NOT NULL DEFAULT false,
+  generation_end_time time without time zone NOT NULL DEFAULT '17:30:00'::time without time zone CHECK (generation_end_time <= '20:30:00'::time without time zone),
+  ignore_teacher_window boolean NOT NULL DEFAULT false,
   early_day_cutoff_enabled boolean NOT NULL DEFAULT false,
-  early_day_cutoff_time time without time zone NOT NULL DEFAULT '15:00:00'::time without time zone CHECK (early_day_cutoff_time >= '10:00:00'::time without time zone AND early_day_cutoff_time <= '21:00:00'::time without time zone),
+  early_day_cutoff_time time without time zone NOT NULL DEFAULT '15:00:00'::time without time zone,
+  generation_start_time time without time zone NOT NULL DEFAULT '07:00:00'::time without time zone CHECK (generation_start_time >= '06:00:00'::time without time zone),
+  grid_hourly_view boolean NOT NULL DEFAULT false,
   CONSTRAINT scheduling_day_settings_pkey PRIMARY KEY (id)
 );
 CREATE TABLE public.schedule_pool_items (
@@ -760,4 +774,36 @@ CREATE TABLE public.report_signatories (
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
   CONSTRAINT report_signatories_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.section_subject_offerings (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  section_id uuid NOT NULL,
+  subject_id uuid NOT NULL,
+  term_id uuid NOT NULL,
+  teacher_id uuid,
+  created_by uuid,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT section_subject_offerings_pkey PRIMARY KEY (id),
+  CONSTRAINT section_subject_offerings_section_id_fkey FOREIGN KEY (section_id) REFERENCES public.sections(id),
+  CONSTRAINT section_subject_offerings_subject_id_fkey FOREIGN KEY (subject_id) REFERENCES public.subjects(id),
+  CONSTRAINT section_subject_offerings_term_id_fkey FOREIGN KEY (term_id) REFERENCES public.academic_terms(id),
+  CONSTRAINT section_subject_offerings_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers(id),
+  CONSTRAINT section_subject_offerings_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(user_id)
+);
+CREATE TABLE public._backup_delivery_pattern_sem1_lecture_only (
+  subject_id uuid,
+  delivery_pattern USER-DEFINED,
+  backed_up_at timestamp with time zone
+);
+CREATE TABLE public.teacher_other_tasks (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  teacher_id uuid NOT NULL,
+  term_id uuid NOT NULL,
+  task_name text NOT NULL,
+  hours_per_week numeric NOT NULL CHECK (hours_per_week > 0::numeric AND hours_per_week <= 80::numeric),
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT teacher_other_tasks_pkey PRIMARY KEY (id),
+  CONSTRAINT teacher_other_tasks_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers(id),
+  CONSTRAINT teacher_other_tasks_term_id_fkey FOREIGN KEY (term_id) REFERENCES public.academic_terms(id)
 );

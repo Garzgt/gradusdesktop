@@ -34,7 +34,7 @@ const ChevronRight = () => (
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function termLabel(term) {
-  const sem = term.semester === 1 ? '1st Semester' : '2nd Semester'
+  const sem = term.is_summer ? 'Summer Term' : (term.semester === 1 ? '1st Semester' : '2nd Semester')
   return `${term.school_year} — ${sem}`
 }
 

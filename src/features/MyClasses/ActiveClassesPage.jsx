@@ -138,7 +138,7 @@ export default function ActiveClassesPage({ onClassSelect }) {
   }
 
   const termName = term
-    ? `${term.school_year} — ${term.semester === 1 ? '1st Semester' : '2nd Semester'}`
+    ? `${term.school_year} — ${term.is_summer ? 'Summer Term' : (term.semester === 1 ? '1st Semester' : '2nd Semester')}`
     : null
 
   return (

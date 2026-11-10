@@ -1,6 +1,6 @@
 {
   "name": "gradus-teacher-desktop",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "description": "GRADUS Teacher Desktop - Academic Grading Workflow for PSU Sto. Tomas Campus",
   "main": "out/main/index.js",
   "author": "GRADUS Capstone Team",
